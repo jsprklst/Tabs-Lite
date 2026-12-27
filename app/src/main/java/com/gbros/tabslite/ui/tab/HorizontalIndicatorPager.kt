@@ -4,12 +4,14 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,10 +34,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.ui.theme.AppTheme
 
-/** A horizontal pager of [pageCount] pages drawn by [content], with a row of dots below showing the current page, read out as [pageDescription]. */
+/** A horizontal pager of [pageCount] pages drawn by [content], with dots and an optional [pageCounter] below, read out as [pageDescription]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HorizontalIndicatorPager(modifier: Modifier = Modifier, pageCount: Int, pageDescription: (@Composable (page: Int) -> String)? = null, content: @Composable PagerScope.(page: Int) -> Unit) {
+fun HorizontalIndicatorPager(
+    modifier: Modifier = Modifier,
+    pageCount: Int,
+    pageDescription: (@Composable (page: Int) -> String)? = null,
+    pageCounter: (@Composable (page: Int) -> String)? = null,
+    content: @Composable PagerScope.(page: Int) -> Unit,
+) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -68,40 +76,58 @@ fun HorizontalIndicatorPager(modifier: Modifier = Modifier, pageCount: Int, page
         val inactiveColor = MaterialTheme.colorScheme.outlineVariant
 
         val currentDescription = pageDescription?.invoke(pagerState.currentPage)
-        LazyRow(
-            state = indicatorScrollState,
-            userScrollEnabled = false,
-            modifier = Modifier
-                .clearAndSetSemantics {
-                    if (currentDescription != null) {
-                        contentDescription = currentDescription
-                        liveRegion = LiveRegionMode.Polite
+        val currentCounter = if (pageCount > 0) pageCounter?.invoke(pagerState.currentPage) else null
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LazyRow(
+                state = indicatorScrollState,
+                userScrollEnabled = false,
+                modifier = Modifier
+                    .clearAndSetSemantics {
+                        if (currentDescription != null && currentCounter == null) {
+                            contentDescription = currentDescription
+                            liveRegion = LiveRegionMode.Polite
+                        }
+                    }
+                    .width(((6 + 16) * 2 + 3 * (10 + 16)).dp)
+                    // the height of the biggest dot: halfway through switching pages, the dot growing and the one
+                    // shrinking are both smaller than that, which made the whole card shift up and back
+                    .height((10 + 16).dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(pageCount) { iteration ->
+                    val color = if (pagerState.currentPage == iteration) activeColor else inactiveColor
+                    item(key = "item$iteration") {
+                        val currentPage = pagerState.currentPage
+                        // sized by the current page only: sizing by what's visible made the dots
+                        // resize again as the row scrolled to follow the page, which looked like a glitch
+                        val size by animateDpAsState(
+                            targetValue = if (iteration == currentPage) 10.dp else 6.dp,
+                            label = "horizontal indicator size"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(8.dp)
+                                .background(color, CircleShape)
+                                .size(size)
+                        )
                     }
                 }
-                .width(((6 + 16) * 2 + 3 * (10 + 16)).dp)
-                // the height of the biggest dot: halfway through switching pages, the dot growing and the one
-                // shrinking are both smaller than that, which made the whole card shift up and back
-                .height((10 + 16).dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(pageCount) { iteration ->
-                val color = if (pagerState.currentPage == iteration) activeColor else inactiveColor
-                item(key = "item$iteration") {
-                    val currentPage = pagerState.currentPage
-                    // sized by the current page only: sizing by what's visible made the dots
-                    // resize again as the row scrolled to follow the page, which looked like a glitch
-                    val size by animateDpAsState(
-                        targetValue = if (iteration == currentPage) 10.dp else 6.dp,
-                        label = "horizontal indicator size"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .background(color, CircleShape)
-                            .size(size)
-                    )
-                }
+            }
+            if (currentCounter != null) {
+                Text(
+                    text = currentCounter,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.semantics {
+                        if (currentDescription != null) contentDescription = currentDescription
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                )
             }
         }
     }

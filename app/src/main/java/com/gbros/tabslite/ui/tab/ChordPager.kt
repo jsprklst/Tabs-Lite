@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,7 @@ private fun TitledChordPager(
                 modifier = modifier,
                 pageCount = pageCount,
                 pageDescription = { stringResource(R.string.chord_shape_number, it + 1, pageCount) },
+                pageCounter = { stringResource(R.string.chord_shape_counter, it + 1, pageCount) },
             ) { pageIndex ->
                 page(pageIndex)
             }
@@ -191,8 +193,13 @@ fun ChordPager(
                 modifier = Modifier.fillMaxWidth().height(diagramHeight),
             )
             if (onChordShapeSelected != null) {
-                TextButton(onClick = { onChordShapeSelected(variation.varId) }, enabled = variation.varId != manualShapeId) {
-                    Text(stringResource(if (variation.varId == manualShapeId) R.string.chord_shape_saved else R.string.chord_use_shape))
+                val isSaved = variation.varId == manualShapeId
+                TextButton(onClick = { onChordShapeSelected(if (isSaved) null else variation.varId) }) {
+                    Text(
+                        text = stringResource(if (isSaved) R.string.chord_reset_shape else R.string.chord_use_shape),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

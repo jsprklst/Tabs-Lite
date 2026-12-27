@@ -165,6 +165,7 @@
     <string name="piano_inversion" translation_description="Label under a piano chord diagram showing an inversion of the chord. %d is the inversion number (1, 2, 3)">Inversion %d</string>
     <string name="piano_chord_description" translation_description="Accessibility description of a piano chord diagram. %1$s is the notes to play, the lowest first, e.g. C, E, G">Keys: %1$s</string>
     <string name="chord_shape_number" translation_description="Accessibility description of the dots under a chord's diagrams, which show which of the ways to play the chord is on screen">Shape %1$d of %2$d</string>
+    <string name="chord_shape_counter" translation_description="Current chord diagram number and total number of chord diagrams">%1$d of %2$d</string>
     <string name="chord_string_muted" translation_description="Part of the accessibility description of a chord diagram: this string of the instrument isn't played. %1$d is the string's number, 1 being the highest">String %1$d not played</string>
     <string name="chord_string_open" translation_description="Part of the accessibility description of a chord diagram: this string is played without holding it down. %1$d is the string's number, 1 being the highest">String %1$d open</string>
     <string name="chord_string_fret" translation_description="Part of the accessibility description of a chord diagram: the fret to hold this string down at. %1$d is the string's number, 1 being the highest">String %1$d, fret %2$d</string>
@@ -1034,5 +1035,4 @@
     <string name="chord_optimize_shapes">Optimize chord shapes</string>
     <string name="chord_reset_shape">Reset saved shape</string>
     <string name="chord_use_shape">Use this shape for this song</string>
-    <string name="chord_shape_saved">Saved shape</string>
 </resources>

@@ -19,7 +19,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -323,11 +322,6 @@ private fun ChordDetailsContent(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.chord_optimize_shapes), modifier = Modifier.weight(1f))
                     Switch(checked = optimizeShapes, onCheckedChange = onChordOptimizationChanged)
-                }
-            }
-            if (manualShapeId != null && onChordShapeSelected != null) {
-                TextButton(onClick = { onChordShapeSelected(null) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text(stringResource(R.string.chord_reset_shape))
                 }
             }
             ChordPager(
