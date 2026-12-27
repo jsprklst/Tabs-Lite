@@ -1033,12 +1033,19 @@
     <string name="shortcut_previous_song" translation_description="Keyboard shortcut list entry: open the previous song in the playlist the tab was opened from">Previous song in playlist</string>
 
     <string name="chord_optimize_shapes">Optimize chord shapes</string>
+    <string name="chord_optimize_short">Optimize</string>
+    <string name="chord_optimization_open_short">Open</string>
+    <string name="chord_optimization_barre_short">Barré</string>
+    <string name="chord_optimization_movement_short">Movement</string>
+    <string name="chord_optimization_triads_short">Triads</string>
+    <string name="chord_optimization_funk_short">Funk</string>
     <string name="chord_optimization_mode">Preference: %1$s</string>
     <string name="chord_optimization_automatic">Automatic</string>
     <string name="chord_optimization_open">Open chords</string>
     <string name="chord_optimization_barre">Barré chords</string>
     <string name="chord_optimization_movement">Minimal hand movement</string>
     <string name="chord_optimization_triads">Triads (three strings)</string>
+    <string name="chord_optimization_funk">Funk (four strings)</string>
     <string name="smart_transpose_title">Smart transpose</string>
     <string name="smart_transpose_loading">Comparing chord shapes in all twelve keys…</string>
     <string name="smart_transpose_unavailable">Not enough chord shapes to recommend a key. Try again online.</string>

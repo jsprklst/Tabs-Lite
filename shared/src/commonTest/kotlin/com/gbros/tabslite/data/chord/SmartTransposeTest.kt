@@ -43,4 +43,19 @@ class SmartTransposeTest {
         assertEquals(emptyList(), SmartTranspose.rank(mapOf(0 to listOf("C7")), emptyMap(), tuning,
             ChordOptimizationMode.Triads, emptyMap(), 0))
     }
+
+    @Test fun funkCanRankAllKeysUsingLocalFourStringVoicings() {
+        val sequences = (-5..6).associateWith { steps ->
+            listOf("Cmaj7", "Dm7", "G7").map { Chord.transposeChord(it, steps, false) }
+        }
+        val ranked = SmartTranspose.rank(sequences, emptyMap(), tuning, ChordOptimizationMode.Funk, emptyMap(), 0)
+        assertEquals(12, ranked.size)
+        assertEquals((-5..6).toSet(), ranked.map { it.steps }.toSet())
+    }
+
+    @Test fun funkDoesNotRecommendAnIncompleteExtendedChordWithoutDatabaseShapes() {
+        val ranked = SmartTranspose.rank(mapOf(0 to listOf("Cmaj9")), emptyMap(), tuning,
+            ChordOptimizationMode.Funk, emptyMap(), 0)
+        assertTrue(ranked.isEmpty())
+    }
 }

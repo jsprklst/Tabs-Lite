@@ -756,6 +756,7 @@ fun TabScreen(
                 onChordShapeSelected = chordActions.onChordShapeSelected,
                 onChordOptimizationChanged = chordActions.onChordOptimizationChanged,
                 onChordOptimizationModeChanged = chordActions.onChordOptimizationModeChanged,
+                onSongChordSelected = { chordActions.onChordClick(it, null) },
                 onInstrumentSelected = chordActions.onInstrumentSelected,
                 onTuningSelected = chordActions.onTuningSelected,
                 onNavigateToAccount = navigation.toAccount,

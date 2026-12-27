@@ -133,6 +133,28 @@ class ChordShapePreferencesTest {
     }
 
     @Test
+    fun funkModeShowsFourStringShapesAndRemembersGeneratedManualChoice() = app.scenario {
+        backend.addChord("C", listOf(0, 1, 0, 2, 3, -1))
+        val tab = backend.addTab(songName = "Four-string exercise", content = "{ch:C}Practice")
+        val screen = newTabScreen(tab.tabId)
+        screen.tapChord("C")
+        screen.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.Funk)
+        screen.viewModel.onChordOptimizationChanged(true)
+        assertEquals(ChordOptimizationMode.Funk, screen.state.shown().chordDetails!!.optimizationMode)
+        assertEquals(true, GuitarTriads.isCompleteFourString(screen.state.shown().chords.pinnedVariations.single()))
+        val generated = screen.state.shown().chordDetails!!.variations.first { GuitarTriads.isGenerated(it.varId) }
+        screen.viewModel.onChordShapeSelected(generated.varId)
+        close(screen)
+        restart()
+        val reopened = newTabScreen(tab.tabId)
+        reopened.tapChord("C")
+        assertEquals(ChordOptimizationMode.Funk, reopened.state.shown().chordDetails!!.optimizationMode)
+        assertEquals(generated.varId, reopened.state.shown().chordDetails!!.manualShapeId)
+        reopened.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.Triads)
+        assertEquals(generated.varId, reopened.state.shown().chordDetails!!.preferredShapeId)
+    }
+
+    @Test
     fun smartTransposeDoesNotChangeKeyBeforeApplyAndCanKeepOriginal() = app.scenario {
         backend.addChord("F#", listOf(2, 2, 3, 4, 4, 2))
         backend.addChord("G", listOf(3, 0, 0, 0, 2, 3))

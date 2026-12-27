@@ -2,6 +2,7 @@ package com.gbros.tabslite.data.chord
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ChordShapeOptimizerTest {
     private fun grip(chord: String, position: Int, id: String = "$chord-$position") = ChordVariation(
@@ -130,6 +131,63 @@ class ChordShapeOptimizerTest {
         assertEquals(openEm, ChordShapeOptimizer.choose(listOf("F#m", "Em", "F#m"), options)["Em"])
     }
 
+    @Test fun lowerBarresFitTheOtherChordsInAMidNeckRegion() {
+        val anchor = guitarShape("G#", "g-sharp-four", listOf(4, 6, 6, 5, 4, 4))
+        val em = guitarShape("Em", "em-seven", listOf(-1, 7, 9, 9, 8, 7))
+        val highDm = guitarShape("Dm", "dm-ten", listOf(10, 12, 12, 10, 10, 10))
+        val lowDm = guitarShape("Dm", "dm-five", listOf(-1, 5, 7, 7, 6, 5))
+        val highG = guitarShape("G", "g-ten", listOf(-1, 10, 12, 12, 12, 10))
+        val lowG = guitarShape("G", "g-three", listOf(3, 5, 5, 4, 3, 3))
+        // Independent transition exercises with familiar fourth- and seventh-fret barres.
+        for ((high, low) in listOf(highDm to lowDm, highG to lowG)) {
+            val options = mapOf("G#" to listOf(anchor), "Em" to listOf(em), high.chordId to listOf(high, low))
+            val exercise = listOf("G#", high.chordId, "Em", high.chordId, "G#")
+            for (mode in listOf(ChordOptimizationMode.Automatic, ChordOptimizationMode.BarreChords)) {
+                assertEquals(low, ChordShapeOptimizer.choose(exercise, options, mode = mode)[high.chordId])
+            }
+            assertEquals(high, ChordShapeOptimizer.choose(exercise, options, mapOf(high.chordId to high))[high.chordId])
+        }
+    }
+
+    @Test fun wholeSongRegionCanOutweighImmediateNeighbors() {
+        val fSharp = guitarShape("F#m", "f-sharp-two", listOf(2, 4, 4, 2, 2, 2))
+        val bMinor = guitarShape("Bm", "bm-two", listOf(-1, 2, 4, 4, 3, 2))
+        val c = guitarShape("C", "c-eight", listOf(8, 10, 10, 9, 8, 8))
+        val high = guitarShape("G", "g-ten", listOf(-1, 10, 12, 12, 12, 10))
+        val low = guitarShape("G", "g-three", listOf(3, 5, 5, 4, 3, 3))
+        val options = mapOf("F#m" to listOf(fSharp), "Bm" to listOf(bMinor), "C" to listOf(c), "G" to listOf(high, low))
+        val local = listOf("C", "G", "C")
+        val broader = listOf("F#m", "Bm", "F#m", "Bm", "F#m", "Bm") + local +
+            listOf("F#m", "Bm", "F#m")
+        for (mode in listOf(ChordOptimizationMode.Automatic, ChordOptimizationMode.BarreChords)) {
+            assertEquals(high, ChordShapeOptimizer.choose(local, options.filterKeys { it in local }, mode = mode)["G"])
+            assertEquals(low, ChordShapeOptimizer.choose(broader, options, mode = mode)["G"])
+        }
+        assertEquals(high, ChordShapeOptimizer.choose(broader, options, mode = ChordOptimizationMode.MinimalMovement)["G"])
+    }
+
+    @Test fun higherBarreRemainsAvailableWhenItAvoidsLargeJumpsOrHasNoAlternative() {
+        val anchor = guitarShape("Em", "em-twelve", listOf(12, 14, 14, 12, 12, 12))
+        val low = guitarShape("G", "g-three", listOf(3, 5, 5, 4, 3, 3))
+        val high = guitarShape("G", "g-ten", listOf(-1, 10, 12, 12, 12, 10))
+        val options = mapOf("Em" to listOf(anchor), "G" to listOf(low, high))
+        val exercise = listOf("Em", "G", "Em")
+        for (mode in listOf(ChordOptimizationMode.Automatic, ChordOptimizationMode.BarreChords)) {
+            assertEquals(high, ChordShapeOptimizer.choose(exercise, options, mode = mode)["G"])
+            assertEquals(high, ChordShapeOptimizer.choose(listOf("G"), mapOf("G" to listOf(high)), mode = mode)["G"])
+        }
+    }
+
+    @Test fun playabilityScoreAlsoPrefersLowerBarresForSmartTranspose() {
+        val low = guitarShape("G", "g-three", listOf(3, 5, 5, 4, 3, 3))
+        val high = guitarShape("G", "g-ten", listOf(-1, 10, 12, 12, 12, 10))
+        for (mode in listOf(ChordOptimizationMode.Automatic, ChordOptimizationMode.BarreChords)) {
+            val lowScore = ChordShapeOptimizer.playabilityScore(listOf("G"), mapOf("G" to low), mode)!!
+            val highScore = ChordShapeOptimizer.playabilityScore(listOf("G"), mapOf("G" to high), mode)!!
+            assertTrue(lowScore < highScore)
+        }
+    }
+
     @Test fun minimizesPositionChangesAcrossRecurringChordNames() {
         val options = linkedMapOf(
             "F#m" to listOf(grip("F#m", 2)),
@@ -181,5 +239,31 @@ class ChordShapeOptimizerTest {
         val odd = guitarShape("C", "c-other", listOf(-1, -1, 5, 5, 5, 3))
         assertEquals(open, ChordShapeOptimizer.choose(listOf("C"), mapOf("C" to listOf(open, odd)),
             mode = ChordOptimizationMode.BarreChords)["C"])
+    }
+
+    @Test fun funkPrefersFourClosedStringsButHonorsManualAndFallbackShapes() {
+        val open = guitarShape("Em", "em-open", listOf(0, 2, 2, 0, 0, 0))
+        val closed = guitarShape("Em", "em-four", listOf(-1, -1, 5, 4, 5, 3))
+        val incomplete = guitarShape("Em", "em-incomplete", listOf(-1, -1, 2, 4, 5, 0))
+        val options = mapOf("Em" to listOf(open, incomplete, closed))
+        val mode = ChordOptimizationMode.Funk
+        assertEquals(closed, ChordShapeOptimizer.choose(listOf("Em"), options, mode = mode)["Em"])
+        assertEquals(open, ChordShapeOptimizer.choose(listOf("Em"), options, mapOf("Em" to open), mode)["Em"])
+        assertEquals(open, ChordShapeOptimizer.choose(listOf("Em"), mapOf("Em" to listOf(open, incomplete)), mode = mode)["Em"])
+    }
+
+    @Test fun funkPrefersSameStringGroupAndNearbyVoicings() {
+        val anchor = guitarShape("C", "c-high-strings", listOf(-1, -1, 5, 5, 5, 3))
+        val otherGroup = guitarShape("Em", "em-middle-strings", listOf(-1, 7, 5, 4, 5, -1))
+        val nearby = guitarShape("Em", "em-high-strings", listOf(-1, -1, 5, 4, 5, 3))
+        val distant = guitarShape("Em", "em-distant", listOf(-1, -1, 14, 12, 12, 12))
+        val exercise = listOf("C", "Em", "C")
+        val options = mapOf("C" to listOf(anchor), "Em" to listOf(otherGroup, distant, nearby))
+        val mode = ChordOptimizationMode.Funk
+        assertTrue(listOf(anchor, otherGroup, nearby, distant).all(GuitarTriads::isCompleteFourString))
+        assertEquals(nearby, ChordShapeOptimizer.choose(exercise, options, mode = mode)["Em"])
+        val nearScore = ChordShapeOptimizer.playabilityScore(exercise, mapOf("C" to anchor, "Em" to nearby), mode)!!
+        val middleScore = ChordShapeOptimizer.playabilityScore(exercise, mapOf("C" to anchor, "Em" to otherGroup), mode)!!
+        assertTrue(nearScore < middleScore)
     }
 }

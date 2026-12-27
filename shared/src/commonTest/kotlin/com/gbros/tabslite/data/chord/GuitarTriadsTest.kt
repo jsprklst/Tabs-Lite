@@ -57,4 +57,33 @@ class GuitarTriadsTest {
         assertEquals(standardShape, ChordShapeOptimizer.choose(listOf("C"), options, mapOf("C" to standardShape), ChordOptimizationMode.Triads)["C"])
         assertEquals(standardShape, ChordShapeOptimizer.choose(listOf("C"), mapOf("C" to listOf(standardShape)), mode = ChordOptimizationMode.Triads)["C"])
     }
+
+    @Test fun generatesClosedFourStringVoicingsAndPreservesAllChordTones() {
+        for (chord in listOf("C", "Em", "F#m", "C7", "Cmaj7", "Am7", "C/E")) {
+            val shapes = GuitarTriads.fourStringVariations(chord, standard)
+            assertTrue(shapes.isNotEmpty(), chord)
+            assertTrue(shapes.all(GuitarTriads::isCompleteFourString), chord)
+            assertTrue(shapes.all { shape ->
+                val frets = shape.stringPositions(6).mapNotNull { it.fret }
+                frets.size == 4 && frets.all { it in 1..15 } && frets.max() - frets.min() <= 3
+            }, chord)
+            assertEquals(shapes.size, shapes.map { it.varId }.distinct().size)
+            assertEquals(shapes.map { it.varId }, GuitarTriads.fourStringVariations(chord, standard).map { it.varId })
+        }
+        // Extended harmonies must not silently lose a tone to fit four strings.
+        assertTrue(GuitarTriads.fourStringVariations("Cmaj9", standard).isEmpty())
+    }
+
+    @Test fun funkGeneratedManualShapesRemainResolvableAcrossModesAndTunings() {
+        val dropD = ChordTuning.find(Instrument.Guitar, "D A D G B E")!!
+        val four = GuitarTriads.fourStringVariations("Dm", dropD).last()
+        val triad = GuitarTriads.variations("Dm", dropD).last()
+        assertTrue(GuitarTriads.isCompleteFourString(four))
+        assertTrue(GuitarTriads.isGenerated(four.varId))
+        assertEquals(listOf(four), GuitarTriads.withVariations("Dm", dropD, emptyList(),
+            ChordOptimizationMode.Automatic, four.varId))
+        assertTrue(four in GuitarTriads.withVariations("Dm", dropD, emptyList(), ChordOptimizationMode.Triads, four.varId))
+        assertTrue(triad in GuitarTriads.withVariations("Dm", dropD, emptyList(), ChordOptimizationMode.Funk, triad.varId))
+        assertTrue(GuitarTriads.withVariations("Dm", dropD, emptyList(), ChordOptimizationMode.Automatic, null).isEmpty())
+    }
 }

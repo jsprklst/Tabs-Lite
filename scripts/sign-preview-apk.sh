@@ -24,14 +24,20 @@ actual_cert="$(sha256sum "$keydir/preview.cer" | cut -d' ' -f1)"
 mkdir -p "$(dirname "$output")"
 tmp="$(mktemp -d "$(dirname "$output")/.preview-sign-XXXXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
+# apksigner consumes separate password lines per source; use a distinct private file.
+cp "$keydir/password" "$tmp/key-password"
 java -jar "$jar" sign --ks "$keydir/preview.p12" --ks-type PKCS12 \
   --ks-key-alias tabs-lite-preview --ks-pass "file:$keydir/password" \
-  --key-pass "file:$keydir/password" --v4-signing-enabled false \
+  --key-pass "file:$tmp/key-password" --v4-signing-enabled false \
   --out "$tmp/signed.apk" "$input"
 result="$(java -jar "$jar" verify --verbose --print-certs "$tmp/signed.apk")"
 printf '%s\n' "$result"
-mapfile -t digests < <(printf '%s\n' "$result" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p')
-[[ ${#digests[@]} -eq 1 && "${digests[0],,}" == "$expected" ]] ||
+# Current SDK tools label v3 signers by scheme; older ones use "Signer #1".
+# Require a single signer and compare the unique certificate digest(s).
+grep -qx 'Number of signers: 1' <<< "$result" ||
+  { echo "Unexpected signer count" >&2; exit 1; }
+mapfile -t digests < <(printf '%s\n' "$result" | sed -nE 's/^(Signer #[0-9]+|V[0-9.]+ Signer:)[[:space:]]+certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' | tr '[:upper:]' '[:lower:]' | sort -u)
+[[ ${#digests[@]} -eq 1 && "${digests[0]}" == "$expected" ]] ||
   { echo "Unexpected APK signing certificate" >&2; exit 1; }
 mv "$tmp/signed.apk" "$output"
 echo "Verified signed APK: $output"

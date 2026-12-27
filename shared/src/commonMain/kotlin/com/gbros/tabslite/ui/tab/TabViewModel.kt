@@ -1830,9 +1830,10 @@ class TabViewModel(
                         ChordSequence.from(content.contentBlocks).events.map { it.name }
                     }
                     val names = sequences.values.flatten().distinct()
-                    val fetchNames = if (prefs.mode == ChordOptimizationMode.Triads) names.filter { chord ->
+                    val fetchNames = if (prefs.mode == ChordOptimizationMode.Triads || prefs.mode == ChordOptimizationMode.Funk) names.filter { chord ->
                         val id = prefs.manual[ChordLookup.lookupName(chord)]
-                        (id != null && !GuitarTriads.isGenerated(id)) || GuitarTriads.variations(chord, request.tuning).isEmpty()
+                        val generated = GuitarTriads.withVariations(chord, request.tuning, emptyList(), prefs.mode, id)
+                        generated.isEmpty() || (id != null && generated.none { it.varId == id })
                     } else names
                     val cached = tabs.smartTransposeOptions(names, request.tuning, fetchNames)
                     SmartTranspose.rank(sequences, cached, request.tuning, prefs.mode, prefs.manual, request.steps)

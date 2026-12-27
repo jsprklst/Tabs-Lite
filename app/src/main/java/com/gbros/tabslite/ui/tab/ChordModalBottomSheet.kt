@@ -6,7 +6,11 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,6 +24,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Switch
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
@@ -47,6 +52,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,6 +121,8 @@ fun ChordModalBottomSheet(
     onChordOptimizationChanged: ((Boolean) -> Unit)? = null,
     optimizationMode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
     onChordOptimizationModeChanged: ((ChordOptimizationMode) -> Unit)? = null,
+    songChords: List<String> = emptyList(),
+    onSongChordSelected: ((String) -> Unit)? = null,
 ){
     val content = @Composable { diagramHeight: Dp, headerEnd: (@Composable () -> Unit)? ->
         ChordDetailsContent(
@@ -149,10 +157,14 @@ fun ChordModalBottomSheet(
             onChordOptimizationChanged = onChordOptimizationChanged,
             optimizationMode = optimizationMode,
             onChordOptimizationModeChanged = onChordOptimizationModeChanged,
+            songChords = songChords,
+            onSongChordSelected = onSongChordSelected,
         )
     }
     if (docked) {
-        ChordDetailsPanel(onDismiss = onDismiss, modifier = modifier, content = content)
+        val extraHeaderHeight = (if (onSongChordSelected != null && songChords.isNotEmpty()) 48.dp else 0.dp) +
+            (if (onChordOptimizationChanged != null) 48.dp else 0.dp)
+        ChordDetailsPanel(onDismiss = onDismiss, modifier = modifier, extraHeaderHeight = extraHeaderHeight, content = content)
         return
     }
 
@@ -180,6 +192,7 @@ fun ChordModalBottomSheet(
 private fun ChordDetailsPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    extraHeaderHeight: Dp = 0.dp,
     content: @Composable (diagramHeight: Dp, headerEnd: (@Composable () -> Unit)?) -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -197,7 +210,7 @@ private fun ChordDetailsPanel(
         ) {
             // the header's two rows, the dots and the gaps around the diagram take this much; measured outside
             // the scrolling column, which would leave the height unbounded
-            val diagramHeight = (maxHeight - 152.dp).coerceIn(120.dp, DEFAULT_DIAGRAM_HEIGHT)
+            val diagramHeight = (maxHeight - 152.dp - extraHeaderHeight).coerceIn(120.dp, DEFAULT_DIAGRAM_HEIGHT)
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(top = 4.dp)) {
                 content(diagramHeight) {
                     IconButton(onClick = onDismiss) {
@@ -253,6 +266,8 @@ private fun ChordDetailsContent(
     onChordOptimizationChanged: ((Boolean) -> Unit)?,
     optimizationMode: ChordOptimizationMode,
     onChordOptimizationModeChanged: ((ChordOptimizationMode) -> Unit)?,
+    songChords: List<String>,
+    onSongChordSelected: ((String) -> Unit)?,
 ) {
     // the English chord name, written in the chosen notation
     val shownTitle = notation.display(title)
@@ -274,6 +289,22 @@ private fun ChordDetailsContent(
         )
     }
     Column {
+        if (onSongChordSelected != null && songChords.isNotEmpty()) {
+            ChordQuickPicker(
+                chords = songChords,
+                selectedChord = simplified?.simpler ?: title,
+                notation = notation,
+                onSelected = onSongChordSelected,
+            )
+        }
+        if (onChordOptimizationChanged != null) {
+            ChordOptimizationControls(
+                optimized = optimizeShapes,
+                mode = optimizationMode,
+                onOptimizedChanged = onChordOptimizationChanged,
+                onModeChanged = onChordOptimizationModeChanged,
+            )
+        }
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -329,17 +360,6 @@ private fun ChordDetailsContent(
                 titleShown = simplified == null && headerEnd == null,
             )
         } else if (fretted) {
-            if (onChordOptimizationChanged != null) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.chord_optimize_shapes))
-                        if (onChordOptimizationModeChanged != null) {
-                            ChordOptimizationModeSelector(optimizationMode, onChordOptimizationModeChanged)
-                        }
-                    }
-                    Switch(checked = optimizeShapes, onCheckedChange = onChordOptimizationChanged)
-                }
-            }
             ChordPager(
                 // the chord the diagrams are of; the info icon says which one was tapped
                 title = shownSimplerChord ?: shownTitle,
@@ -470,6 +490,80 @@ private fun ChordModalBottomSheetClosedPreview() {
 
 
 
+/** One compact, scrollable strip of the song's chords; selecting another keeps the sheet open. */
+@Composable
+internal fun ChordQuickPicker(
+    chords: List<String>,
+    selectedChord: String,
+    notation: ChordNotation,
+    onSelected: (String) -> Unit,
+) {
+    val names = chords.distinct()
+    val selectedIndex = names.indexOf(selectedChord)
+    val scroll = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex.coerceAtLeast(0))
+    LaunchedEffect(selectedIndex, names) {
+        if (selectedIndex >= 0 && scroll.layoutInfo.visibleItemsInfo.none { it.index == selectedIndex }) {
+            scroll.scrollToItem(selectedIndex)
+        }
+    }
+    LazyRow(
+        state = scroll,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(names, key = { it }) { chord ->
+            FilterChip(
+                selected = chord == selectedChord,
+                onClick = { if (chord != selectedChord) onSelected(chord) },
+                label = { Text(notation.display(chord), maxLines = 1) },
+            )
+        }
+    }
+}
+
+/** Keep the switch and its preference on one line, including in the narrow docked panel. */
+@Composable
+internal fun ChordOptimizationControls(
+    optimized: Boolean,
+    mode: ChordOptimizationMode,
+    onOptimizedChanged: (Boolean) -> Unit,
+    onModeChanged: ((ChordOptimizationMode) -> Unit)?,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        val compact = maxWidth < 320.dp
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                stringResource(if (compact && onModeChanged != null) R.string.chord_optimize_short else R.string.chord_optimize_shapes),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Switch(checked = optimized, onCheckedChange = onOptimizedChanged)
+            if (onModeChanged != null) {
+                ChordOptimizationModeSelector(mode, onModeChanged, Modifier.widthIn(max = 112.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun compactOptimizationModeLabel(mode: ChordOptimizationMode): String = stringResource(
+    when (mode) {
+        ChordOptimizationMode.Automatic -> R.string.chord_optimization_automatic
+        ChordOptimizationMode.OpenChords -> R.string.chord_optimization_open_short
+        ChordOptimizationMode.BarreChords -> R.string.chord_optimization_barre_short
+        ChordOptimizationMode.MinimalMovement -> R.string.chord_optimization_movement_short
+        ChordOptimizationMode.Triads -> R.string.chord_optimization_triads_short
+        ChordOptimizationMode.Funk -> R.string.chord_optimization_funk_short
+    }
+)
+
 @Composable
 private fun optimizationModeLabel(mode: ChordOptimizationMode): String = stringResource(
     when (mode) {
@@ -478,6 +572,7 @@ private fun optimizationModeLabel(mode: ChordOptimizationMode): String = stringR
         ChordOptimizationMode.BarreChords -> R.string.chord_optimization_barre
         ChordOptimizationMode.MinimalMovement -> R.string.chord_optimization_movement
         ChordOptimizationMode.Triads -> R.string.chord_optimization_triads
+        ChordOptimizationMode.Funk -> R.string.chord_optimization_funk
     }
 )
 
@@ -485,12 +580,13 @@ private fun optimizationModeLabel(mode: ChordOptimizationMode): String = stringR
 private fun ChordOptimizationModeSelector(
     mode: ChordOptimizationMode,
     onModeChanged: (ChordOptimizationMode) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier) {
         TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(0.dp)) {
-            Text(stringResource(R.string.chord_optimization_mode, optimizationModeLabel(mode)),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(compactOptimizationModeLabel(mode), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false))
             Icon(Icons.Default.ArrowDropDown, contentDescription = null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

@@ -1,6 +1,12 @@
 package com.gbros.tabslite.ui.tab
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertIsSelected
+import com.gbros.tabslite.data.chord.ChordNotation
+import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -84,4 +90,42 @@ class ChordShapeActionTest {
         compose.onNodeWithText("3 of 16").assertIsDisplayed()
     }
 
+
+    @Test
+    fun quickChordPickerSwitchesTheSelectedChord() {
+        val selected = mutableStateOf("Am")
+        compose.setContent {
+            AppTheme {
+                ChordQuickPicker(listOf("Am", "Em", "G", "Am"), selected.value, ChordNotation.English) {
+                    selected.value = it
+                }
+            }
+        }
+        compose.onNodeWithText("Am").assertIsSelected()
+        compose.onNodeWithText("Em").performClick()
+        compose.onNodeWithText("Em").assertIsSelected()
+        assertEquals("Em", selected.value)
+    }
+
+    @Test
+    fun optimizationModeAndToggleLabelStayOnOneRowInNarrowPanel() {
+        val mode = mutableStateOf(ChordOptimizationMode.Automatic)
+        compose.setContent {
+            AppTheme {
+                Box(Modifier.width(264.dp)) {
+                    ChordOptimizationControls(true, mode.value, {}, { mode.value = it })
+                }
+            }
+        }
+        val label = compose.onNodeWithText("Optimize")
+        val automatic = compose.onNodeWithText("Automatic")
+        label.assertIsDisplayed()
+        automatic.assertIsDisplayed()
+        assertEquals(label.fetchSemanticsNode().boundsInRoot.center.y,
+            automatic.fetchSemanticsNode().boundsInRoot.center.y, 1f)
+        automatic.performClick()
+        compose.onNodeWithText("Funk (four strings)").performClick()
+        compose.onNodeWithText("Funk").assertIsDisplayed()
+        assertEquals(ChordOptimizationMode.Funk, mode.value)
+    }
 }

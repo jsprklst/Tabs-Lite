@@ -28,9 +28,18 @@ internal fun TabChordSheet(
     onChordShapeSelected: ((String?) -> Unit)? = null,
     onChordOptimizationChanged: ((Boolean) -> Unit)? = null,
     onChordOptimizationModeChanged: ((ChordOptimizationMode) -> Unit)? = null,
+    onSongChordSelected: ((String) -> Unit)? = null,
 ) {
     val details = state.chordDetails ?: return
+    // Include chords whose diagrams have not loaded yet, without repeating names.
+    val songChords = (state.chordSequence.events.map { it.name } +
+        state.chords.pinnedVariations.map { it.chordId } +
+        listOf(details.simplified?.simpler ?: details.chord))
+        .filterNot { it.equals("N.C.", ignoreCase = true) || it.equals("N.C", ignoreCase = true) }
+        .distinct()
     ChordModalBottomSheet(
+        songChords = songChords,
+        onSongChordSelected = onSongChordSelected,
         title = details.chord,
         manualShapeId = details.manualShapeId,
         preferredShapeId = details.preferredShapeId,
