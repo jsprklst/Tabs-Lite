@@ -107,7 +107,9 @@ fun PinnedChords(
     maxHeight: Dp = Dp.Infinity,
     onRowsChange: (Int) -> Unit = {},
     onUnpin: (() -> Unit)? = null,
-    onChordClick: (String) -> Unit = {}
+    onChordClick: (String) -> Unit = {},
+    manuallySavedChords: Set<String> = emptySet(),
+    automaticallyOptimizedChords: Set<String> = emptySet(),
 ) {
     val fraction = stuckFraction.coerceIn(0f, 1f)
     val topPadding = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() * fraction
@@ -156,7 +158,13 @@ fun PinnedChords(
                 }
             } else {
                 chords.map { chord ->
-                    { ChordDiagramChip(chord = chord, title = notation.display(chord.chordId), onClick = { onChordClick(chord.chordId) }) }
+                    { ChordDiagramChip(
+                        chord = chord,
+                        title = notation.display(chord.chordId),
+                        manuallySaved = chord.chordId in manuallySavedChords,
+                        automaticallyOptimized = chord.chordId in automaticallyOptimizedChords,
+                        onClick = { onChordClick(chord.chordId) },
+                    ) }
                 }
             }
             chips.chunked(perRow).forEachIndexed { index, row ->
@@ -207,7 +215,9 @@ fun ChordRail(
     bottomClearance: Dp = 8.dp,
     onColumnsChange: (Int) -> Unit = {},
     onUnpin: () -> Unit = {},
-    onChordClick: (String) -> Unit = {}
+    onChordClick: (String) -> Unit = {},
+    manuallySavedChords: Set<String> = emptySet(),
+    automaticallyOptimizedChords: Set<String> = emptySet(),
 ) {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val endPadding = 8.dp + insets.calculateEndPadding(LocalLayoutDirection.current)
@@ -266,6 +276,8 @@ fun ChordRail(
                                 ChordDiagramChip(
                                     chord = chord,
                                     title = notation.display(chord.chordId),
+                                    manuallySaved = chord.chordId in manuallySavedChords,
+                                    automaticallyOptimized = chord.chordId in automaticallyOptimizedChords,
                                     onClick = { onChordClick(chord.chordId) }
                                 )
                             }
@@ -495,6 +507,8 @@ private fun ChordCard(
     width: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    manuallySaved: Boolean = false,
+    automaticallyOptimized: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Surface(
@@ -507,14 +521,22 @@ private fun ChordCard(
             modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = title,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = 2.dp)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+            ) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (manuallySaved) SavedShapeMarker()
+                else if (automaticallyOptimized) SavedShapeMarker(automaticallyOptimized = true)
+            }
             content()
         }
     }
@@ -548,9 +570,12 @@ private fun ChordDiagramChip(
     chord: ChordVariation,
     title: String,
     modifier: Modifier = Modifier,
+    manuallySaved: Boolean = false,
+    automaticallyOptimized: Boolean = false,
     onClick: () -> Unit = {}
 ) {
-    ChordCard(title = title, width = CHORD_DIAGRAM_WIDTH, onClick = onClick, modifier = modifier) {
+    ChordCard(title = title, width = CHORD_DIAGRAM_WIDTH, onClick = onClick, modifier = modifier,
+        manuallySaved = manuallySaved, automaticallyOptimized = automaticallyOptimized) {
         ChordDiagram(
             variation = chord,
             modifier = Modifier

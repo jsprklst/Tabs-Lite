@@ -24,6 +24,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Switch
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -117,11 +118,16 @@ fun ChordModalBottomSheet(
     manualShapeId: String? = null,
     preferredShapeId: String? = null,
     onChordShapeSelected: ((String?) -> Unit)? = null,
+    savedShapeCount: Int = 0,
+    automaticallyOptimizedShapeId: String? = null,
+    onResetAllChordShapes: (() -> Unit)? = null,
     optimizeShapes: Boolean = false,
     onChordOptimizationChanged: ((Boolean) -> Unit)? = null,
     optimizationMode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
     onChordOptimizationModeChanged: ((ChordOptimizationMode) -> Unit)? = null,
     songChords: List<String> = emptyList(),
+    manuallySavedChords: Set<String> = emptySet(),
+    automaticallyOptimizedChords: Set<String> = emptySet(),
     onSongChordSelected: ((String) -> Unit)? = null,
 ){
     val content = @Composable { diagramHeight: Dp, headerEnd: (@Composable () -> Unit)? ->
@@ -153,17 +159,23 @@ fun ChordModalBottomSheet(
             manualShapeId = manualShapeId,
             preferredShapeId = preferredShapeId,
             onChordShapeSelected = onChordShapeSelected,
+            savedShapeCount = savedShapeCount,
+            automaticallyOptimizedShapeId = automaticallyOptimizedShapeId,
+            onResetAllChordShapes = onResetAllChordShapes,
             optimizeShapes = optimizeShapes,
             onChordOptimizationChanged = onChordOptimizationChanged,
             optimizationMode = optimizationMode,
             onChordOptimizationModeChanged = onChordOptimizationModeChanged,
             songChords = songChords,
+            manuallySavedChords = manuallySavedChords,
+            automaticallyOptimizedChords = automaticallyOptimizedChords,
             onSongChordSelected = onSongChordSelected,
         )
     }
     if (docked) {
         val extraHeaderHeight = (if (onSongChordSelected != null && songChords.isNotEmpty()) 48.dp else 0.dp) +
-            (if (onChordOptimizationChanged != null) 48.dp else 0.dp)
+            (if (onChordOptimizationChanged != null) 48.dp else 0.dp) +
+            (if (onResetAllChordShapes != null) 48.dp else 0.dp)
         ChordDetailsPanel(onDismiss = onDismiss, modifier = modifier, extraHeaderHeight = extraHeaderHeight, content = content)
         return
     }
@@ -262,11 +274,16 @@ private fun ChordDetailsContent(
     manualShapeId: String?,
     preferredShapeId: String?,
     onChordShapeSelected: ((String?) -> Unit)?,
+    savedShapeCount: Int,
+    automaticallyOptimizedShapeId: String?,
+    onResetAllChordShapes: (() -> Unit)?,
     optimizeShapes: Boolean,
     onChordOptimizationChanged: ((Boolean) -> Unit)?,
     optimizationMode: ChordOptimizationMode,
     onChordOptimizationModeChanged: ((ChordOptimizationMode) -> Unit)?,
     songChords: List<String>,
+    manuallySavedChords: Set<String>,
+    automaticallyOptimizedChords: Set<String>,
     onSongChordSelected: ((String) -> Unit)?,
 ) {
     // the English chord name, written in the chosen notation
@@ -294,6 +311,8 @@ private fun ChordDetailsContent(
                 chords = songChords,
                 selectedChord = simplified?.simpler ?: title,
                 notation = notation,
+                manuallySavedChords = manuallySavedChords,
+                automaticallyOptimizedChords = automaticallyOptimizedChords,
                 onSelected = onSongChordSelected,
             )
         }
@@ -323,6 +342,9 @@ private fun ChordDetailsContent(
                 instruments = instrumentOptions,
                 tunings = tuningOptions,
             )
+            if (onResetAllChordShapes != null) {
+                ResetAllChordShapesButton(savedShapeCount, onResetAllChordShapes)
+            }
             if (headerEnd == null) settingsButton()
         }
         if (headerEnd != null) {
@@ -366,6 +388,7 @@ private fun ChordDetailsContent(
                 chordVariations = chordVariations,
                 preferredShapeId = preferredShapeId,
                 manualShapeId = manualShapeId,
+                automaticallyOptimizedShapeId = automaticallyOptimizedShapeId,
                 onChordShapeSelected = onChordShapeSelected,
                 modifier = pagerModifier,
                 info = missingInfo,
@@ -490,12 +513,40 @@ private fun ChordModalBottomSheetClosedPreview() {
 
 
 
+/** A song-wide reset is deliberate; cancel keeps every saved shape unchanged. */
+@Composable
+internal fun ResetAllChordShapesButton(savedShapeCount: Int, onReset: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    TextButton(enabled = savedShapeCount > 0, onClick = { confirming = true }) {
+        Text(stringResource(R.string.chord_reset_all_shapes), maxLines = 1)
+    }
+    if (confirming && savedShapeCount > 0) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.chord_reset_all_title)) },
+            text = { Text(stringResource(R.string.chord_reset_all_message)) },
+            confirmButton = {
+                TextButton(onClick = { confirming = false; onReset() }) {
+                    Text(stringResource(R.string.chord_reset_all_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) {
+                    Text(stringResource(R.string.generic_action_cancel))
+                }
+            },
+        )
+    }
+}
+
 /** One compact, scrollable strip of the song's chords; selecting another keeps the sheet open. */
 @Composable
 internal fun ChordQuickPicker(
     chords: List<String>,
     selectedChord: String,
     notation: ChordNotation,
+    manuallySavedChords: Set<String> = emptySet(),
+    automaticallyOptimizedChords: Set<String> = emptySet(),
     onSelected: (String) -> Unit,
 ) {
     val names = chords.distinct()
@@ -516,7 +567,13 @@ internal fun ChordQuickPicker(
             FilterChip(
                 selected = chord == selectedChord,
                 onClick = { if (chord != selectedChord) onSelected(chord) },
-                label = { Text(notation.display(chord), maxLines = 1) },
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(notation.display(chord), maxLines = 1)
+                        if (chord in manuallySavedChords) SavedShapeMarker()
+                        else if (chord in automaticallyOptimizedChords) SavedShapeMarker(automaticallyOptimized = true)
+                    }
+                },
             )
         }
     }

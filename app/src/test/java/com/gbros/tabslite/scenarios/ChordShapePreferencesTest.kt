@@ -50,6 +50,54 @@ class ChordShapePreferencesTest {
     }
 
     @Test
+    fun bulkResetClearsManualMarkersAndRetainsAutomaticOptimization() = app.scenario {
+        backend.addChord("Am", listOf(0, 1, 2, 2, 0, -1))
+        backend.addChord("Am", listOf(5, 5, 5, 7, 7, 5))
+        backend.addChord("Bm", listOf(2, 3, 4, 4, 2, -1))
+        backend.addChord("Bm", listOf(7, 7, 7, 9, 9, 7))
+        val first = backend.addTab(songName = "Reset exercise", content = "{ch:Am}One {ch:Bm}Two")
+        val second = backend.addTab(songName = "Keep exercise", content = "{ch:Am}Practice")
+        val other = newTabScreen(second.tabId)
+        other.tapChord("Am")
+        val otherSaved = other.state.shown().chordDetails!!.variations.last().varId
+        other.viewModel.onChordShapeSelected(otherSaved)
+        assertEquals(otherSaved, other.state.shown().chordDetails!!.manualShapeId)
+
+        val screen = newTabScreen(first.tabId)
+        screen.tapChord("Am")
+        assertEquals(0, screen.state.shown().chordDetails!!.savedShapeCount)
+        screen.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.BarreChords)
+        assertEquals(ChordOptimizationMode.BarreChords, screen.state.shown().chordDetails!!.optimizationMode)
+        screen.viewModel.onChordOptimizationChanged(true)
+        assertEquals(true, screen.state.shown().chordDetails!!.optimizeShapes)
+        assertEquals(true, "Am" in screen.state.shown().chords.automaticallyOptimizedChords)
+        val am = screen.state.shown().chordDetails!!.variations.last().varId
+        screen.viewModel.onChordShapeSelected(am)
+        assertEquals(1, screen.state.shown().chordDetails!!.savedShapeCount)
+        assertEquals(setOf("Am"), screen.state.shown().chords.manuallySavedChords)
+        assertEquals(false, "Am" in screen.state.shown().chords.automaticallyOptimizedChords)
+
+        screen.tapChord("Bm")
+        val bm = screen.state.shown().chordDetails!!.variations.last().varId
+        screen.viewModel.onChordShapeSelected(bm)
+        assertEquals(2, screen.state.shown().chordDetails!!.savedShapeCount)
+        assertEquals(setOf("Am", "Bm"), screen.state.shown().chords.manuallySavedChords)
+
+        screen.viewModel.onResetAllChordShapes()
+        val reset = screen.state.shown().chordDetails!!
+        assertEquals(0, reset.savedShapeCount)
+        assertNull(reset.manualShapeId)
+        assertEquals(true, reset.optimizeShapes)
+        assertEquals(ChordOptimizationMode.BarreChords, reset.optimizationMode)
+        assertEquals(emptySet<String>(), screen.state.shown().chords.manuallySavedChords)
+        assertEquals(true, "Am" in screen.state.shown().chords.automaticallyOptimizedChords)
+        screen.tapChord("Am")
+        assertNull(screen.state.shown().chordDetails!!.manualShapeId)
+        assertEquals(otherSaved, other.state.shown().chordDetails!!.manualShapeId)
+        assertEquals(setOf("Am"), other.state.shown().chords.manuallySavedChords)
+    }
+
+    @Test
     fun optimizerIsScopedToSongAndRespectsManualChoice() = app.scenario {
         backend.addChord("F#m", listOf(2, 2, 2, 4, 4, 2))
         backend.addChord("Bm", listOf(7, 7, 7, 9, 9, 7))

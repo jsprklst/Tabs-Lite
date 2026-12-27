@@ -107,6 +107,7 @@ class TabChordActions(
     /** What the simplify chords sheet does */
     val simplify: SimplifyChordsActions = SimplifyChordsActions(),
     val onChordShapeSelected: (String?) -> Unit = {},
+    val onResetAllChordShapes: () -> Unit = {},
     val onChordOptimizationChanged: (Boolean) -> Unit = {},
     val onChordOptimizationModeChanged: (ChordOptimizationMode) -> Unit = {},
     val onSmartTransposeOpen: () -> Unit = {},

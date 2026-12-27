@@ -261,6 +261,8 @@ data class TabChordsUiState(
     val pinnedPianoChords: List<PianoChordVoicing> = emptyList(),
     /** How far chords are simplified */
     val simplify: SimplifyChordsUiState = SimplifyChordsUiState(),
+    val manuallySavedChords: Set<String> = emptySet(),
+    val automaticallyOptimizedChords: Set<String> = emptySet(),
 ) {
     /** The instruments offered: Pro ones are left out without Pro in this edition */
     val instrumentOptions: List<Instrument> get() = Instrument.entries.filter { proAvailable || !it.isPlus }
@@ -324,6 +326,8 @@ data class ChordDetailsUiState(
     val optimizeShapes: Boolean = false,
     val optimizationMode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
     val canChooseShape: Boolean = false,
+    val savedShapeCount: Int? = null,
+    val automaticallyOptimizedShapeId: String? = null,
 )
 
 /** A chord shown simplified in the tab: the [simpler] one, the [original] the tab has, and which of them the chord sheet shows */
@@ -906,6 +910,7 @@ class TabViewModel(
         val chosen: Map<String, ChordVariation> = emptyMap(),
         val preferences: ChordShapePreferences = ChordShapePreferences(),
         val editable: Boolean = false,
+        val automaticallyOptimizedChords: Set<String> = emptySet(),
     )
 
     private data class ShapeRequest(
@@ -957,6 +962,11 @@ class TabViewModel(
                             chosen[chord]?.let { if (chord == it.chordId) it else it.copy(varId = "$chord:${it.varId}", chordId = chord) }
                         },
                         chosen = chosen, preferences = prefs, editable = true,
+                        automaticallyOptimizedChords = if (prefs.optimize && tuning.instrument == Instrument.Guitar) {
+                            chosen.filter { (name, shape) ->
+                                manual[name] == null && cached[name]?.firstOrNull()?.varId != shape.varId
+                            }.keys.toSet()
+                        } else emptySet(),
                     )
                 }
             }
@@ -1056,9 +1066,21 @@ class TabViewModel(
                 optimizeShapes = pinned.preferences.optimize,
                 optimizationMode = pinned.preferences.mode,
                 canChooseShape = pinned.editable && (detail.simplerChord == null || hasGenerated),
+                savedShapeCount = pinned.preferences.manual.size.takeIf { pinned.editable },
+                automaticallyOptimizedShapeId = selected?.takeIf { id ->
+                    detail.chord in pinned.automaticallyOptimizedChords && variations.any { it.varId == id }
+                },
             )
         }
-        ChordsPart(chords.copy(pinnedVariations = pinned.variations, pinnedPianoChords = pinned.pianoVoicings), preferred)
+        val manuallySaved = pinned.chosen.filter { (name, shape) ->
+            pinned.preferences.manual[ChordLookup.lookupName(name)] == shape.varId
+        }.keys.toSet()
+        ChordsPart(chords.copy(
+            pinnedVariations = pinned.variations,
+            pinnedPianoChords = pinned.pianoVoicings,
+            manuallySavedChords = manuallySaved,
+            automaticallyOptimizedChords = pinned.automaticallyOptimizedChords - manuallySaved,
+        ), preferred)
     }
 
     /**
@@ -1898,6 +1920,15 @@ class TabViewModel(
         val tuning = ui.chords.tuning ?: return
         if (!detail.canChooseShape || (variationId != null && detail.variations.none { it.varId == variationId })) return
         viewModelScope.launch { settings.setChordShape(id, tuning, ChordLookup.lookupName(detail.chord), variationId) }
+    }
+
+    /** Reset every saved grip for this song and tuning without changing optimization settings. */
+    fun onResetAllChordShapes() {
+        val ui = state.value
+        val id = ui.tab?.tabId ?: return
+        val tuning = ui.chords.tuning ?: return
+        if ((ui.chordDetails?.savedShapeCount ?: 0) <= 0) return
+        viewModelScope.launch { settings.resetAllChordShapes(id, tuning) }
     }
 
     fun onChordOptimizationChanged(enabled: Boolean) {

@@ -579,6 +579,7 @@ private fun TabViewModel.chordActions(onNavigateToAccount: () -> Unit) = TabChor
     onDetailsDismiss = ::onChordDetailsDismiss,
     onDetailsOriginalChange = ::onChordDetailsOriginalChange,
     onChordShapeSelected = ::onChordShapeSelected,
+    onResetAllChordShapes = ::onResetAllChordShapes,
     onChordOptimizationChanged = ::onChordOptimizationChanged,
     onChordOptimizationModeChanged = ::onChordOptimizationModeChanged,
     onInstrumentSelected = ::onInstrumentSelected,
@@ -754,6 +755,7 @@ fun TabScreen(
                 onDismiss = chordActions.onDetailsDismiss,
                 onOriginalChange = chordActions.onDetailsOriginalChange,
                 onChordShapeSelected = chordActions.onChordShapeSelected,
+                onResetAllChordShapes = chordActions.onResetAllChordShapes,
                 onChordOptimizationChanged = chordActions.onChordOptimizationChanged,
                 onChordOptimizationModeChanged = chordActions.onChordOptimizationModeChanged,
                 onSongChordSelected = { chordActions.onChordClick(it, null) },
@@ -833,6 +835,8 @@ fun TabScreen(
                         stickyHeader(key = "pinned chords") {
                             PinnedChords(
                                 chords = state.chords.pinnedVariations,
+                                manuallySavedChords = state.chords.manuallySavedChords,
+                                automaticallyOptimizedChords = state.chords.automaticallyOptimizedChords,
                                 pianoChords = state.chords.pinnedPianoChords,
                                 instrument = state.chords.instrument,
                                 stuckFraction = pinnedChordsStuckFraction,
@@ -892,6 +896,8 @@ fun TabScreen(
                 val maxColumns = TabPageLayout.maxChordRailColumns(layout.smallestScreenWidthDp)
                 ChordRail(
                     chords = state.chords.pinnedVariations,
+                    manuallySavedChords = state.chords.manuallySavedChords,
+                    automaticallyOptimizedChords = state.chords.automaticallyOptimizedChords,
                     pianoChords = state.chords.pinnedPianoChords,
                     instrument = state.chords.instrument,
                     notation = state.chords.chordNotation,

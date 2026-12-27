@@ -296,6 +296,14 @@ class SettingsRepository(private val dataAccess: DataAccess) {
     suspend fun setChordShape(tabId: String, tuning: ChordTuning, chord: String, variationId: String?) =
         save(shapePrefix(tabId, tuning) + "chord:" + chord, variationId.orEmpty())
 
+    /** Clear manual choices for this song and tuning, including hidden/transposed chords. */
+    suspend fun resetAllChordShapes(tabId: String, tuning: ChordTuning) {
+        val prefix = shapePrefix(tabId, tuning) + "chord:"
+        val saved = dataAccess.observePreferences().first()
+            .filter { it.name.startsWith(prefix) && it.value.isNotEmpty() }
+        if (saved.isNotEmpty()) dataAccess.upsertPreferences(saved.map { Preference(it.name, "") })
+    }
+
     suspend fun setChordOptimization(tabId: String, tuning: ChordTuning, enabled: Boolean) =
         save(shapePrefix(tabId, tuning) + "optimize", enabled.toString())
 

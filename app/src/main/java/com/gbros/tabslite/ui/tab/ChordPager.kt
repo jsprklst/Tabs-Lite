@@ -182,6 +182,7 @@ fun ChordPager(
     titleShown: Boolean = true,
     preferredShapeId: String? = null,
     manualShapeId: String? = null,
+    automaticallyOptimizedShapeId: String? = null,
     onChordShapeSelected: ((String?) -> Unit)? = null,
 ) {
     val ordered = chordVariations.sortedBy { it.varId != preferredShapeId }
@@ -194,9 +195,21 @@ fun ChordPager(
             )
             if (onChordShapeSelected != null) {
                 val isSaved = variation.varId == manualShapeId
-                TextButton(onClick = { onChordShapeSelected(if (isSaved) null else variation.varId) }) {
+                val isCurrent = variation.varId == ordered.firstOrNull()?.varId
+                TextButton(
+                    enabled = isSaved || !isCurrent,
+                    onClick = { onChordShapeSelected(if (isSaved) null else variation.varId) },
+                ) {
+                    if (isSaved) SavedShapeMarker(Modifier.padding(end = 4.dp))
+                    else if (variation.varId == automaticallyOptimizedShapeId) {
+                        SavedShapeMarker(Modifier.padding(end = 4.dp), automaticallyOptimized = true)
+                    }
                     Text(
-                        text = stringResource(if (isSaved) R.string.chord_reset_shape else R.string.chord_use_shape),
+                        text = stringResource(when {
+                            isSaved -> R.string.chord_reset_shape
+                            isCurrent -> R.string.chord_current_shape
+                            else -> R.string.chord_use_shape
+                        }),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

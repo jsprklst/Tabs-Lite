@@ -10,6 +10,10 @@ import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import com.gbros.tabslite.data.chord.Instrument
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -38,12 +42,13 @@ class ChordShapeActionTest {
     fun resetReplacesSaveWithoutChangingHeight() {
         val selected = mutableStateOf<String?>(null)
         val shape = SampleAm
+        val alternate = shape.copy(varId = "alternate-am")
         compose.setContent {
             AppTheme {
                 ChordPager(
                     title = "Am",
                     modifier = Modifier.testTag("shapePager"),
-                    chordVariations = listOf(shape),
+                    chordVariations = listOf(shape, alternate),
                     manualShapeId = selected.value,
                     preferredShapeId = selected.value,
                     onChordShapeSelected = { selected.value = it },
@@ -54,18 +59,26 @@ class ChordShapeActionTest {
         val save = compose.onNodeWithText("Use this shape for this song")
         val reset = compose.onNodeWithText("Reset saved shape")
         val pager = compose.onNodeWithTag("shapePager")
-        save.assertIsDisplayed()
+        val current = compose.onNodeWithText("Current shape")
+        current.assertIsDisplayed()
+        current.assertIsNotEnabled()
+        save.assertDoesNotExist()
         reset.assertDoesNotExist()
         val initialHeight = pager.fetchSemanticsNode().boundsInRoot.height
 
+        pager.performTouchInput { swipeLeft() }
+        save.assertIsDisplayed()
+        assertEquals(initialHeight, pager.fetchSemanticsNode().boundsInRoot.height, 0.1f)
         save.performClick()
         reset.assertIsDisplayed()
         save.assertDoesNotExist()
-        assertEquals(shape.varId, selected.value)
+        assertEquals(alternate.varId, selected.value)
         assertEquals(initialHeight, pager.fetchSemanticsNode().boundsInRoot.height, 0.1f)
 
         reset.performClick()
-        save.assertIsDisplayed()
+        current.assertIsDisplayed()
+        current.assertIsNotEnabled()
+        save.assertDoesNotExist()
         reset.assertDoesNotExist()
         assertNull(selected.value)
         assertEquals(initialHeight, pager.fetchSemanticsNode().boundsInRoot.height, 0.1f)
@@ -127,5 +140,68 @@ class ChordShapeActionTest {
         compose.onNodeWithText("Funk (four strings)").performClick()
         compose.onNodeWithText("Funk").assertIsDisplayed()
         assertEquals(ChordOptimizationMode.Funk, mode.value)
+    }
+    @Test
+    fun optimizedGripShowsCurrentAndBlueMarkerInsteadOfSave() {
+        val alternate = SampleAm.copy(varId = "optimized-am")
+        compose.setContent {
+            AppTheme {
+                ChordPager(
+                    title = "Am", modifier = Modifier.testTag("shapePager"),
+                    chordVariations = listOf(SampleAm, alternate),
+                    preferredShapeId = alternate.varId,
+                    automaticallyOptimizedShapeId = alternate.varId,
+                    onChordShapeSelected = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Current shape").assertIsNotEnabled()
+        compose.onAllNodesWithContentDescription("Automatically optimized shape", useUnmergedTree = true).assertCountEquals(1)
+        compose.onNodeWithText("Use this shape for this song").assertDoesNotExist()
+        compose.onNodeWithTag("shapePager").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("Use this shape for this song").assertIsDisplayed()
+    }
+
+    @Test
+    fun resetAllRequiresConfirmationAndDisablesWhenEmpty() {
+        val count = mutableStateOf(2)
+        compose.setContent {
+            AppTheme { ResetAllChordShapesButton(count.value) { count.value = 0 } }
+        }
+        val resetAll = compose.onNodeWithText("Reset all shapes")
+        resetAll.performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(2, count.value)
+        resetAll.performClick()
+        compose.onNodeWithText("Reset").performClick()
+        assertEquals(0, count.value)
+        resetAll.assertIsNotEnabled()
+    }
+
+    @Test
+    fun bothShapeMarkersAppearInSelectorAndPinnedChordsAndClear() {
+        val saved = mutableStateOf(setOf("Am"))
+        val optimized = mutableStateOf(setOf("Em"))
+        compose.setContent {
+            AppTheme {
+                androidx.compose.foundation.layout.Column {
+                    ChordQuickPicker(listOf("Am", "Em"), "Am", ChordNotation.English,
+                        manuallySavedChords = saved.value, automaticallyOptimizedChords = optimized.value) {}
+                    PinnedChords(
+                        chords = listOf(SampleAm, SampleAm.copy(chordId = "Em", varId = "em")),
+                        instrument = Instrument.Guitar,
+                        manuallySavedChords = saved.value,
+                        automaticallyOptimizedChords = optimized.value,
+                    )
+                }
+            }
+        }
+        val gold = compose.onAllNodesWithContentDescription("Manually saved shape", useUnmergedTree = true)
+        val blue = compose.onAllNodesWithContentDescription("Automatically optimized shape", useUnmergedTree = true)
+        gold.assertCountEquals(2)
+        blue.assertCountEquals(2)
+        compose.runOnIdle { saved.value = emptySet(); optimized.value = emptySet() }
+        gold.assertCountEquals(0)
+        blue.assertCountEquals(0)
     }
 }

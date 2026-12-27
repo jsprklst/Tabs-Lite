@@ -1057,5 +1057,12 @@
     <string name="smart_transpose_coverage">Compared %1$d of 12 keys with available chord shapes.</string>
     <string name="smart_transpose_current">Current key</string>
     <string name="chord_reset_shape">Reset saved shape</string>
+    <string name="chord_current_shape">Current shape</string>
+    <string name="chord_manually_saved_marker">Manually saved shape</string>
+    <string name="chord_automatically_optimized_marker">Automatically optimized shape</string>
+    <string name="chord_reset_all_shapes">Reset all shapes</string>
+    <string name="chord_reset_all_title">Reset saved chord shapes?</string>
+    <string name="chord_reset_all_message">Reset all manually saved chord shapes for this song in the current tuning? Your optimization settings will be kept.</string>
+    <string name="chord_reset_all_confirm">Reset</string>
     <string name="chord_use_shape">Use this shape for this song</string>
 </resources>
