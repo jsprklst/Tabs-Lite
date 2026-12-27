@@ -138,6 +138,10 @@ class ChordShapePreferencesTest {
         val tab = backend.addTab(songName = "Four-string exercise", content = "{ch:C}Practice")
         val screen = newTabScreen(tab.tabId)
         screen.tapChord("C")
+        // The real UI exposes these controls only once an editable chord detail has appeared.
+        val initial = screen.state.shown().chordDetails!!
+        assertEquals(ChordOptimizationMode.Automatic, initial.optimizationMode)
+        assertEquals(true, initial.canChooseShape)
         screen.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.Funk)
         // Let the asynchronous preference update reach the shown state before the next action.
         assertEquals(ChordOptimizationMode.Funk, screen.state.shown().chordDetails!!.optimizationMode)
