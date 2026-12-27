@@ -19,6 +19,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RichTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -50,6 +51,7 @@ private fun TitledChordPager(
     info: String? = null,
     note: String? = null,
     titleShown: Boolean = true,
+    shapeKey: String? = null,
     page: @Composable (page: Int) -> Unit,
 ) {
     Column(
@@ -84,7 +86,7 @@ private fun TitledChordPager(
         }
 
         // another chord starts at its first shape, not at the page the last one was left on
-        key(title) {
+        key(title, shapeKey) {
             HorizontalIndicatorPager(
                 modifier = modifier,
                 pageCount = pageCount,
@@ -176,14 +178,24 @@ fun ChordPager(
     note: String? = null,
     diagramHeight: Dp = DEFAULT_DIAGRAM_HEIGHT,
     titleShown: Boolean = true,
+    preferredShapeId: String? = null,
+    manualShapeId: String? = null,
+    onChordShapeSelected: ((String?) -> Unit)? = null,
 ) {
-    TitledChordPager(title = title, pageCount = chordVariations.size, modifier = modifier, info = info, note = note, titleShown = titleShown) { page ->
-        ChordDiagram(
-            variation = chordVariations[page],
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(diagramHeight),
-        )
+    val ordered = chordVariations.sortedBy { it.varId != preferredShapeId }
+    TitledChordPager(title = title, pageCount = ordered.size, modifier = modifier, info = info, note = note, titleShown = titleShown, shapeKey = ordered.firstOrNull()?.varId) { page ->
+        val variation = ordered[page]
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            ChordDiagram(
+                variation = variation,
+                modifier = Modifier.fillMaxWidth().height(diagramHeight),
+            )
+            if (onChordShapeSelected != null) {
+                TextButton(onClick = { onChordShapeSelected(variation.varId) }, enabled = variation.varId != manualShapeId) {
+                    Text(stringResource(if (variation.varId == manualShapeId) R.string.chord_shape_saved else R.string.chord_use_shape))
+                }
+            }
+        }
     }
 }
 

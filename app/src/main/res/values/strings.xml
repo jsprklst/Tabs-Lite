@@ -1031,4 +1031,8 @@
     <string name="shortcut_next_song" translation_description="Keyboard shortcut list entry: open the next song in the playlist the tab was opened from">Next song in playlist</string>
     <string name="shortcut_previous_song" translation_description="Keyboard shortcut list entry: open the previous song in the playlist the tab was opened from">Previous song in playlist</string>
 
+    <string name="chord_optimize_shapes">Optimize chord shapes</string>
+    <string name="chord_reset_shape">Reset saved shape</string>
+    <string name="chord_use_shape">Use this shape for this song</string>
+    <string name="chord_shape_saved">Saved shape</string>
 </resources>

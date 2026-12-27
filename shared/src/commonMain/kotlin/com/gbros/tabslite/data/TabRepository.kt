@@ -49,6 +49,8 @@ import kotlin.concurrent.atomics.fetchAndUpdate
 import kotlin.concurrent.atomics.update
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -429,6 +431,17 @@ class TabRepository(
                 // two spellings of a chord in one tab share a shape, and lists need each item's ID to be its own
                 if (chord == name) variation else variation.copy(varId = "$chord:${variation.varId}", chordId = chord)
             }
+        }
+    }
+
+    /** All cached variants, grouped by the names actually shown in the tab. */
+    fun observeChordShapeOptions(chords: List<String>, tuning: ChordTuning): Flow<Map<String, List<ChordVariation>>> {
+        val names = chords.associateWith { ChordLookup.lookupName(it) }
+        val distinct = names.values.distinct()
+        if (distinct.isEmpty()) return flowOf(emptyMap())
+        return combine(distinct.map { observeChordVariations(it, tuning) }) { lists ->
+            val byName = distinct.zip(lists.toList()).toMap()
+            names.mapValues { (_, name) -> byName[name].orEmpty() }
         }
     }
 

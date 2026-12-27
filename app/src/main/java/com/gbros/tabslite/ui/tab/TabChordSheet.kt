@@ -24,10 +24,17 @@ internal fun TabChordSheet(
     onSimplifyClick: (() -> Unit)? = null,
     docked: Boolean = false,
     modifier: Modifier = Modifier,
+    onChordShapeSelected: ((String?) -> Unit)? = null,
+    onChordOptimizationChanged: ((Boolean) -> Unit)? = null,
 ) {
     val details = state.chordDetails ?: return
     ChordModalBottomSheet(
         title = details.chord,
+        manualShapeId = details.manualShapeId,
+        preferredShapeId = details.preferredShapeId,
+        onChordShapeSelected = onChordShapeSelected.takeIf { details.canChooseShape },
+        optimizeShapes = details.optimizeShapes,
+        onChordOptimizationChanged = onChordOptimizationChanged.takeIf { details.canChooseShape && state.chords.instrument == Instrument.Guitar },
         chordVariations = details.variations,
         pianoVoicings = details.pianoVoicings,
         instrument = state.chords.instrument,

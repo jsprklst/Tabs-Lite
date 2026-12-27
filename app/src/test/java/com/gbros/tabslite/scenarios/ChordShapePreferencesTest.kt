@@ -1,0 +1,84 @@
+package com.gbros.tabslite.scenarios
+
+import com.gbros.tabslite.data.chord.ChordTuning
+import com.gbros.tabslite.data.chord.Instrument
+import com.gbros.tabslite.testing.TestApp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Saved chord shapes are local to the song and tuning, and override automatic choices. */
+@RunWith(RobolectricTestRunner::class)
+class ChordShapePreferencesTest {
+    @get:Rule
+    val app = TestApp()
+
+    @Test
+    fun manualChoiceSurvivesRestartAndDoesNotAffectOtherSongs() = app.scenario {
+        backend.addChord("Am", listOf(0, 1, 2, 2, 0, -1))
+        backend.addChord("Am", listOf(5, 5, 5, 7, 7, 5))
+        val first = backend.addTab(songName = "Practice one", content = "{ch:Am}Practice")
+        val second = backend.addTab(songName = "Practice two", content = "{ch:Am}Practice")
+        val screen = newTabScreen(first.tabId)
+        screen.tapChord("Am")
+        val default = screen.state.shown().chords.pinnedVariations.single().varId
+        val alternate = screen.state.shown().chordDetails!!.variations.first { it.varId != default }.varId
+
+        screen.viewModel.onChordShapeSelected(alternate)
+        assertEquals(alternate, screen.state.shown().chordDetails!!.manualShapeId)
+        assertEquals(alternate, screen.state.shown().chords.pinnedVariations.single().varId)
+        close(screen)
+        restart()
+
+        val reopened = newTabScreen(first.tabId)
+        reopened.tapChord("Am")
+        assertEquals(alternate, reopened.state.shown().chordDetails!!.preferredShapeId)
+        val other = newTabScreen(second.tabId)
+        other.tapChord("Am")
+        assertNull(other.state.shown().chordDetails!!.manualShapeId)
+        assertEquals(default, other.state.shown().chords.pinnedVariations.single().varId)
+
+        reopened.viewModel.onChordShapeSelected(null)
+        assertNull(reopened.state.shown().chordDetails!!.manualShapeId)
+        assertEquals(default, reopened.state.shown().chords.pinnedVariations.single().varId)
+    }
+
+    @Test
+    fun optimizerIsScopedToSongAndRespectsManualChoice() = app.scenario {
+        backend.addChord("F#m", listOf(2, 2, 2, 4, 4, 2))
+        backend.addChord("Bm", listOf(7, 7, 7, 9, 9, 7))
+        backend.addChord("Bm", listOf(2, 3, 4, 4, 2, -1))
+        val screen = newTabScreen(backend.addTab(songName = "Practice", content = "{ch:F#m}One {ch:Bm}Two {ch:F#m}Three").tabId)
+        screen.tapChord("Bm")
+        val details = screen.state.shown().chordDetails!!
+        val nearer = details.variations.minBy { it.fretRange().first }.varId
+        val farther = details.variations.maxBy { it.fretRange().first }.varId
+        screen.viewModel.onChordOptimizationChanged(true)
+        assertEquals(true, screen.state.shown().chordDetails!!.optimizeShapes)
+        assertEquals(nearer, screen.state.shown().chordDetails!!.preferredShapeId)
+        screen.viewModel.onChordShapeSelected(farther)
+        assertEquals(farther, screen.state.shown().chordDetails!!.preferredShapeId)
+        screen.viewModel.onChordShapeSelected(null)
+        assertEquals(nearer, screen.state.shown().chordDetails!!.preferredShapeId)
+    }
+
+    @Test
+    fun choicesAreSeparatedByInstrument() = app.scenario {
+        backend.addChord("Am", listOf(0, 1, 2, 2, 0, -1))
+        backend.addChord("Am", listOf(5, 5, 5, 7, 7, 5))
+        val ukulele = ChordTuning.standard(Instrument.Ukulele)!!
+        backend.addChord("Am", listOf(0, 0, 0, 2), ukulele)
+        val screen = newTabScreen(backend.addTab(songName = "Practice", content = "{ch:Am}Practice").tabId)
+        screen.tapChord("Am")
+        val selected = screen.state.shown().chordDetails!!.variations.last().varId
+        screen.viewModel.onChordShapeSelected(selected)
+        assertEquals(selected, screen.state.shown().chordDetails!!.manualShapeId)
+        screen.chooseInstrument(Instrument.Ukulele)
+        assertNull(screen.state.shown().chordDetails!!.manualShapeId)
+        screen.chooseInstrument(Instrument.Guitar)
+        assertEquals(selected, screen.state.shown().chordDetails!!.manualShapeId)
+    }
+}

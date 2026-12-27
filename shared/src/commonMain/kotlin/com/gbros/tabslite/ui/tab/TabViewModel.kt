@@ -36,6 +36,8 @@ import com.gbros.tabslite.data.PageTurnerMode
 import com.gbros.tabslite.data.PlaylistRepository
 import com.gbros.tabslite.data.ReviewResponseRepository
 import com.gbros.tabslite.data.Settings
+import com.gbros.tabslite.data.ChordShapePreferences
+import com.gbros.tabslite.data.chord.ChordShapeOptimizer
 import com.gbros.tabslite.data.SettingsRepository
 import com.gbros.tabslite.data.TabRepository
 import com.gbros.tabslite.data.chord.Chord
@@ -313,6 +315,10 @@ data class ChordDetailsUiState(
     val loadingState: LoadingState = LoadingState.Loading,
     /** The two chords the sheet switches between if the one tapped is simplified, otherwise null */
     val simplified: SimplifiedChordUiState? = null,
+    val manualShapeId: String? = null,
+    val preferredShapeId: String? = null,
+    val optimizeShapes: Boolean = false,
+    val canChooseShape: Boolean = false,
 )
 
 /** A chord shown simplified in the tab: the [simpler] one, the [original] the tab has, and which of them the chord sheet shows */
@@ -880,7 +886,18 @@ class TabViewModel(
     private val tuning: Flow<ChordTuning?> = instrument.map { it.tuning }.distinctUntilChanged()
 
     /** The pinned chord diagrams: shapes for a stringed instrument, voicings for piano */
-    private data class PinnedChords(val variations: List<ChordVariation> = emptyList(), val pianoVoicings: List<PianoChordVoicing> = emptyList())
+    private data class PinnedChords(
+        val variations: List<ChordVariation> = emptyList(),
+        val pianoVoicings: List<PianoChordVoicing> = emptyList(),
+        val chosen: Map<String, ChordVariation> = emptyMap(),
+        val preferences: ChordShapePreferences = ChordShapePreferences(),
+        val editable: Boolean = false,
+    )
+
+    private data class ShapeRequest(
+        val chords: List<String>, val tuning: ChordTuning?, val tabId: String?,
+        val sequence: List<String>, val remote: Boolean,
+    )
 
     /**
      * The chords the pinned diagrams are for: while the phone controls a TV, the ones the TV shows, which may be
@@ -893,14 +910,37 @@ class TabViewModel(
 
     /** The pinned chord diagrams for the chords shown, downloading shapes that aren't stored */
     private val pinnedChords: Flow<PinnedChords> = combine(
-        shownChords,
-        tuning,
-    ) { chords, tuning -> chords to tuning }.flatMapLatest { (chords, tuning) ->
+        shownChords, tuning, shownTabId, transposed, cast?.tvState ?: flowOf(null),
+    ) { chords, tuning, id, content, tv ->
+        ShapeRequest(chords, tuning, id,
+            ChordSequence.from(content?.content?.contentBlocks.orEmpty()).events.map { it.name }, tv != null)
+    }.distinctUntilChanged().flatMapLatest { (chords, tuning, id, sequence, remote) ->
         if (tuning == null) {
             flowOf(PinnedChords(pianoVoicings = chords.mapNotNull { PianoChord.voicings(it)?.firstOrNull() }))
         } else {
             downloadChords(chords, tuning)
-            tabs.observeFirstChordVariations(chords, tuning).map { PinnedChords(variations = it) }
+            if (id == null || remote) {
+                tabs.observeFirstChordVariations(chords, tuning).map { PinnedChords(variations = it) }
+            } else {
+                combine(tabs.observeChordShapeOptions(chords, tuning), settings.observeChordShapes(id, tuning)) { options, prefs ->
+                    val manual = options.mapNotNull { (chord, variants) ->
+                        prefs.manual[ChordLookup.lookupName(chord)]?.let { saved ->
+                            variants.firstOrNull { it.varId == saved }?.let { chord to it }
+                        }
+                    }.toMap()
+                    val chosen = if (prefs.optimize && tuning.instrument == Instrument.Guitar) {
+                        ChordShapeOptimizer.choose(sequence, options, manual)
+                    } else options.mapNotNull { (chord, variants) ->
+                        (manual[chord] ?: variants.firstOrNull())?.let { chord to it }
+                    }.toMap()
+                    PinnedChords(
+                        variations = chords.mapNotNull { chord ->
+                            chosen[chord]?.let { if (chord == it.chordId) it else it.copy(varId = "$chord:${it.varId}", chordId = chord) }
+                        },
+                        chosen = chosen, preferences = prefs, editable = true,
+                    )
+                }
+            }
         }
     }.flowOn(ioDispatcher) // working out every chord's piano voicing is too slow for the main thread
 
@@ -977,7 +1017,18 @@ class TabViewModel(
 
     /** How chords are shown with the pinned diagrams, and the chord sheet */
     private val chordsPart: Flow<ChordsPart> = combine(chordSettings, pinnedChords, chordDetails) { chords, pinned, details ->
-        ChordsPart(chords.copy(pinnedVariations = pinned.variations, pinnedPianoChords = pinned.pianoVoicings), details)
+        val preferred = details?.let { detail ->
+            val name = ChordLookup.lookupName(detail.chord)
+            val manual = pinned.preferences.manual[name]
+            val selected = manual ?: pinned.chosen[detail.chord]?.varId
+            detail.copy(
+                manualShapeId = manual?.takeIf { id -> detail.variations.any { it.varId == id } },
+                preferredShapeId = selected?.takeIf { id -> detail.variations.any { it.varId == id } },
+                optimizeShapes = pinned.preferences.optimize,
+                canChooseShape = pinned.editable && detail.simplerChord == null,
+            )
+        }
+        ChordsPart(chords.copy(pinnedVariations = pinned.variations, pinnedPianoChords = pinned.pianoVoicings), preferred)
     }
 
     /**
@@ -1732,6 +1783,24 @@ class TabViewModel(
     /** Shows the shapes of [chord] in the chord sheet, which can switch to [original] if [chord] is simplified ([ChordSpan.original]) */
     fun onChordClick(chord: String, original: String?) {
         screen.update { it.copy(tappedChord = TappedChord(chord, original)) }
+    }
+
+    /** Explicitly use a shape (or clear the override) for this tab, not for other songs. */
+    fun onChordShapeSelected(variationId: String?) {
+        val ui = state.value
+        val detail = ui.chordDetails ?: return
+        val id = ui.tab?.tabId ?: return
+        val tuning = ui.chords.tuning ?: return
+        if (!detail.canChooseShape || (variationId != null && detail.variations.none { it.varId == variationId })) return
+        viewModelScope.launch { settings.setChordShape(id, tuning, ChordLookup.lookupName(detail.chord), variationId) }
+    }
+
+    fun onChordOptimizationChanged(enabled: Boolean) {
+        val ui = state.value
+        val id = ui.tab?.tabId ?: return
+        val tuning = ui.chords.tuning ?: return
+        if (ui.chordDetails?.canChooseShape != true || tuning.instrument != Instrument.Guitar) return
+        viewModelScope.launch { settings.setChordOptimization(id, tuning, enabled) }
     }
 
     /** Closes the chord sheet */

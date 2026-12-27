@@ -19,6 +19,8 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
@@ -102,6 +104,11 @@ fun ChordModalBottomSheet(
     onOriginalChange: (showOriginal: Boolean) -> Unit = {},
     docked: Boolean = false,
     modifier: Modifier = Modifier,
+    manualShapeId: String? = null,
+    preferredShapeId: String? = null,
+    onChordShapeSelected: ((String?) -> Unit)? = null,
+    optimizeShapes: Boolean = false,
+    onChordOptimizationChanged: ((Boolean) -> Unit)? = null,
 ){
     val content = @Composable { diagramHeight: Dp, headerEnd: (@Composable () -> Unit)? ->
         ChordDetailsContent(
@@ -129,6 +136,11 @@ fun ChordModalBottomSheet(
             onOriginalChange = onOriginalChange,
             diagramHeight = diagramHeight,
             headerEnd = headerEnd,
+            manualShapeId = manualShapeId,
+            preferredShapeId = preferredShapeId,
+            onChordShapeSelected = onChordShapeSelected,
+            optimizeShapes = optimizeShapes,
+            onChordOptimizationChanged = onChordOptimizationChanged,
         )
     }
     if (docked) {
@@ -226,6 +238,11 @@ private fun ChordDetailsContent(
     onOriginalChange: (showOriginal: Boolean) -> Unit,
     diagramHeight: Dp,
     headerEnd: (@Composable () -> Unit)?,
+    manualShapeId: String?,
+    preferredShapeId: String?,
+    onChordShapeSelected: ((String?) -> Unit)?,
+    optimizeShapes: Boolean,
+    onChordOptimizationChanged: ((Boolean) -> Unit)?,
 ) {
     // the English chord name, written in the chosen notation
     val shownTitle = notation.display(title)
@@ -302,10 +319,24 @@ private fun ChordDetailsContent(
                 titleShown = simplified == null && headerEnd == null,
             )
         } else if (fretted) {
+            if (onChordOptimizationChanged != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.chord_optimize_shapes), modifier = Modifier.weight(1f))
+                    Switch(checked = optimizeShapes, onCheckedChange = onChordOptimizationChanged)
+                }
+            }
+            if (manualShapeId != null && onChordShapeSelected != null) {
+                TextButton(onClick = { onChordShapeSelected(null) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(stringResource(R.string.chord_reset_shape))
+                }
+            }
             ChordPager(
                 // the chord the diagrams are of; the info icon says which one was tapped
                 title = shownSimplerChord ?: shownTitle,
                 chordVariations = chordVariations,
+                preferredShapeId = preferredShapeId,
+                manualShapeId = manualShapeId,
+                onChordShapeSelected = onChordShapeSelected,
                 modifier = pagerModifier,
                 info = missingInfo,
                 note = missingNote.takeIf { chordVariations.isEmpty() },

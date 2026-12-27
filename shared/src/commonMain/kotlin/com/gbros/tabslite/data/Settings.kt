@@ -251,6 +251,9 @@ data class Settings(
     }
 }
 
+/** Local grip overrides for one song and tuning. */
+data class ChordShapePreferences(val optimize: Boolean = false, val manual: Map<String, String> = emptyMap())
+
 /** Reads and saves the user's [Settings] */
 class SettingsRepository(private val dataAccess: DataAccess) {
     /** The current settings, emitted again whenever they change */
@@ -263,6 +266,28 @@ class SettingsRepository(private val dataAccess: DataAccess) {
 
     /** The settings as they are now */
     suspend fun current(): Settings = settings.first()
+
+    /** Local chord choices are isolated by tab, instrument and tuning; separate rows avoid lost updates. */
+    private fun shapePrefix(tabId: String, tuning: ChordTuning) =
+        "CHORD_SHAPES:" + Json.encodeToString(listOf(tabId, tuning.instrument.name, tuning.notes)) + ":"
+
+    fun observeChordShapes(tabId: String, tuning: ChordTuning): Flow<ChordShapePreferences> {
+        val prefix = shapePrefix(tabId, tuning)
+        return dataAccess.observePreferences().map { rows ->
+            val values = rows.filter { it.name.startsWith(prefix) }.associate { it.name.removePrefix(prefix) to it.value }
+            ChordShapePreferences(
+                optimize = values["optimize"] == "true",
+                manual = values.filter { (key, value) -> key.startsWith("chord:") && value.isNotEmpty() }
+                    .mapKeys { it.key.removePrefix("chord:") },
+            )
+        }.distinctUntilChanged()
+    }
+
+    suspend fun setChordShape(tabId: String, tuning: ChordTuning, chord: String, variationId: String?) =
+        save(shapePrefix(tabId, tuning) + "chord:" + chord, variationId.orEmpty())
+
+    suspend fun setChordOptimization(tabId: String, tuning: ChordTuning, enabled: Boolean) =
+        save(shapePrefix(tabId, tuning) + "optimize", enabled.toString())
 
     /** Saves [Settings.favoritesSort] */
     suspend fun setFavoritesSort(sortBy: SortBy) = save(Preference.FAVORITES_SORT, sortBy.name)

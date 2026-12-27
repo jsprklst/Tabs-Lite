@@ -105,6 +105,8 @@ class TabChordActions(
     val onPinnedRowsChange: (rows: Int) -> Unit = {},
     /** What the simplify chords sheet does */
     val simplify: SimplifyChordsActions = SimplifyChordsActions(),
+    val onChordShapeSelected: (String?) -> Unit = {},
+    val onChordOptimizationChanged: (Boolean) -> Unit = {},
 )
 
 /** What the tab screen does with autoscroll, timed or following the chords being played */
