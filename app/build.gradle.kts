@@ -64,6 +64,8 @@ android {
         }
         create("foss") {
             dimension = "edition"
+            // Fork preview can be installed alongside the original app.
+            applicationIdSuffix = ".chordshapes"
             // unsigned when the release keystore isn't set: F-Droid signs it with its own key
             signingConfig = if (releaseKeystorePath != null) signingConfigs.getByName("release") else null
         }
