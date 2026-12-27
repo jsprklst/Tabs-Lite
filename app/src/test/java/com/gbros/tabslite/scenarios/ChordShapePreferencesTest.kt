@@ -139,11 +139,14 @@ class ChordShapePreferencesTest {
         val screen = newTabScreen(tab.tabId)
         screen.tapChord("C")
         screen.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.Funk)
-        screen.viewModel.onChordOptimizationChanged(true)
+        // Let the asynchronous preference update reach the shown state before the next action.
         assertEquals(ChordOptimizationMode.Funk, screen.state.shown().chordDetails!!.optimizationMode)
+        screen.viewModel.onChordOptimizationChanged(true)
+        assertEquals(true, screen.state.shown().chordDetails!!.optimizeShapes)
         assertEquals(true, GuitarTriads.isCompleteFourString(screen.state.shown().chords.pinnedVariations.single()))
         val generated = screen.state.shown().chordDetails!!.variations.first { GuitarTriads.isGenerated(it.varId) }
         screen.viewModel.onChordShapeSelected(generated.varId)
+        assertEquals(generated.varId, screen.state.shown().chordDetails!!.manualShapeId)
         close(screen)
         restart()
         val reopened = newTabScreen(tab.tabId)
@@ -151,6 +154,7 @@ class ChordShapePreferencesTest {
         assertEquals(ChordOptimizationMode.Funk, reopened.state.shown().chordDetails!!.optimizationMode)
         assertEquals(generated.varId, reopened.state.shown().chordDetails!!.manualShapeId)
         reopened.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.Triads)
+        assertEquals(ChordOptimizationMode.Triads, reopened.state.shown().chordDetails!!.optimizationMode)
         assertEquals(generated.varId, reopened.state.shown().chordDetails!!.preferredShapeId)
     }
 
