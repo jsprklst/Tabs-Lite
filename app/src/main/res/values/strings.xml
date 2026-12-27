@@ -1033,6 +1033,22 @@
     <string name="shortcut_previous_song" translation_description="Keyboard shortcut list entry: open the previous song in the playlist the tab was opened from">Previous song in playlist</string>
 
     <string name="chord_optimize_shapes">Optimize chord shapes</string>
+    <string name="chord_optimization_mode">Preference: %1$s</string>
+    <string name="chord_optimization_automatic">Automatic</string>
+    <string name="chord_optimization_open">Open chords</string>
+    <string name="chord_optimization_barre">Barré chords</string>
+    <string name="chord_optimization_movement">Minimal hand movement</string>
+    <string name="chord_optimization_triads">Triads (three strings)</string>
+    <string name="smart_transpose_title">Smart transpose</string>
+    <string name="smart_transpose_loading">Comparing chord shapes in all twelve keys…</string>
+    <string name="smart_transpose_unavailable">Not enough chord shapes to recommend a key. Try again online.</string>
+    <string name="smart_transpose_description">Choose an easier key based on your preferred chord shapes. Applying enables shape optimization for this song. A different key may not match the original recording.</string>
+    <string name="smart_transpose_original">Original written key (0)</string>
+    <string name="smart_transpose_positive">+%1$d semitones</string>
+    <string name="smart_transpose_negative">%1$d semitones</string>
+    <string name="smart_transpose_recommended">Recommended</string>
+    <string name="smart_transpose_coverage">Compared %1$d of 12 keys with available chord shapes.</string>
+    <string name="smart_transpose_current">Current key</string>
     <string name="chord_reset_shape">Reset saved shape</string>
     <string name="chord_use_shape">Use this shape for this song</string>
 </resources>

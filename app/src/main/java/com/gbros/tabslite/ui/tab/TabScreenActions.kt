@@ -3,6 +3,7 @@ package com.gbros.tabslite.ui.tab
 import com.gbros.tabslite.audio.SeekPrecision
 import com.gbros.tabslite.data.AutoscrollMode
 import com.gbros.tabslite.data.FontStyle
+import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordTuning
 import com.gbros.tabslite.data.chord.Instrument
@@ -107,6 +108,10 @@ class TabChordActions(
     val simplify: SimplifyChordsActions = SimplifyChordsActions(),
     val onChordShapeSelected: (String?) -> Unit = {},
     val onChordOptimizationChanged: (Boolean) -> Unit = {},
+    val onChordOptimizationModeChanged: (ChordOptimizationMode) -> Unit = {},
+    val onSmartTransposeOpen: () -> Unit = {},
+    val onSmartTransposeDismiss: () -> Unit = {},
+    val onSmartTransposeApply: (Int) -> Unit = {},
 )
 
 /** What the tab screen does with autoscroll, timed or following the chords being played */

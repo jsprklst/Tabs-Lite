@@ -4,6 +4,7 @@ import com.gbros.tabslite.utilities.AppLog
 import com.gbros.tabslite.audio.ChordFollowCalibration
 import com.gbros.tabslite.data.cast.SavedTv
 import com.gbros.tabslite.data.chord.ChordCustomization
+import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordProfile
 import com.gbros.tabslite.data.chord.ChordTuning
@@ -251,8 +252,14 @@ data class Settings(
     }
 }
 
-/** Local grip overrides for one song and tuning. */
-data class ChordShapePreferences(val optimize: Boolean = false, val manual: Map<String, String> = emptyMap())
+/** Local grip overrides for one song and tuning, plus the shared optimization preference. */
+data class ChordShapePreferences(
+    val optimize: Boolean = false,
+    val manual: Map<String, String> = emptyMap(),
+    val mode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
+)
+
+private const val CHORD_OPTIMIZATION_MODE = "CHORD_OPTIMIZATION_MODE"
 
 /** Reads and saves the user's [Settings] */
 class SettingsRepository(private val dataAccess: DataAccess) {
@@ -279,6 +286,9 @@ class SettingsRepository(private val dataAccess: DataAccess) {
                 optimize = values["optimize"] == "true",
                 manual = values.filter { (key, value) -> key.startsWith("chord:") && value.isNotEmpty() }
                     .mapKeys { it.key.removePrefix("chord:") },
+                mode = ChordOptimizationMode.entries.firstOrNull { mode ->
+                    mode.name == rows.firstOrNull { it.name == CHORD_OPTIMIZATION_MODE }?.value
+                } ?: ChordOptimizationMode.Automatic,
             )
         }.distinctUntilChanged()
     }
@@ -288,6 +298,9 @@ class SettingsRepository(private val dataAccess: DataAccess) {
 
     suspend fun setChordOptimization(tabId: String, tuning: ChordTuning, enabled: Boolean) =
         save(shapePrefix(tabId, tuning) + "optimize", enabled.toString())
+
+    suspend fun setChordOptimizationMode(mode: ChordOptimizationMode) =
+        save(CHORD_OPTIMIZATION_MODE, mode.name)
 
     /** Saves [Settings.favoritesSort] */
     suspend fun setFavoritesSort(sortBy: SortBy) = save(Preference.FAVORITES_SORT, sortBy.name)

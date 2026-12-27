@@ -20,6 +20,10 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Switch
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
@@ -56,6 +60,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.LoadingState
 import com.gbros.tabslite.R
+import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordTuning
 import com.gbros.tabslite.data.chord.ChordVariation
@@ -108,6 +113,8 @@ fun ChordModalBottomSheet(
     onChordShapeSelected: ((String?) -> Unit)? = null,
     optimizeShapes: Boolean = false,
     onChordOptimizationChanged: ((Boolean) -> Unit)? = null,
+    optimizationMode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
+    onChordOptimizationModeChanged: ((ChordOptimizationMode) -> Unit)? = null,
 ){
     val content = @Composable { diagramHeight: Dp, headerEnd: (@Composable () -> Unit)? ->
         ChordDetailsContent(
@@ -140,6 +147,8 @@ fun ChordModalBottomSheet(
             onChordShapeSelected = onChordShapeSelected,
             optimizeShapes = optimizeShapes,
             onChordOptimizationChanged = onChordOptimizationChanged,
+            optimizationMode = optimizationMode,
+            onChordOptimizationModeChanged = onChordOptimizationModeChanged,
         )
     }
     if (docked) {
@@ -242,6 +251,8 @@ private fun ChordDetailsContent(
     onChordShapeSelected: ((String?) -> Unit)?,
     optimizeShapes: Boolean,
     onChordOptimizationChanged: ((Boolean) -> Unit)?,
+    optimizationMode: ChordOptimizationMode,
+    onChordOptimizationModeChanged: ((ChordOptimizationMode) -> Unit)?,
 ) {
     // the English chord name, written in the chosen notation
     val shownTitle = notation.display(title)
@@ -320,7 +331,12 @@ private fun ChordDetailsContent(
         } else if (fretted) {
             if (onChordOptimizationChanged != null) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.chord_optimize_shapes), modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.chord_optimize_shapes))
+                        if (onChordOptimizationModeChanged != null) {
+                            ChordOptimizationModeSelector(optimizationMode, onChordOptimizationModeChanged)
+                        }
+                    }
                     Switch(checked = optimizeShapes, onCheckedChange = onChordOptimizationChanged)
                 }
             }
@@ -452,3 +468,41 @@ private fun ChordModalBottomSheetClosedPreview() {
     ChordModalBottomSheetPreview(false)
 }
 
+
+
+@Composable
+private fun optimizationModeLabel(mode: ChordOptimizationMode): String = stringResource(
+    when (mode) {
+        ChordOptimizationMode.Automatic -> R.string.chord_optimization_automatic
+        ChordOptimizationMode.OpenChords -> R.string.chord_optimization_open
+        ChordOptimizationMode.BarreChords -> R.string.chord_optimization_barre
+        ChordOptimizationMode.MinimalMovement -> R.string.chord_optimization_movement
+        ChordOptimizationMode.Triads -> R.string.chord_optimization_triads
+    }
+)
+
+@Composable
+private fun ChordOptimizationModeSelector(
+    mode: ChordOptimizationMode,
+    onModeChanged: (ChordOptimizationMode) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(0.dp)) {
+            Text(stringResource(R.string.chord_optimization_mode, optimizationModeLabel(mode)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ChordOptimizationMode.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(optimizationModeLabel(option)) },
+                    onClick = {
+                        expanded = false
+                        onModeChanged(option)
+                    },
+                )
+            }
+        }
+    }
+}

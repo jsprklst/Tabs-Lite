@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.R
 import com.gbros.tabslite.data.FontStyle
+import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.tab.ReviewOutcome
 import com.gbros.tabslite.data.tab.Tab
 import com.gbros.tabslite.data.tab.TabLink
@@ -144,6 +146,12 @@ internal fun TabHeader(
                 onTransposeUpClick = chordActions.onTransposeUp,
                 onTransposeDownClick = chordActions.onTransposeDown,
             )
+            if (state.chords.instrument == Instrument.Guitar && state.tab != null &&
+                state.chordNames.isNotEmpty() && !state.isCopyFromPhone && state.cast.remote == null) {
+                OutlinedButton(onClick = chordActions.onSmartTransposeOpen) {
+                    Text(stringResource(R.string.smart_transpose_title), maxLines = 1)
+                }
+            }
             SimplifyChordsButton(state = state.chords.simplify, onClick = { sheets.openSimplify(chordActions.simplify) })
         }
     }
@@ -276,3 +284,4 @@ private fun TabReviewStatus(state: TabUiState, tab: Tab, navigation: TabNavigati
         modifier = Modifier.padding(bottom = 4.dp),
     )
 }
+

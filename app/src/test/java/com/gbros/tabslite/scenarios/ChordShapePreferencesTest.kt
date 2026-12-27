@@ -1,6 +1,9 @@
 package com.gbros.tabslite.scenarios
 
+import com.gbros.tabslite.data.chord.ChordOptimizationMode
+import com.gbros.tabslite.data.chord.GuitarTriads
 import com.gbros.tabslite.data.chord.ChordTuning
+import com.gbros.tabslite.ui.tab.SmartTransposeUiState
 import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.testing.TestApp
 import org.junit.Assert.assertEquals
@@ -80,5 +83,65 @@ class ChordShapePreferencesTest {
         assertNull(screen.state.shown().chordDetails!!.manualShapeId)
         screen.chooseInstrument(Instrument.Guitar)
         assertEquals(selected, screen.state.shown().chordDetails!!.manualShapeId)
+    }
+    @Test
+    fun preferredModeSurvivesRestartAcrossSongsWithoutEnablingOptimization() = app.scenario {
+        backend.addChord("Am", listOf(0, 1, 2, 2, 0, -1))
+        backend.addChord("Am", listOf(5, 5, 5, 7, 7, 5))
+        val first = backend.addTab(songName = "Practice one", content = "{ch:Am}Practice")
+        val second = backend.addTab(songName = "Practice two", content = "{ch:Am}Practice")
+        val screen = newTabScreen(first.tabId)
+        screen.tapChord("Am")
+        assertEquals(ChordOptimizationMode.Automatic, screen.state.shown().chordDetails!!.optimizationMode)
+        screen.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.BarreChords)
+        assertEquals(ChordOptimizationMode.BarreChords, screen.state.shown().chordDetails!!.optimizationMode)
+        assertEquals(false, screen.state.shown().chordDetails!!.optimizeShapes)
+        screen.viewModel.onChordOptimizationChanged(true)
+        val barre = screen.state.shown().chordDetails!!.variations.maxBy { it.fretRange().first }.varId
+        assertEquals(barre, screen.state.shown().chordDetails!!.preferredShapeId)
+        close(screen)
+        restart()
+        val other = newTabScreen(second.tabId)
+        other.tapChord("Am")
+        assertEquals(ChordOptimizationMode.BarreChords, other.state.shown().chordDetails!!.optimizationMode)
+        assertEquals(false, other.state.shown().chordDetails!!.optimizeShapes)
+    }
+    @Test
+    fun triadModeShowsGeneratedVariationsAndKeepsManualTriadAfterRestart() = app.scenario {
+        backend.addChord("C", listOf(0, 1, 0, 2, 3, -1))
+        val tab = backend.addTab(songName = "Triad exercise", content = "{ch:C}Practice")
+        val screen = newTabScreen(tab.tabId)
+        screen.tapChord("C")
+        screen.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.Triads)
+        screen.viewModel.onChordOptimizationChanged(true)
+        val generated = screen.state.shown().chordDetails!!.variations.first { GuitarTriads.isGenerated(it.varId) }
+        assertEquals(true, GuitarTriads.isCompleteTriad(screen.state.shown().chords.pinnedVariations.single()))
+        screen.viewModel.onChordShapeSelected(generated.varId)
+        screen.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.Automatic)
+        close(screen)
+        restart()
+        val reopened = newTabScreen(tab.tabId)
+        reopened.tapChord("C")
+        assertEquals(generated.varId, reopened.state.shown().chordDetails!!.preferredShapeId)
+        assertEquals(generated.varId, reopened.state.shown().chordDetails!!.manualShapeId)
+    }
+
+    @Test
+    fun smartTransposeDoesNotChangeKeyBeforeApplyAndCanKeepOriginal() = app.scenario {
+        backend.addChord("F#", listOf(2, 2, 3, 4, 4, 2))
+        backend.addChord("G", listOf(3, 0, 0, 0, 2, 3))
+        val screen = newTabScreen(backend.addTab(songName = "Transpose exercise", content = "{ch:F#}Practice").tabId)
+        screen.viewModel.onSmartTransposeOpen()
+        val result = screen.state.shown().smartTranspose as SmartTransposeUiState.Ready
+        assertEquals(1, result.options.first().steps)
+        assertEquals(0, screen.state.shown().transpose)
+        screen.viewModel.onSmartTransposeDismiss()
+        assertEquals(0, screen.state.shown().transpose)
+        screen.viewModel.onSmartTransposeOpen()
+        screen.viewModel.onSmartTransposeApply(1)
+        assertEquals(1, screen.state.shown().transpose)
+        screen.viewModel.onSmartTransposeOpen()
+        screen.viewModel.onSmartTransposeApply(0)
+        assertEquals(0, screen.state.shown().transpose)
     }
 }

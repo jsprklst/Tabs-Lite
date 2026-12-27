@@ -37,7 +37,11 @@ import com.gbros.tabslite.data.PlaylistRepository
 import com.gbros.tabslite.data.ReviewResponseRepository
 import com.gbros.tabslite.data.Settings
 import com.gbros.tabslite.data.ChordShapePreferences
+import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import com.gbros.tabslite.data.chord.ChordShapeOptimizer
+import com.gbros.tabslite.data.chord.GuitarTriads
+import com.gbros.tabslite.data.chord.SmartTranspose
+import com.gbros.tabslite.data.chord.SmartTransposeOption
 import com.gbros.tabslite.data.SettingsRepository
 import com.gbros.tabslite.data.TabRepository
 import com.gbros.tabslite.data.chord.Chord
@@ -318,6 +322,7 @@ data class ChordDetailsUiState(
     val manualShapeId: String? = null,
     val preferredShapeId: String? = null,
     val optimizeShapes: Boolean = false,
+    val optimizationMode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
     val canChooseShape: Boolean = false,
 )
 
@@ -404,6 +409,13 @@ enum class NoteState {
     /** Or nothing to load (nobody signed in) */
     Loaded,
     Failed,
+}
+
+sealed interface SmartTransposeUiState {
+    data object Closed : SmartTransposeUiState
+    data object Loading : SmartTransposeUiState
+    data object Unavailable : SmartTransposeUiState
+    data class Ready(val options: List<SmartTransposeOption>, val currentSteps: Int) : SmartTransposeUiState
 }
 
 /** What the tab screen shows */
@@ -506,6 +518,7 @@ data class TabUiState(
     val cast: TabCastUiState = TabCastUiState(),
     /** The signed-in account's email address, which the feedback form starts with, or null */
     val accountEmail: String? = null,
+    val smartTranspose: SmartTransposeUiState = SmartTransposeUiState.Closed,
 ) {
     /** Whether the screen should be listening to the microphone: chord following is on and playing, or calibrating */
     val wantsMicrophone: Boolean get() =
@@ -603,6 +616,7 @@ class TabViewModel(
          * would build on a stale value)
          */
         val localTranspose: Int? = null,
+        val smartTranspose: SmartTransposeUiState = SmartTransposeUiState.Closed,
 
         /** Set when the user toggles it until the stored value catches up, so the button responds at once */
         val localFavorite: Boolean? = null,
@@ -922,14 +936,19 @@ class TabViewModel(
             if (id == null || remote) {
                 tabs.observeFirstChordVariations(chords, tuning).map { PinnedChords(variations = it) }
             } else {
-                combine(tabs.observeChordShapeOptions(chords, tuning), settings.observeChordShapes(id, tuning)) { options, prefs ->
+                combine(tabs.observeChordShapeOptions(chords, tuning), settings.observeChordShapes(id, tuning)) { cached, prefs ->
+                    val options = cached.mapValues { (chord, variants) ->
+                        GuitarTriads.withVariations(chord, tuning, variants,
+                            if (prefs.optimize) prefs.mode else ChordOptimizationMode.Automatic,
+                            prefs.manual[ChordLookup.lookupName(chord)])
+                    }
                     val manual = options.mapNotNull { (chord, variants) ->
                         prefs.manual[ChordLookup.lookupName(chord)]?.let { saved ->
                             variants.firstOrNull { it.varId == saved }?.let { chord to it }
                         }
                     }.toMap()
                     val chosen = if (prefs.optimize && tuning.instrument == Instrument.Guitar) {
-                        ChordShapeOptimizer.choose(sequence, options, manual)
+                        ChordShapeOptimizer.choose(sequence, options, manual, prefs.mode)
                     } else options.mapNotNull { (chord, variants) ->
                         (manual[chord] ?: variants.firstOrNull())?.let { chord to it }
                     }.toMap()
@@ -1021,11 +1040,22 @@ class TabViewModel(
             val name = ChordLookup.lookupName(detail.chord)
             val manual = pinned.preferences.manual[name]
             val selected = manual ?: pinned.chosen[detail.chord]?.varId
+            val exactCached = if (detail.simplerChord == null) detail.variations else emptyList()
+            val exact = if (pinned.editable && chords.tuning != null) {
+                GuitarTriads.withVariations(detail.chord, chords.tuning, exactCached, pinned.preferences.mode, manual)
+            } else exactCached
+            val hasGenerated = exact.any { GuitarTriads.isGenerated(it.varId) }
+            val variations = if (hasGenerated) exact else detail.variations
             detail.copy(
-                manualShapeId = manual?.takeIf { id -> detail.variations.any { it.varId == id } },
-                preferredShapeId = selected?.takeIf { id -> detail.variations.any { it.varId == id } },
+                variations = variations,
+                simplerChord = if (hasGenerated) null else detail.simplerChord,
+                missingReported = if (hasGenerated) false else detail.missingReported,
+                loadingState = if (hasGenerated) LoadingState.Success else detail.loadingState,
+                manualShapeId = manual?.takeIf { id -> variations.any { it.varId == id } },
+                preferredShapeId = selected?.takeIf { id -> variations.any { it.varId == id } },
                 optimizeShapes = pinned.preferences.optimize,
-                canChooseShape = pinned.editable && detail.simplerChord == null,
+                optimizationMode = pinned.preferences.mode,
+                canChooseShape = pinned.editable && (detail.simplerChord == null || hasGenerated),
             )
         }
         ChordsPart(chords.copy(pinnedVariations = pinned.variations, pinnedPianoChords = pinned.pianoVoicings), preferred)
@@ -1268,6 +1298,7 @@ class TabViewModel(
             loadingState = if (tabPart.state.content.isNotEmpty()) LoadingState.Success else screen.loadingState,
             isReloading = screen.reloading,
             transpose = shownTranspose(screen.localTranspose, tabPart.savedTranspose),
+            smartTranspose = screen.smartTranspose,
             isFavorite = screen.localFavorite ?: tabPart.state.isFavorite,
             myRating = screen.myRating,
             canRate = signedIn && tab.isRated,
@@ -1770,6 +1801,79 @@ class TabViewModel(
         if (castTvShowingThisTab() != null) onCastTranspose(-1) else transpose(-1)
     }
 
+    private data class SmartTransposeRequest(val tabId: String, val content: String, val tuning: ChordTuning, val steps: Int)
+    private var smartTransposeRequest: SmartTransposeRequest? = null
+    private var smartTransposeJob: Job? = null
+
+    /** Score all twelve keys, but leave the current transposition untouched until the user applies one. */
+    fun onSmartTransposeOpen() {
+        val ui = state.value
+        val tab = source.value?.tab ?: return
+        val guitar = ui.chords.tuning ?: return
+        if (!ui.hasChords || guitar.instrument != Instrument.Guitar || ui.isCopyFromPhone ||
+            castTvShowingThisTab() != null || tab.content.isBlank()) return
+        smartTransposeJob?.cancel()
+        val request = SmartTransposeRequest(tab.tabId, tab.content, guitar, currentTranspose())
+        smartTransposeRequest = request
+        screen.update { it.copy(smartTranspose = SmartTransposeUiState.Loading) }
+        smartTransposeJob = viewModelScope.launch {
+            val result = try {
+                withContext(ioDispatcher) {
+                    val prefs = settings.observeChordShapes(request.tabId, request.tuning).first()
+                    val simplify = simplifyProfile.first()
+                    val currentSettings = settings.current()
+                    // Reparse exactly as the normal tab does, so simplification and chord spelling agree.
+                    val sequences = (-5..6).associateWith { steps ->
+                        val transposedText = TabContent.transpose(request.content, steps, currentSettings.useFlats)
+                        val simplified = simplify?.let { TabContent.simplify(transposedText, it) }
+                        val content = TabContent(simplified?.text ?: transposedText, currentSettings.chordNotation, simplified?.originals.orEmpty())
+                        ChordSequence.from(content.contentBlocks).events.map { it.name }
+                    }
+                    val names = sequences.values.flatten().distinct()
+                    val fetchNames = if (prefs.mode == ChordOptimizationMode.Triads) names.filter { chord ->
+                        val id = prefs.manual[ChordLookup.lookupName(chord)]
+                        (id != null && !GuitarTriads.isGenerated(id)) || GuitarTriads.variations(chord, request.tuning).isEmpty()
+                    } else names
+                    val cached = tabs.smartTransposeOptions(names, request.tuning, fetchNames)
+                    SmartTranspose.rank(sequences, cached, request.tuning, prefs.mode, prefs.manual, request.steps)
+                }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                AppLog.w(TAG, "Couldn't calculate smart transpose", ex)
+                emptyList()
+            }
+            if (smartTransposeRequest !== request) return@launch
+            screen.update { it.copy(smartTranspose = if (result.isEmpty()) SmartTransposeUiState.Unavailable
+                else SmartTransposeUiState.Ready(result, SmartTranspose.canonicalSteps(request.steps))) }
+        }
+    }
+
+    fun onSmartTransposeDismiss() {
+        smartTransposeJob?.cancel()
+        smartTransposeJob = null
+        smartTransposeRequest = null
+        screen.update { it.copy(smartTranspose = SmartTransposeUiState.Closed) }
+    }
+
+    fun onSmartTransposeApply(steps: Int) {
+        val request = smartTransposeRequest ?: return
+        val result = screen.value.smartTranspose as? SmartTransposeUiState.Ready ?: return
+        // Original is always offered, even if some of its shapes could not be evaluated.
+        if (steps != 0 && result.options.none { it.steps == steps }) return
+        val current = source.value?.tab
+        if (current == null || current.tabId != request.tabId || current.content != request.content ||
+            state.value.chords.tuning != request.tuning || currentTranspose() != request.steps ||
+            castTvShowingThisTab() != null) {
+            onSmartTransposeDismiss()
+            return
+        }
+        onSmartTransposeDismiss()
+        // The recommendation was evaluated using the preferred optimizer, so show the same grips.
+        viewModelScope.launch { settings.setChordOptimization(request.tabId, request.tuning, true) }
+        transposeTo(steps)
+    }
+
     /** Downloads the tab again; ignored while a reload shown over its content is running */
     fun onReload() {
         if (screen.value.reloading) return
@@ -1801,6 +1905,12 @@ class TabViewModel(
         val tuning = ui.chords.tuning ?: return
         if (ui.chordDetails?.canChooseShape != true || tuning.instrument != Instrument.Guitar) return
         viewModelScope.launch { settings.setChordOptimization(id, tuning, enabled) }
+    }
+
+    fun onChordOptimizationModeChanged(mode: ChordOptimizationMode) {
+        val ui = state.value
+        if (ui.chordDetails?.canChooseShape != true || ui.chords.tuning?.instrument != Instrument.Guitar) return
+        viewModelScope.launch { settings.setChordOptimizationMode(mode) }
     }
 
     /** Closes the chord sheet */

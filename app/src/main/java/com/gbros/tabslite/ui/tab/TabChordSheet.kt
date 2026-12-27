@@ -2,6 +2,7 @@ package com.gbros.tabslite.ui.tab
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordTuning
 import com.gbros.tabslite.data.chord.Instrument
@@ -26,6 +27,7 @@ internal fun TabChordSheet(
     modifier: Modifier = Modifier,
     onChordShapeSelected: ((String?) -> Unit)? = null,
     onChordOptimizationChanged: ((Boolean) -> Unit)? = null,
+    onChordOptimizationModeChanged: ((ChordOptimizationMode) -> Unit)? = null,
 ) {
     val details = state.chordDetails ?: return
     ChordModalBottomSheet(
@@ -34,6 +36,8 @@ internal fun TabChordSheet(
         preferredShapeId = details.preferredShapeId,
         onChordShapeSelected = onChordShapeSelected.takeIf { details.canChooseShape },
         optimizeShapes = details.optimizeShapes,
+        optimizationMode = details.optimizationMode,
+        onChordOptimizationModeChanged = onChordOptimizationModeChanged.takeIf { details.canChooseShape && state.chords.instrument == Instrument.Guitar },
         onChordOptimizationChanged = onChordOptimizationChanged.takeIf { details.canChooseShape && state.chords.instrument == Instrument.Guitar },
         chordVariations = details.variations,
         pianoVoicings = details.pianoVoicings,
