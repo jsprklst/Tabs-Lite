@@ -3,6 +3,15 @@ on:
   push:
     branches: [preview/apk]
   workflow_dispatch:
+    inputs:
+      validation:
+        description: Test scope for the preview APK
+        type: choice
+        required: true
+        default: quick
+        options:
+          - quick
+          - full
 
 permissions:
   contents: read
@@ -16,6 +25,9 @@ jobs:
     if: github.repository == 'jsprklst/Tabs-Lite' && github.ref == 'refs/heads/preview/apk'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Preview pushes are quick by default; a full-test commit or manual dispatch runs the entire suite.
+      PREVIEW_TEST_MODE: ${{ inputs.validation || (contains(github.event.head_commit.message, '[full-test]') && 'full' || 'quick') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
@@ -26,26 +38,60 @@ jobs:
         with:
           cache-read-only: false
       - name: Android APK and unit tests
-        run: ./gradlew :app:assembleFossDebug :shared:testAndroidHostTest :app:testFossDebugUnitTest --console=plain --build-cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Preview test scope: $PREVIEW_TEST_MODE"
+          case "$PREVIEW_TEST_MODE" in
+            quick)
+              # One Gradle invocation preserves task sharing and the existing build/configuration caches.
+              ./gradlew :app:assembleFossDebug \
+                :shared:testAndroidHostTest \
+                --tests '*ChordShapeOptimizerTest' --tests '*GuitarTriadsTest' --tests '*CapoToggleTest' \
+                :app:testFossDebugUnitTest \
+                --tests '*ChordShapePreferencesTest' --tests '*ChordShapeActionTest' \
+                --console=plain --build-cache
+              ;;
+            full)
+              ./gradlew :app:assembleFossDebug :shared:testAndroidHostTest :app:testFossDebugUnitTest --console=plain --build-cache
+              ;;
+            *) echo "Unknown preview test mode" >&2; exit 2 ;;
+          esac
+          echo "Gradle build/test elapsed: ${SECONDS}s"
       - name: Verify unit test results
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/preview-input"
           python3 - <<'PYTEST'
           import json, os, pathlib, xml.etree.ElementTree as ET
+          mode = os.environ["PREVIEW_TEST_MODE"]
+          expected = {
+              "app": {"ChordShapePreferencesTest", "ChordShapeActionTest"},
+              "shared": {"ChordShapeOptimizerTest", "GuitarTriadsTest", "CapoToggleTest"},
+          }
           summary = {}
           for module in ("app", "shared"):
               totals = dict(tests=0, failures=0, errors=0, skipped=0)
               files = list(pathlib.Path(module, "build", "test-results").rglob("TEST-*.xml"))
+              seen = set()
               for file in files:
                   root = ET.parse(file).getroot()
+                  if int(root.get("tests", 0)) > 0:
+                      seen.add(root.get("name", "").split(".")[-1])
                   for key in totals:
                       totals[key] += int(root.get(key, 0))
               assert totals["tests"] > 0, f"No tests found in {module}"
+              assert expected[module] <= seen, f"Required {module} tests missing: {expected[module] - seen}"
               assert totals["failures"] == totals["errors"] == 0, totals
               summary[module] = totals
           print(json.dumps(summary, indent=2))
-          pathlib.Path(os.environ["RUNNER_TEMP"], "preview-input", "test-summary.json").write_text(json.dumps(summary, indent=2))
+          folder = pathlib.Path(os.environ["RUNNER_TEMP"], "preview-input")
+          (folder / "test-summary.json").write_text(json.dumps(summary, indent=2))
+          (folder / "test-mode.txt").write_text(mode + "\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:
+              report.write(f"### Preview validation: {mode}\n\n")
+              for module, totals in summary.items():
+                  report.write(f"- {module}: {totals['tests']} tests, {totals['failures']} failures, {totals['errors']} errors, {totals['skipped']} skipped.\n")
           PYTEST
       - name: Collect APK and official Android signing tool
         shell: bash
@@ -64,6 +110,8 @@ jobs:
           path: ${{ runner.temp }}/preview-input/
           if-no-files-found: error
           retention-days: 7
+          # APK and JAR are already compressed ZIP formats; avoid recompressing these large files.
+          compression-level: 0
       - name: Upload failed test reports for diagnosis
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

@@ -24,9 +24,13 @@ the new one. Subsequent previews using the same key can update in place.
 ## Approved preview
 
 Push the desired source snapshot to `preview/apk` once an APK is requested.
-The workflow builds only FOSS Debug for Android, runs Android host and FOSS
-unit tests, reuses Gradle caches, and uploads the intermediate debug APK and
-the official Android SDK apksigner JAR. Download and extract the artifact from
+The workflow builds only FOSS Debug for Android and reuses Gradle's existing build cache,
+configuration cache and parallel task execution. A regular approved preview push uses **Quick build**:
+it runs the shared chord optimizer, generated voicings and capo regression tests, plus the Android
+shape preferences and Compose selector tests. For **Full build**, include `[full-test]` in the preview
+commit message or run the workflow manually on `preview/apk` with validation `full`. Full runs the
+complete Android host and FOSS unit suites. Every build requires the selected tests to pass before
+uploading the intermediate APK, test summary, test mode and official Android SDK apksigner JAR. Download and extract the artifact from
 the trusted workflow. Run locally:
 
 ```bash
