@@ -25,6 +25,15 @@ object ChordShapeOptimizer {
     private fun movementWeight(mode: ChordOptimizationMode, minimizeMovement: Boolean = false): Double =
         if (minimizeMovement || mode == ChordOptimizationMode.MinimalMovement) 5.0 else 2.5
 
+    // When both preferences are enabled, fret position is a secondary soft preference.
+    // Keep the full movement weighting and reduce only the additional low-fret penalty.
+    private fun lowerFretWeight(mode: ChordOptimizationMode, preferLowerFrets: Boolean, minimizeMovement: Boolean): Double =
+        when {
+            !preferLowerFrets -> 0.0
+            minimizeMovement || mode == ChordOptimizationMode.MinimalMovement -> 0.25
+            else -> 1.0
+        }
+
     private fun usesBarreContext(mode: ChordOptimizationMode): Boolean =
         mode == ChordOptimizationMode.Automatic || mode == ChordOptimizationMode.BarreChords || mode == ChordOptimizationMode.StandardChords
 
@@ -106,12 +115,11 @@ object ChordShapeOptimizer {
             (if (family == null) lostOpenStrings * 0.4 else 0.0)
 
         // Higher and wider grips generally take more effort; bars are not penalized heavily on electric guitar.
-        fun difficulty(mode: ChordOptimizationMode, preferLowerFrets: Boolean = false): Double {
+        fun difficulty(mode: ChordOptimizationMode, lowerFretWeight: Double = 0.0): Double {
             val basics = span * 0.6 + (span - 3).coerceAtLeast(0) * 3.0 + position * 0.10 + bars * 0.15
             // Muting extra strings is intentional for triads, not a loss of chord tones.
-            val lowerFretCost = if (preferLowerFrets) {
-                (position - 1).coerceAtLeast(0) * 0.9 + (position - 5).coerceAtLeast(0) * 0.75
-            } else 0.0
+            val lowerFretCost = lowerFretWeight *
+                ((position - 1).coerceAtLeast(0) * 0.9 + (position - 5).coerceAtLeast(0) * 0.75)
             // Familiar grips are a built-in soft preference in standard modes. Compact
             // modes intentionally use different voicings and are not penalized for that.
             val standardMode = mode == ChordOptimizationMode.Automatic || mode == ChordOptimizationMode.OpenChords ||
@@ -243,6 +251,7 @@ object ChordShapeOptimizer {
         }
 
         val movementWeight = movementWeight(mode, minimizeMovement)
+        val lowerFretWeight = lowerFretWeight(mode, preferLowerFrets, minimizeMovement)
         val edges = sequence.zipWithNext().filter { (a, b) -> a != b && a in choices && b in choices }
             .map { (a, b) -> if (a < b) a to b else b to a }
             .groupingBy { it }.eachCount()
@@ -265,7 +274,7 @@ object ChordShapeOptimizer {
         }.toSet() else emptySet()
 
         fun gripCost(chord: String, grip: Grip, center: Int): Double =
-            grip.difficulty(mode, preferLowerFrets) + grip.regionCost(mode, center) +
+            grip.difficulty(mode, lowerFretWeight) + grip.regionCost(mode, center) +
                 // Stay in a movable family when it is within the song's region.
                 // Open grips remain candidates: e.g. a nearby first-position passage
                 // can still outweigh the preference. Manual choices are unchanged.
@@ -316,10 +325,12 @@ object ChordShapeOptimizer {
         chosen: Map<String, ChordVariation>,
         mode: ChordOptimizationMode,
         preferLowerFrets: Boolean = false,
+        minimizeMovement: Boolean = false,
     ): Double? {
         if (sequence.isEmpty() || sequence.any { it !in chosen }) return null
         val grips = chosen.mapValues { (_, shape) -> Grip(shape, shape) }
-        val weight = movementWeight(mode)
+        val weight = movementWeight(mode, minimizeMovement)
+        val lowerFretWeight = lowerFretWeight(mode, preferLowerFrets, minimizeMovement)
         val costs = sequence.sumOf { chord ->
             val grip = grips.getValue(chord)
             val preferenceCost = when (mode) {
@@ -333,7 +344,7 @@ object ChordShapeOptimizer {
                 ChordOptimizationMode.StandardChords -> if (grip.family != null || grip.familiarOpen) 0.0 else 3.0
                 ChordOptimizationMode.CompactChords -> if (grip.triad || grip.funk) 0.0 else 3.0
             }
-            grip.difficulty(mode, preferLowerFrets) + preferenceCost
+            grip.difficulty(mode, lowerFretWeight) + preferenceCost
         }
         val moves = sequence.zipWithNext().sumOf { (a, b) ->
             if (a == b) 0.0 else transition(grips.getValue(a), grips.getValue(b), weight, mode).coerceAtLeast(0.0)

@@ -313,6 +313,51 @@ class ChordShapeOptimizerTest {
             preferLowerFrets = true)["Bbm"])
     }
 
+    @Test fun combinedPreferencesFavorMovementOverLowerFrets() {
+        val anchor = guitarShape("Abm", "abm-four", listOf(4, 6, 6, 4, 4, 4))
+        val low = guitarShape("Bbm", "bbm-one", listOf(-1, 1, 3, 3, 2, 1))
+        val near = guitarShape("Bbm", "bbm-six", listOf(6, 8, 8, 6, 6, 6))
+        val options = mapOf("Abm" to listOf(anchor), "Bbm" to listOf(low, near))
+        val sequence = listOf("Abm", "Bbm")
+        for (mode in listOf(ChordOptimizationMode.Automatic, ChordOptimizationMode.BarreChords)) {
+            assertEquals(low, ChordShapeOptimizer.choose(sequence, options, mode = mode,
+                preferLowerFrets = true)["Bbm"])
+            assertEquals(near, ChordShapeOptimizer.choose(sequence, options, mode = mode,
+                minimizeMovement = true)["Bbm"])
+            assertEquals(near, ChordShapeOptimizer.choose(sequence, options, mode = mode,
+                preferLowerFrets = true, minimizeMovement = true)["Bbm"])
+            assertEquals(low, ChordShapeOptimizer.choose(sequence, options, manual = mapOf("Bbm" to low),
+                mode = mode, preferLowerFrets = true, minimizeMovement = true)["Bbm"])
+        }
+    }
+
+    @Test fun combinedPreferencesStillFavorLowerFretsWhenMovementIsComparable() {
+        val low = guitarShape("Bbm", "bbm-one", listOf(-1, 1, 3, 3, 2, 1))
+        val high = guitarShape("Bbm", "bbm-six", listOf(6, 8, 8, 6, 6, 6))
+        val left = guitarShape("Gm", "gm-three", listOf(3, 5, 5, 3, 3, 3))
+        val right = guitarShape("Db", "db-four", listOf(-1, 4, 6, 6, 6, 4))
+        val options = mapOf("Gm" to listOf(left), "Bbm" to listOf(high, low), "Db" to listOf(right))
+        val sequence = listOf("Gm", "Bbm", "Db")
+        // Both candidate positions require five total frets of travel.
+        val mode = ChordOptimizationMode.MinimalMovement
+        assertEquals(high, ChordShapeOptimizer.choose(sequence, options, mode = mode)["Bbm"])
+        assertEquals(low, ChordShapeOptimizer.choose(sequence, options, mode = mode,
+            preferLowerFrets = true)["Bbm"])
+    }
+
+    @Test fun combinedPlayabilityScoreUsesSecondaryLowerFretPenalty() {
+        val high = guitarShape("Bbm", "bbm-six", listOf(6, 8, 8, 6, 6, 6))
+        val low = guitarShape("Bbm", "bbm-one", listOf(-1, 1, 3, 3, 2, 1))
+        val sequence = listOf("Bbm")
+        val mode = ChordOptimizationMode.Automatic
+        fun score(shape: ChordVariation, lower: Boolean, movement: Boolean) =
+            ChordShapeOptimizer.playabilityScore(sequence, mapOf("Bbm" to shape), mode, lower, movement)!!
+        val fullPenalty = score(high, true, false) - score(high, false, false)
+        val secondaryPenalty = score(high, true, true) - score(high, false, true)
+        assertTrue(fullPenalty > secondaryPenalty && secondaryPenalty > 0)
+        assertEquals(score(low, false, true), score(low, true, true))
+    }
+
     @Test fun combinedStandardAndCompactModesAllowBothShapeFamilies() {
         val open = guitarShape("Am", "am-open", listOf(-1, 0, 2, 2, 1, 0))
         val barre = guitarShape("Am", "am-five", listOf(5, 7, 7, 5, 5, 5))
