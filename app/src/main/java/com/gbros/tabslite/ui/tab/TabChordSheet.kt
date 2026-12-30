@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordTuning
+import com.gbros.tabslite.data.chord.Instrument
 
 /**
  * The sheet (or, if [docked], panel) for the chord the user tapped, if any ([TabUiState.chordDetails]), on the tab
