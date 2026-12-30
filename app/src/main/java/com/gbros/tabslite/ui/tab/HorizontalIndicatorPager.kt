@@ -28,11 +28,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.ui.theme.AppTheme
+import kotlinx.coroutines.flow.collect
 
 /** A horizontal pager of [pageCount] pages drawn by [content], with dots and an optional [pageCounter] below, read out as [pageDescription]. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -42,6 +48,10 @@ fun HorizontalIndicatorPager(
     pageCount: Int,
     pageDescription: (@Composable (page: Int) -> String)? = null,
     pageCounter: (@Composable (page: Int) -> String)? = null,
+    initialPage: Int = 0,
+    // Null while a manual selection is active: its asynchronous save must not scroll the pager.
+    targetPage: Int? = null,
+    onPageSettled: ((Int) -> Unit)? = null,
     content: @Composable PagerScope.(page: Int) -> Unit,
 ) {
     Column(
@@ -49,8 +59,26 @@ fun HorizontalIndicatorPager(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        val pagerState = rememberPagerState(pageCount = { pageCount })
+        val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { pageCount })
         val indicatorScrollState = rememberLazyListState()
+        val onSettled by rememberUpdatedState(onPageSettled)
+        var lastSettledPage by remember(pagerState) { mutableIntStateOf(pagerState.settledPage) }
+
+        // Resetting or choosing a preset may move the diagram. That is not a user's manual choice.
+        LaunchedEffect(pagerState, targetPage) {
+            if (targetPage != null && targetPage in 0 until pageCount && targetPage != pagerState.settledPage) {
+                lastSettledPage = targetPage
+                pagerState.scrollToPage(targetPage)
+            }
+        }
+        LaunchedEffect(pagerState) {
+            snapshotFlow { pagerState.settledPage }.collect { index ->
+                if (index != lastSettledPage) {
+                    lastSettledPage = index
+                    onSettled?.invoke(index)
+                }
+            }
+        }
 
         LaunchedEffect(key1 = pagerState.currentPage, block = {
             val size = indicatorScrollState.layoutInfo.visibleItemsInfo.size

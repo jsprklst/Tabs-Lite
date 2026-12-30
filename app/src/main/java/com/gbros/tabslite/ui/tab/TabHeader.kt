@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +24,6 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.R
 import com.gbros.tabslite.data.FontStyle
-import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.tab.ReviewOutcome
 import com.gbros.tabslite.data.tab.Tab
 import com.gbros.tabslite.data.tab.TabLink
@@ -129,7 +127,7 @@ internal fun TabHeader(
     TabSummary(
         difficulty = tab?.difficulty.orEmpty(),
         tuning = tab?.tuning.orEmpty(),
-        capo = tab?.capo ?: 0,
+        capo = state.displayedCapo,
         key = tab?.tonalityName.orEmpty(),
         version = tab?.version ?: 0,
         tabId = tab?.tabId.orEmpty(),
@@ -145,13 +143,10 @@ internal fun TabHeader(
                 onTransposeResetClick = chordActions.onTransposeReset,
                 onTransposeUpClick = chordActions.onTransposeUp,
                 onTransposeDownClick = chordActions.onTransposeDown,
+                noCapoSteps = tab?.capo?.takeIf { state.canToggleCapo },
+                noCapoSelected = state.capoRemoved,
+                onNoCapoClick = chordActions.onToggleCapo,
             )
-            if (state.chords.instrument == Instrument.Guitar && state.tab != null &&
-                state.chordNames.isNotEmpty() && !state.isCopyFromPhone && state.cast.remote == null) {
-                OutlinedButton(onClick = chordActions.onSmartTransposeOpen) {
-                    Text(stringResource(R.string.smart_transpose_title), maxLines = 1)
-                }
-            }
             SimplifyChordsButton(state = state.chords.simplify, onClick = { sheets.openSimplify(chordActions.simplify) })
         }
     }

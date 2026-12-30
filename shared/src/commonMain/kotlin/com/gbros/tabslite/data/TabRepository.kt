@@ -445,27 +445,6 @@ class TabRepository(
         }
     }
 
-    /** Fetch speculative transpose shapes without reporting missing chords against the tab.
-     * Keep cached results usable if the network is unavailable.
-     */
-    suspend fun smartTransposeOptions(
-        chords: List<String>,
-        tuning: ChordTuning,
-        fetchNames: List<String> = chords,
-    ): Map<String, List<ChordVariation>> {
-        val wanted = fetchNames.filterNot(ChordLookup::isNoChord).map(ChordLookup::lookupName).distinct()
-        try {
-            withTimeoutOrNull(20_000L) {
-                for (batch in wanted.chunked(24)) storeChords(batch, tuning, tabId = null)
-            }
-        } catch (ex: CancellationException) {
-            throw ex
-        } catch (ex: Exception) {
-            AppLog.i(TAG, "Couldn't fetch all smart transpose chord shapes; using cached shapes", ex)
-        }
-        return observeChordShapeOptions(chords.filterNot(ChordLookup::isNoChord).distinct(), tuning).first()
-    }
-
     /** What [downloadChords] found for a chord */
     sealed class ChordShapes {
         /** Its shapes are stored, under [name] */

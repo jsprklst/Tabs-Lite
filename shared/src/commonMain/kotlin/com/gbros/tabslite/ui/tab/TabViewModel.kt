@@ -40,8 +40,6 @@ import com.gbros.tabslite.data.ChordShapePreferences
 import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import com.gbros.tabslite.data.chord.ChordShapeOptimizer
 import com.gbros.tabslite.data.chord.GuitarTriads
-import com.gbros.tabslite.data.chord.SmartTranspose
-import com.gbros.tabslite.data.chord.SmartTransposeOption
 import com.gbros.tabslite.data.SettingsRepository
 import com.gbros.tabslite.data.TabRepository
 import com.gbros.tabslite.data.chord.Chord
@@ -156,6 +154,17 @@ private const val SHOWN_TAB_ID_KEY = "shownTabId"
 
 /** The transposition shown: what the user set on this screen ([local]), or else the one saved for the tab */
 private fun shownTranspose(local: Int?, saved: Int?): Int = local ?: saved ?: 0
+
+/** A transposition by the written capo cancels that capo without changing the sounding key.
+ * Using the existing stored transpose also restores the no-capo display on reopening a tab.
+ */
+internal fun effectiveCapo(writtenCapo: Int, transpose: Int): Int =
+    if (writtenCapo in 1..11 && transpose.mod(12) == writtenCapo) 0 else writtenCapo
+
+/** Toggle between the written arrangement and the same sounding key without capo. */
+internal fun capoToggleTranspose(writtenCapo: Int, transpose: Int): Int? =
+    if (writtenCapo !in 1..11) null else if (effectiveCapo(writtenCapo, transpose) == 0) 0 else writtenCapo
+
 
 /** Whether the tab is one people rate: not one only its author, or the people it's shared with, can read */
 private val Tab?.isRated: Boolean get() = this?.status !in listOf(Tab.STATUS_PRIVATE, Tab.STATUS_REJECTED, Tab.STATUS_GONE)
@@ -415,13 +424,6 @@ enum class NoteState {
     Failed,
 }
 
-sealed interface SmartTransposeUiState {
-    data object Closed : SmartTransposeUiState
-    data object Loading : SmartTransposeUiState
-    data object Unavailable : SmartTransposeUiState
-    data class Ready(val options: List<SmartTransposeOption>, val currentSteps: Int) : SmartTransposeUiState
-}
-
 /** What the tab screen shows */
 data class TabUiState(
     /** Whether the tab has loaded, or why it didn't; Success whenever there's content to show */
@@ -522,8 +524,13 @@ data class TabUiState(
     val cast: TabCastUiState = TabCastUiState(),
     /** The signed-in account's email address, which the feedback form starts with, or null */
     val accountEmail: String? = null,
-    val smartTranspose: SmartTransposeUiState = SmartTransposeUiState.Closed,
 ) {
+    /** Original capo metadata is retained; the displayed capo follows the saved transposition. */
+    val displayedCapo: Int get() = effectiveCapo(tab?.capo ?: 0, transpose)
+    val canToggleCapo: Boolean get() = (tab?.capo ?: 0) in 1..11 && hasChords &&
+        chords.instrument == Instrument.Guitar && chordNames.isNotEmpty() && !isCopyFromPhone && cast.remote == null
+    val capoRemoved: Boolean get() = (tab?.capo ?: 0) > 0 && displayedCapo == 0
+
     /** Whether the screen should be listening to the microphone: chord following is on and playing, or calibrating */
     val wantsMicrophone: Boolean get() =
         calibration != null || (autoscroll.mode == AutoscrollMode.FollowChords && !autoscroll.paused)
@@ -620,7 +627,7 @@ class TabViewModel(
          * would build on a stale value)
          */
         val localTranspose: Int? = null,
-        val smartTranspose: SmartTransposeUiState = SmartTransposeUiState.Closed,
+
 
         /** Set when the user toggles it until the stored value catches up, so the button responds at once */
         val localFavorite: Boolean? = null,
@@ -1320,7 +1327,7 @@ class TabViewModel(
             loadingState = if (tabPart.state.content.isNotEmpty()) LoadingState.Success else screen.loadingState,
             isReloading = screen.reloading,
             transpose = shownTranspose(screen.localTranspose, tabPart.savedTranspose),
-            smartTranspose = screen.smartTranspose,
+
             isFavorite = screen.localFavorite ?: tabPart.state.isFavorite,
             myRating = screen.myRating,
             canRate = signedIn && tab.isRated,
@@ -1696,7 +1703,7 @@ class TabViewModel(
         val tab = source.value?.tab
         val songName = tab?.songName.orEmpty()
         val artistName = tab?.artistName.orEmpty()
-        val capo = tab?.capo ?: 0
+        val capo = effectiveCapo(tab?.capo ?: 0, currentTranspose())
         val content = transposed.value?.text.orEmpty()
         val notation = transposed.value?.notation ?: ChordNotation.English
         val isPdf = format == TabFileFormat.Pdf
@@ -1823,77 +1830,11 @@ class TabViewModel(
         if (castTvShowingThisTab() != null) onCastTranspose(-1) else transpose(-1)
     }
 
-    private data class SmartTransposeRequest(val tabId: String, val content: String, val tuning: ChordTuning, val steps: Int)
-    private var smartTransposeRequest: SmartTransposeRequest? = null
-    private var smartTransposeJob: Job? = null
-
-    /** Score all twelve keys, but leave the current transposition untouched until the user applies one. */
-    fun onSmartTransposeOpen() {
-        val ui = state.value
+    /** Cancel the source capo (or restore the written arrangement), without enabling shape optimization. */
+    fun onToggleCapo() {
         val tab = source.value?.tab ?: return
-        val guitar = ui.chords.tuning ?: return
-        if (!ui.hasChords || guitar.instrument != Instrument.Guitar || ui.isCopyFromPhone ||
-            castTvShowingThisTab() != null || tab.content.isBlank()) return
-        smartTransposeJob?.cancel()
-        val request = SmartTransposeRequest(tab.tabId, tab.content, guitar, currentTranspose())
-        smartTransposeRequest = request
-        screen.update { it.copy(smartTranspose = SmartTransposeUiState.Loading) }
-        smartTransposeJob = viewModelScope.launch {
-            val result = try {
-                withContext(ioDispatcher) {
-                    val prefs = settings.observeChordShapes(request.tabId, request.tuning).first()
-                    val simplify = simplifyProfile.first()
-                    val currentSettings = settings.current()
-                    // Reparse exactly as the normal tab does, so simplification and chord spelling agree.
-                    val sequences = (-5..6).associateWith { steps ->
-                        val transposedText = TabContent.transpose(request.content, steps, currentSettings.useFlats)
-                        val simplified = simplify?.let { TabContent.simplify(transposedText, it) }
-                        val content = TabContent(simplified?.text ?: transposedText, currentSettings.chordNotation, simplified?.originals.orEmpty())
-                        ChordSequence.from(content.contentBlocks).events.map { it.name }
-                    }
-                    val names = sequences.values.flatten().distinct()
-                    val fetchNames = if (prefs.mode == ChordOptimizationMode.Triads || prefs.mode == ChordOptimizationMode.Funk) names.filter { chord ->
-                        val id = prefs.manual[ChordLookup.lookupName(chord)]
-                        val generated = GuitarTriads.withVariations(chord, request.tuning, emptyList(), prefs.mode, id)
-                        generated.isEmpty() || (id != null && generated.none { it.varId == id })
-                    } else names
-                    val cached = tabs.smartTransposeOptions(names, request.tuning, fetchNames)
-                    SmartTranspose.rank(sequences, cached, request.tuning, prefs.mode, prefs.manual, request.steps)
-                }
-            } catch (ex: CancellationException) {
-                throw ex
-            } catch (ex: Exception) {
-                AppLog.w(TAG, "Couldn't calculate smart transpose", ex)
-                emptyList()
-            }
-            if (smartTransposeRequest !== request) return@launch
-            screen.update { it.copy(smartTranspose = if (result.isEmpty()) SmartTransposeUiState.Unavailable
-                else SmartTransposeUiState.Ready(result, SmartTranspose.canonicalSteps(request.steps))) }
-        }
-    }
-
-    fun onSmartTransposeDismiss() {
-        smartTransposeJob?.cancel()
-        smartTransposeJob = null
-        smartTransposeRequest = null
-        screen.update { it.copy(smartTranspose = SmartTransposeUiState.Closed) }
-    }
-
-    fun onSmartTransposeApply(steps: Int) {
-        val request = smartTransposeRequest ?: return
-        val result = screen.value.smartTranspose as? SmartTransposeUiState.Ready ?: return
-        // Original is always offered, even if some of its shapes could not be evaluated.
-        if (steps != 0 && result.options.none { it.steps == steps }) return
-        val current = source.value?.tab
-        if (current == null || current.tabId != request.tabId || current.content != request.content ||
-            state.value.chords.tuning != request.tuning || currentTranspose() != request.steps ||
-            castTvShowingThisTab() != null) {
-            onSmartTransposeDismiss()
-            return
-        }
-        onSmartTransposeDismiss()
-        // The recommendation was evaluated using the preferred optimizer, so show the same grips.
-        viewModelScope.launch { settings.setChordOptimization(request.tabId, request.tuning, true) }
+        if (!state.value.canToggleCapo || castTvShowingThisTab() != null) return
+        val steps = capoToggleTranspose(tab.capo, currentTranspose()) ?: return
         transposeTo(steps)
     }
 
@@ -1941,8 +1882,9 @@ class TabViewModel(
 
     fun onChordOptimizationModeChanged(mode: ChordOptimizationMode) {
         val ui = state.value
+        val id = ui.tab?.tabId ?: return
         if (ui.chordDetails?.canChooseShape != true || ui.chords.tuning?.instrument != Instrument.Guitar) return
-        viewModelScope.launch { settings.setChordOptimizationMode(mode) }
+        viewModelScope.launch { settings.setChordOptimizationMode(id, mode) }
     }
 
     /** Closes the chord sheet */
@@ -2086,7 +2028,7 @@ class TabViewModel(
             cancelCalibration(restartListening = false)
         }
 
-        val capo = source.value?.tab?.capo ?: 0
+        val capo = effectiveCapo(source.value?.tab?.capo ?: 0, currentTranspose())
         // drop the position from the last time it listened: it's where the player was then, and
         // showing it first would scroll the tab there before the new one is known
         screen.update { it.copy(listening = true, followState = null) }
@@ -2316,7 +2258,7 @@ class TabViewModel(
         val recordingJob = listenJob
         stopMicrophone()
         screen.update { it.copy(calibration = it.calibration?.copy(fitting = true)) }
-        val capo = source.value?.tab?.capo ?: 0
+        val capo = effectiveCapo(source.value?.tab?.capo ?: 0, currentTranspose())
         viewModelScope.launch(ioDispatcher) {
             // the recording mustn't change while it's fitted to
             recordingJob?.join()

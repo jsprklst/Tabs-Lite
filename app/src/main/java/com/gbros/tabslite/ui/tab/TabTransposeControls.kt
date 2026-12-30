@@ -3,6 +3,8 @@ package com.gbros.tabslite.ui.tab
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -13,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.R
@@ -45,7 +49,15 @@ private val RESET_WIDTH = 48.dp
  * steps, which resets it. It's the same size either way, so the buttons stay under the finger.
  */
 @Composable
-fun TabTransposeControls(currentTransposition: Int, onTransposeResetClick: () -> Unit, onTransposeDownClick: () -> Unit, onTransposeUpClick: () -> Unit) {
+fun TabTransposeControls(
+    currentTransposition: Int,
+    onTransposeResetClick: () -> Unit,
+    onTransposeDownClick: () -> Unit,
+    onTransposeUpClick: () -> Unit,
+    noCapoSteps: Int? = null,
+    noCapoSelected: Boolean = false,
+    onNoCapoClick: () -> Unit = {},
+) {
     val transposed = currentTransposition != 0
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(HEIGHT)) {
@@ -68,6 +80,22 @@ fun TabTransposeControls(currentTransposition: Int, onTransposeResetClick: () ->
                 }
             }
             StepButton(Icons.Default.Add, stringResource(R.string.tab_transpose_up), onTransposeUpClick)
+            if (noCapoSteps != null && noCapoSteps > 0) {
+                // The no-capo shortcut is part of the same transpose control, not a second feature.
+                Spacer(Modifier.height(24.dp).width(1.dp).background(MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.3f)))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxHeight()
+                        .clickable(role = Role.Button, onClickLabel = stringResource(if (noCapoSelected) R.string.restore_capo else R.string.remove_capo), onClick = onNoCapoClick)
+                        .semantics { selected = noCapoSelected }
+                        .padding(horizontal = 10.dp),
+                ) {
+                    Text(stringResource(R.string.no_capo_transpose, noCapoSteps), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    // Reserve the check's space in both states, so selecting No capo does not move adjacent controls.
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp).then(if (noCapoSelected) Modifier else Modifier.hidden()))
+                }
+            }
         }
     }
 }
@@ -113,7 +141,7 @@ private fun TabTransposeControlsPreview() {
     AppTheme {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TabTransposeControls(currentTransposition = 0, {}, {}, {})
-            TabTransposeControls(currentTransposition = 2, {}, {}, {})
+            TabTransposeControls(currentTransposition = 3, {}, {}, {}, noCapoSteps = 3, noCapoSelected = true)
         }
     }
 }

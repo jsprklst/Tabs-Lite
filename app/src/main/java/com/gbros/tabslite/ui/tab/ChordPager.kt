@@ -1,6 +1,7 @@
 package com.gbros.tabslite.ui.tab
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -19,7 +21,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RichTooltip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -31,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,7 +52,10 @@ private fun TitledChordPager(
     info: String? = null,
     note: String? = null,
     titleShown: Boolean = true,
-    shapeKey: String? = null,
+    shapeKey: Any? = null,
+    initialPage: Int = 0,
+    targetPage: Int? = null,
+    onPageSettled: ((Int) -> Unit)? = null,
     page: @Composable (page: Int) -> Unit,
 ) {
     Column(
@@ -93,6 +96,9 @@ private fun TitledChordPager(
                 pageCount = pageCount,
                 pageDescription = { stringResource(R.string.chord_shape_number, it + 1, pageCount) },
                 pageCounter = { stringResource(R.string.chord_shape_counter, it + 1, pageCount) },
+                initialPage = initialPage,
+                targetPage = targetPage,
+                onPageSettled = onPageSettled,
             ) { pageIndex ->
                 page(pageIndex)
             }
@@ -185,34 +191,42 @@ fun ChordPager(
     automaticallyOptimizedShapeId: String? = null,
     onChordShapeSelected: ((String?) -> Unit)? = null,
 ) {
-    val ordered = chordVariations.sortedBy { it.varId != preferredShapeId }
-    TitledChordPager(title = title, pageCount = ordered.size, modifier = modifier, info = info, note = note, titleShown = titleShown, shapeKey = ordered.firstOrNull()?.varId) { page ->
-        val variation = ordered[page]
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    // Keep the database order stable. Moving the selected grip to the front after every swipe
+    // would prevent browsing adjacent variants and make the counter jump back to 1.
+    val preferredPage = chordVariations.indexOfFirst { it.varId == preferredShapeId }.coerceAtLeast(0)
+    TitledChordPager(
+        title = title,
+        pageCount = chordVariations.size,
+        modifier = modifier,
+        info = info,
+        note = note,
+        titleShown = titleShown,
+        shapeKey = chordVariations.map { it.varId },
+        initialPage = preferredPage,
+        targetPage = preferredPage.takeIf { manualShapeId == null },
+        onPageSettled = onChordShapeSelected?.let { save ->
+            { page: Int -> chordVariations.getOrNull(page)?.let { save(it.varId) } }
+        },
+    ) { page ->
+        val variation = chordVariations[page]
+        val saved = variation.varId == manualShapeId
+        val optimized = variation.varId == automaticallyOptimizedShapeId
+        Box(Modifier.fillMaxWidth().height(diagramHeight)) {
             ChordDiagram(
                 variation = variation,
-                modifier = Modifier.fillMaxWidth().height(diagramHeight),
+                modifier = Modifier.matchParentSize().padding(horizontal = if (onChordShapeSelected != null) 40.dp else 0.dp),
             )
-            if (onChordShapeSelected != null) {
-                val isSaved = variation.varId == manualShapeId
-                val isCurrent = variation.varId == ordered.firstOrNull()?.varId
-                TextButton(
-                    enabled = isSaved || !isCurrent,
-                    onClick = { onChordShapeSelected(if (isSaved) null else variation.varId) },
+            if (saved || optimized) {
+                Box(Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                    SavedShapeMarker(automaticallyOptimized = !saved && optimized)
+                }
+            }
+            if (saved && onChordShapeSelected != null) {
+                IconButton(
+                    onClick = { onChordShapeSelected(null) },
+                    modifier = Modifier.align(Alignment.TopEnd),
                 ) {
-                    if (isSaved) SavedShapeMarker(Modifier.padding(end = 4.dp))
-                    else if (variation.varId == automaticallyOptimizedShapeId) {
-                        SavedShapeMarker(Modifier.padding(end = 4.dp), automaticallyOptimized = true)
-                    }
-                    Text(
-                        text = stringResource(when {
-                            isSaved -> R.string.chord_reset_shape
-                            isCurrent -> R.string.chord_current_shape
-                            else -> R.string.chord_use_shape
-                        }),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.chord_reset_shape))
                 }
             }
         }

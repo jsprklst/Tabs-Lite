@@ -572,9 +572,7 @@ private fun TabViewModel.chordActions(onNavigateToAccount: () -> Unit) = TabChor
     onTransposeUp = ::onTransposeUpClick,
     onTransposeDown = ::onTransposeDownClick,
     onTransposeReset = ::onTransposeResetClick,
-    onSmartTransposeOpen = ::onSmartTransposeOpen,
-    onSmartTransposeDismiss = ::onSmartTransposeDismiss,
-    onSmartTransposeApply = ::onSmartTransposeApply,
+    onToggleCapo = ::onToggleCapo,
     onChordClick = ::onChordClick,
     onDetailsDismiss = ::onChordDetailsDismiss,
     onDetailsOriginalChange = ::onChordDetailsOriginalChange,
@@ -935,11 +933,6 @@ fun TabScreen(
         }
         TvTabSheetsHost(sheets, state, navigation, actions, chordActions, autoscrollActions, onReportProblem, showRating = state.showRating && !phoneCasting)
         TabSheetsHost(sheets, state, navigation, actions, chordActions)
-        SmartTransposeDialog(
-            state = state.smartTranspose,
-            onDismiss = chordActions.onSmartTransposeDismiss,
-            onApply = chordActions.onSmartTransposeApply,
-        )
         if (!layout.chordDetailsDocked) chordSheet(false)
         state.calibration?.let { ChordCalibrationPanel(it, autoscrollActions.calibration, notation = state.chords.chordNotation) }
 

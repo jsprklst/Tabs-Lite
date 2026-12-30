@@ -110,9 +110,7 @@ class TabChordActions(
     val onResetAllChordShapes: () -> Unit = {},
     val onChordOptimizationChanged: (Boolean) -> Unit = {},
     val onChordOptimizationModeChanged: (ChordOptimizationMode) -> Unit = {},
-    val onSmartTransposeOpen: () -> Unit = {},
-    val onSmartTransposeDismiss: () -> Unit = {},
-    val onSmartTransposeApply: (Int) -> Unit = {},
+    val onToggleCapo: () -> Unit = {},
 )
 
 /** What the tab screen does with autoscroll, timed or following the chords being played */

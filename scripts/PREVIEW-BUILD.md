@@ -6,16 +6,16 @@ a new build has been explicitly approved.
 
 ## Signing
 
-A dedicated RSA 3072-bit Android signing key was created on 27 December 2026.
+A dedicated RSA 3072-bit Android signing key was created on 30 December 2026 for build 5.
 The public SHA-256 fingerprint is recorded in `scripts/preview-cert.sha256`.
-Never commit or upload the private keystore or password. GitHub API access for
+Never commit or upload the private keystore or password to GitHub. Keep the owner’s private recovery backup out of the repository. GitHub API access for
 provisioning repository secrets was unavailable, so signing is performed locally
 after downloading the GitHub Actions build artifact. The dedicated keystore
 and password are stored in the restricted directory
-`$TABSLITE_SIGNING_DIR` in the signing environment, outside the Git checkout
-(the project workspace's private sibling directory `.preview-signing`). Do not regenerate the key. If the signing environment changes,
+`$HOME/.local/share/tabs-lite-preview-signing` in the signing environment, outside
+the Git checkout. Do not regenerate the key. If the signing environment changes,
 restore the existing key and password from a secure backup before signing.
-Until a recoverable backup exists, the signing environment must be retained.
+A verified private recovery backup exists. Restore precisely the build 5 key from that backup if the local signing directory is missing. Do not generate another key.
 
 The first APK signed with the new key cannot update the old runner-signed APK
 in place. Preserve any user data first; uninstall the old APK, then install

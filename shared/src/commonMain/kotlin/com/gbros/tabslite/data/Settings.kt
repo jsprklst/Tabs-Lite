@@ -252,14 +252,16 @@ data class Settings(
     }
 }
 
-/** Local grip overrides for one song and tuning, plus the shared optimization preference. */
+/** Local grip overrides for one song and tuning, plus that song’s playing-style preference. */
 data class ChordShapePreferences(
     val optimize: Boolean = false,
     val manual: Map<String, String> = emptyMap(),
     val mode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
 )
 
+// Retain the old global value only as a migration fallback for songs not configured yet.
 private const val CHORD_OPTIMIZATION_MODE = "CHORD_OPTIMIZATION_MODE"
+private fun songOptimizationModeKey(tabId: String) = "$CHORD_OPTIMIZATION_MODE:" + Json.encodeToString(tabId)
 
 /** Reads and saves the user's [Settings] */
 class SettingsRepository(private val dataAccess: DataAccess) {
@@ -282,12 +284,14 @@ class SettingsRepository(private val dataAccess: DataAccess) {
         val prefix = shapePrefix(tabId, tuning)
         return dataAccess.observePreferences().map { rows ->
             val values = rows.filter { it.name.startsWith(prefix) }.associate { it.name.removePrefix(prefix) to it.value }
+            val songMode = rows.firstOrNull { it.name == songOptimizationModeKey(tabId) }?.value
+            val legacyMode = rows.firstOrNull { it.name == CHORD_OPTIMIZATION_MODE }?.value
             ChordShapePreferences(
                 optimize = values["optimize"] == "true",
                 manual = values.filter { (key, value) -> key.startsWith("chord:") && value.isNotEmpty() }
                     .mapKeys { it.key.removePrefix("chord:") },
                 mode = ChordOptimizationMode.entries.firstOrNull { mode ->
-                    mode.name == rows.firstOrNull { it.name == CHORD_OPTIMIZATION_MODE }?.value
+                    mode.name == (songMode ?: legacyMode)
                 } ?: ChordOptimizationMode.Automatic,
             )
         }.distinctUntilChanged()
@@ -307,8 +311,8 @@ class SettingsRepository(private val dataAccess: DataAccess) {
     suspend fun setChordOptimization(tabId: String, tuning: ChordTuning, enabled: Boolean) =
         save(shapePrefix(tabId, tuning) + "optimize", enabled.toString())
 
-    suspend fun setChordOptimizationMode(mode: ChordOptimizationMode) =
-        save(CHORD_OPTIMIZATION_MODE, mode.name)
+    suspend fun setChordOptimizationMode(tabId: String, mode: ChordOptimizationMode) =
+        save(songOptimizationModeKey(tabId), mode.name)
 
     /** Saves [Settings.favoritesSort] */
     suspend fun setFavoritesSort(sortBy: SortBy) = save(Preference.FAVORITES_SORT, sortBy.name)
