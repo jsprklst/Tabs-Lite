@@ -14,9 +14,10 @@ import kotlinx.coroutines.isActive
 
 /** Scrolls the tab at a set speed for as long as it's on screen: a step every [delayMs], or not at all while that's null */
 @Composable
-internal fun TimedAutoscroll(scrollState: LazyListState, delayMs: Float?) {
+internal fun TimedAutoscroll(scrollState: LazyListState, delayMs: Float?, onScrolled: (Float) -> Unit = {}) {
     // read the latest speed each frame, so moving the slider doesn't restart the scrolling
     val autoscrollDelay by rememberUpdatedState(delayMs)
+    val onActualScroll by rememberUpdatedState(onScrolled)
     val density = LocalDensity.current.density
     LaunchedEffect(density) {
         // scroll by the time since the last frame, so the speed doesn't depend on the refresh rate
@@ -34,7 +35,7 @@ internal fun TimedAutoscroll(scrollState: LazyListState, delayMs: Float?) {
             val delay = autoscrollDelay
             if (delay == null || !canScroll()) continue
             val px = pacer.pixelsFor(frameTimeNanos, delay)
-            if (px > 0) scrollState.scrollBy(px.toFloat())
+            if (px > 0) onActualScroll(scrollState.scrollBy(px.toFloat()))
         }
     }
 }

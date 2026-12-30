@@ -341,6 +341,14 @@ class ChordShapeActionTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertEquals(true, prefs.value.preferLowerFrets) }
         modeButton("Funk").performClick()
+        radio("Power chords").performClick()
+        modeButton("Power chords").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(ChordOptimizationMode.PowerChords, prefs.value.mode)
+            assertEquals(true, prefs.value.optimize)
+            assertEquals(mapOf("Am" to "my-am"), prefs.value.manual)
+        }
+        modeButton("Power chords").performClick()
         radio("Original chords").performClick()
         modeButton("Original chords").assertIsDisplayed()
         compose.runOnIdle {

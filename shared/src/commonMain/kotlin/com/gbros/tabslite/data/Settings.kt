@@ -108,6 +108,7 @@ data class Settings(
     val savedAppleTvs: List<SavedTv> = emptyList(),
     /** Whether an admin's account does what only admins can. It means nothing for other accounts, so read [AccountRepository.isAdmin]. */
     val adminMode: Boolean = false,
+    val adaptiveAutoscroll: Boolean = true,
 ) {
     /** Null for every chord as written */
     fun chordProfile(isPlus: Boolean): ChordProfile? =
@@ -153,6 +154,7 @@ data class Settings(
                 fontStyle = values[Preference.FONT_STYLE].toEnumOr(defaults.fontStyle),
                 pageTurnerMode = values[Preference.PAGE_TURNER_MODE].toEnumOr(defaults.pageTurnerMode),
                 autoscrollMode = values[Preference.AUTOSCROLL_MODE].toEnumOr(defaults.autoscrollMode),
+                adaptiveAutoscroll = values[Preference.ADAPTIVE_AUTOSCROLL]?.toBooleanStrictOrNull() ?: defaults.adaptiveAutoscroll,
                 autoscrollButtonOpacity = values[Preference.AUTOSCROLL_BUTTON_OPACITY]?.toFloatOrNull()?.takeIf { !it.isNaN() }?.coerceIn(0f, 1f)
                     ?: defaults.autoscrollButtonOpacity,
                 autoscrollHideSystemBars = values[Preference.AUTOSCROLL_HIDE_SYSTEM_BARS]?.toBooleanStrictOrNull()
@@ -454,6 +456,7 @@ class SettingsRepository(private val dataAccess: DataAccess) {
     suspend fun setPageTurnerMode(mode: PageTurnerMode) = save(Preference.PAGE_TURNER_MODE, mode.name)
     /** Saves [Settings.autoscrollMode] */
     suspend fun setAutoscrollMode(mode: AutoscrollMode) = save(Preference.AUTOSCROLL_MODE, mode.name)
+    suspend fun setAdaptiveAutoscroll(on: Boolean) = save(Preference.ADAPTIVE_AUTOSCROLL, on.toString())
     /** Saves [Settings.autoscrollButtonOpacity], clamped to 0 to 1 */
     suspend fun setAutoscrollButtonOpacity(opacity: Float) =
         save(Preference.AUTOSCROLL_BUTTON_OPACITY, opacity.coerceIn(0f, 1f).toString())

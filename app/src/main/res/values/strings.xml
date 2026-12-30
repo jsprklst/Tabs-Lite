@@ -1045,6 +1045,7 @@
     <string name="chord_optimization_barre">Barré chords</string>
     <string name="chord_optimization_movement">Minimal hand movement</string>
     <string name="chord_optimization_triads">Triads (three strings)</string>
+    <string name="chord_optimization_power">Power chords</string>
     <string name="chord_optimization_funk">Funk (four strings)</string>
     <string name="no_capo_transpose">No capo (+%1$d)</string>
     <string name="remove_capo">Remove capo</string>
@@ -1068,6 +1069,8 @@
     <string name="chord_style_shapes">Chord shapes</string>
     <string name="chord_style_preferences">Optimization preferences (optional)</string>
     <string name="chord_style_min_movement">Prioritize minimal movement</string>
+    <string name="adaptive_autoscroll_title">Adaptive autoscroll</string>
+    <string name="adaptive_autoscroll_description">Learn from small manual scroll corrections and remember the speed for each song.</string>
     <string name="adaptive_chords">Adaptive chords</string>
     <string name="pinned_other_chords">Other chords</string>
     <string name="chord_mode_original_description">Keep the usual shapes</string>
@@ -1076,6 +1079,7 @@
     <string name="chord_mode_open_description">Prefer open strings</string>
     <string name="chord_mode_barre_description">Prefer standard movable barres</string>
     <string name="chord_mode_triads_description">Three-note voicings</string>
+    <string name="chord_mode_power_description">Root and fifth, with optional octave</string>
     <string name="chord_mode_funk_description">Compact four-string voicings</string>
     <string name="pinned_chord_size">Chord diagram size</string>
     <string name="chord_optimization_result">Automatically changed chord shapes: %1$d</string>

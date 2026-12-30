@@ -2,7 +2,7 @@ package com.gbros.tabslite.data.chord
 
 import kotlin.math.abs
 
-enum class ChordOptimizationMode { Automatic, OpenChords, BarreChords, MinimalMovement, Triads, Funk, StandardChords, CompactChords }
+enum class ChordOptimizationMode { Automatic, OpenChords, BarreChords, MinimalMovement, Triads, Funk, StandardChords, CompactChords, PowerChords }
 
 /**
  * Selects one consistent cached grip per chord name for the entire song.
@@ -85,6 +85,7 @@ object ChordShapeOptimizer {
         val family = if (standardTuning) barreFamily(fretsByString, position) else null
         val triad by lazy { GuitarTriads.isCompleteTriad(variation) }
         val funk by lazy { GuitarTriads.isCompleteFourString(variation) }
+        val power by lazy { GuitarTriads.isPowerChord(variation) }
         val lowestString = positions.filter { it.fret != null }.maxOfOrNull { it.string } ?: 6
         val familiarOpen = positions.any { it.fret == 0 } && bars == 0 && (notes.maxOrNull() ?: 0) <= 4 && positions.count { it.fret != null } >= 4
         val commonOpen = standardTuning && (6 downTo 1).map { fretsByString[it] } in commonOpenPatterns
@@ -118,6 +119,9 @@ object ChordShapeOptimizer {
             val familiarCost = if (standardMode && standardTuning && variation.varId != default.varId &&
                 family == null && !commonOpen) (if (mode == ChordOptimizationMode.Automatic) 0.75 else 1.5) else 0.0
             return lowerFretCost + familiarCost + when {
+                mode == ChordOptimizationMode.PowerChords && power ->
+                    basics + (6 - lowestString) * 0.35 +
+                        (if (positions.count { it.fret != null } == 2) 1.5 else 0.0)
                 (mode == ChordOptimizationMode.Triads || mode == ChordOptimizationMode.CompactChords) && triad ->
                     basics + (lowestString - 3).coerceAtLeast(0) * 0.25
                 (mode == ChordOptimizationMode.Funk || mode == ChordOptimizationMode.CompactChords) && funk ->
@@ -232,6 +236,7 @@ object ChordShapeOptimizer {
                 ChordOptimizationMode.MinimalMovement -> grips
                 ChordOptimizationMode.Triads -> grips.filter { it.triad }.ifEmpty { listOf(grips.first()) }
                 ChordOptimizationMode.Funk -> grips.filter { it.funk }.ifEmpty { listOf(grips.first()) }
+                ChordOptimizationMode.PowerChords -> grips.filter { it.power }.ifEmpty { listOf(grips.first()) }
                 ChordOptimizationMode.StandardChords -> grips.filter { it.familiarOpen || it.family != null }.ifEmpty { listOf(grips.first()) }
                 ChordOptimizationMode.CompactChords -> grips.filter { it.triad || it.funk }.ifEmpty { listOf(grips.first()) }
             }
@@ -322,6 +327,7 @@ object ChordShapeOptimizer {
                 ChordOptimizationMode.BarreChords -> if (grip.family != null) 0.0 else 3.0
                 ChordOptimizationMode.Triads -> if (grip.triad) 0.0 else 3.0
                 ChordOptimizationMode.Funk -> if (grip.funk) 0.0 else 3.0
+                ChordOptimizationMode.PowerChords -> if (grip.power) 0.0 else 3.0
                 ChordOptimizationMode.Automatic -> if (grip.familiarOpen) 0.0 else if (grip.family != null) 1.0 else 1.5
                 ChordOptimizationMode.MinimalMovement -> 0.0
                 ChordOptimizationMode.StandardChords -> if (grip.family != null || grip.familiarOpen) 0.0 else 3.0

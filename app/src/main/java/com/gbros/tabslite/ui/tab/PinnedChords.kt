@@ -137,6 +137,7 @@ fun PinnedChords(
     onFullScreenDismissed: (() -> Unit)? = null,
     adaptiveChords: Boolean = false,
     onAdaptiveChordsChanged: ((Boolean) -> Unit)? = null,
+    showStripButtons: Boolean = true,
 ) {
     val fraction = stuckFraction.coerceIn(0f, 1f)
     val topPadding = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() * fraction
@@ -335,7 +336,7 @@ fun PinnedChords(
                         .align(Alignment.Center)
                         .size(width = HANDLE_TOUCH_HEIGHT, height = ROWS_HANDLE_HEIGHT),
                 )
-                if (rows > 0 && !fullScreen && onAdaptiveChordsChanged != null) {
+                if (rows > 0 && showStripButtons && !fullScreen && onAdaptiveChordsChanged != null) {
                     IconToggleButton(
                         checked = adaptiveChords,
                         onCheckedChange = onAdaptiveChordsChanged,
@@ -350,7 +351,7 @@ fun PinnedChords(
                     }
                 }
                 val toggle = if (fullScreen) onFullScreenDismissed else onFullScreenRequested
-                if (rows > 0 && toggle != null) {
+                if (rows > 0 && (showStripButtons || fullScreen) && toggle != null) {
                     IconButton(
                         onClick = toggle,
                         modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(ROWS_HANDLE_HEIGHT),

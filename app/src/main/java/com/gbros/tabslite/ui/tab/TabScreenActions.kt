@@ -143,6 +143,8 @@ class TabAutoscrollActions(
     val onFollowVisibleRangeChanged: (lastVisibleEventIndex: Int?) -> Unit = {},
     /** What the panel to calibrate chord following does */
     val calibration: ChordCalibrationActions = ChordCalibrationActions(),
+    /** A measured speed correction, with the previous slider value for stale-result protection. */
+    val onAdaptiveSpeedChange: (Float, Float) -> Unit = { _, _ -> },
 )
 
 /** What the user can do with a tab or fix they submitted (or, as an admin, anyone's) */

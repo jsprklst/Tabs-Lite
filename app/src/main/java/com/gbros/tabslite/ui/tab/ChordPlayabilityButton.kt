@@ -58,6 +58,7 @@ private enum class ShapeStyle(
     Barre(R.string.chord_optimization_barre, R.string.chord_mode_barre_description, mode = ChordOptimizationMode.BarreChords),
     Triads(R.string.chord_optimization_triads_short, R.string.chord_mode_triads_description, mode = ChordOptimizationMode.Triads),
     Funk(R.string.chord_optimization_funk, R.string.chord_mode_funk_description, R.string.chord_optimization_funk_short, ChordOptimizationMode.Funk),
+    Power(R.string.chord_optimization_power, R.string.chord_mode_power_description, mode = ChordOptimizationMode.PowerChords),
 }
 
 private fun TabUiState.shapeStyle(): ShapeStyle = when {
@@ -69,6 +70,7 @@ private fun TabUiState.shapeStyle(): ShapeStyle = when {
         ChordOptimizationMode.BarreChords -> ShapeStyle.Barre
         ChordOptimizationMode.Triads, ChordOptimizationMode.CompactChords -> ShapeStyle.Triads
         ChordOptimizationMode.Funk -> ShapeStyle.Funk
+        ChordOptimizationMode.PowerChords -> ShapeStyle.Power
     }
 }
 

@@ -49,6 +49,7 @@ data class AdvancedSettingsUiState(
     val showAdminMode: Boolean = false,
     /** Whether an admin's account does what only admins can, rather than working like anyone's */
     val adminMode: Boolean = false,
+    val adaptiveAutoscroll: Boolean = Settings().adaptiveAutoscroll,
 ) {
     /** Whether the Pro settings (autoscroll button opacity, hiding the system bars and page turner) are shown, locked or not */
     val showProSettings: Boolean get() = proAvailable
@@ -68,6 +69,7 @@ class AdvancedSettingsViewModel(
         AdvancedSettingsUiState(
             appTheme = settings.appTheme,
             autoscrollMode = if (uid != null) settings.autoscrollMode else AutoscrollMode.Timed,
+            adaptiveAutoscroll = settings.adaptiveAutoscroll,
             signedIn = uid != null,
             autoscrollButtonOpacity = settings.autoscrollButtonOpacity(isPlus),
             autoscrollHideSystemBars = settings.autoscrollHideSystemBars(isPlus),
@@ -92,6 +94,10 @@ class AdvancedSettingsViewModel(
         if (account.signedInUid.value == null) return
         viewModelScope.launch { settings.setAutoscrollMode(mode) }
         UsageMetrics.tabAutoscrollModeChanged(mode)
+    }
+
+    fun setAdaptiveAutoscroll(on: Boolean) {
+        viewModelScope.launch { settings.setAdaptiveAutoscroll(on) }
     }
 
     /** Ignored without Pro */

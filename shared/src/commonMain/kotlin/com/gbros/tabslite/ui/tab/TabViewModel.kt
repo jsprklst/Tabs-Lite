@@ -221,6 +221,7 @@ data class AutoscrollUiState(
 
     /** Whether the user has the volume keys change the speed; [TabUiState.volumeKeysActive] says whether they do now */
     val volumeKeysSetSpeed: Boolean = Settings().volumeKeysSetSpeed,
+    val adaptiveSpeed: Boolean = Settings().adaptiveAutoscroll,
 ) {
     /** Whether the status and navigation bars should be hidden now */
     val systemBarsHidden: Boolean get() = hideSystemBars && !paused
@@ -1269,6 +1270,7 @@ class TabViewModel(
         val autoscrollButtonOpacity: Float,
         /** Whether to hide the system bars while autoscroll runs (false without Pro) */
         val autoscrollHideSystemBars: Boolean,
+        val adaptiveAutoscroll: Boolean,
         /** Whether the volume keys change the autoscroll speed while it runs */
         val volumeKeysSetSpeed: Boolean,
         /** What a page turner press does ([PageTurnerMode.Off] without Pro) */
@@ -1297,6 +1299,7 @@ class TabViewModel(
             fontStyle = settings.fontStyle,
             autoscrollButtonOpacity = settings.autoscrollButtonOpacity(isPlus),
             autoscrollHideSystemBars = settings.autoscrollHideSystemBars(isPlus),
+            adaptiveAutoscroll = settings.adaptiveAutoscroll,
             volumeKeysSetSpeed = settings.volumeKeysSetSpeed,
             pageTurnerMode = if (isPlus) settings.pageTurnerMode else PageTurnerMode.Off,
             signedInUid = uid,
@@ -1399,6 +1402,7 @@ class TabViewModel(
                 followStatus = followState?.status,
                 buttonOpacity = user.autoscrollButtonOpacity,
                 hideSystemBars = user.autoscrollHideSystemBars,
+                adaptiveSpeed = user.adaptiveAutoscroll,
                 volumeKeysSetSpeed = user.volumeKeysSetSpeed,
             ),
             chords = chordsPart.chords,
@@ -1987,6 +1991,16 @@ class TabViewModel(
             resolveTabId()?.let { id -> tabs.saveAutoscrollPosition(id, sliderPosition) }
         }
         UsageMetrics.tabAutoscrollSpeedChanged(currentDisplayState())
+    }
+
+    /** Adaptive scrolling learns only for this tab, not the global default for new songs. */
+    fun onAdaptiveAutoscrollSpeedChanged(previous: Float, next: Float) {
+        val ui = state.value
+        if (!ui.autoscroll.adaptiveSpeed || ui.autoscroll.paused || ui.autoscroll.mode != AutoscrollMode.Timed ||
+            !next.isFinite() || next <= 0f || next > 1f || screen.value.autoscroll.sliderPosition != previous) return
+        val id = resolvedTabId ?: return
+        onAutoscrollSliderValueChange(next)
+        viewModelScope.launch(ioDispatcher) { tabs.saveAutoscrollPosition(id, next) }
     }
 
     /** A volume key changed the speed a step, here or on the TV that shows this tab; [onVolumeKeyReleased] saves it */

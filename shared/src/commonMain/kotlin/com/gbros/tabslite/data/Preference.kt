@@ -22,6 +22,7 @@ data class Preference(
 
         /** The autoscroll speed slider's position, from 0 to 1 (not a delay, despite the name) */
         const val AUTOSCROLL_DELAY: String = "AUTOSCROLL_DELAY"
+        const val ADAPTIVE_AUTOSCROLL: String = "ADAPTIVE_AUTOSCROLL"
 
         /** Stores [Settings.instrument] */
         const val INSTRUMENT: String = "INSTRUMENT"

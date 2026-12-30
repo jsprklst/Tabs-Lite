@@ -100,6 +100,7 @@ fun NavGraphBuilder.advancedSettingsScreen(onNavigateBack: () -> Unit, onNavigat
             onNavigateBack = onNavigateBack,
             onAppThemeChange = viewModel::setAppTheme,
             onAutoscrollModeChange = viewModel::setAutoscrollMode,
+            onAdaptiveAutoscrollChange = viewModel::setAdaptiveAutoscroll,
             onAutoscrollButtonOpacityChange = viewModel::setAutoscrollButtonOpacity,
             onAutoscrollHideSystemBarsChange = viewModel::setAutoscrollHideSystemBars,
             onVolumeKeysSetSpeedChange = viewModel::setVolumeKeysSetSpeed,
@@ -130,6 +131,7 @@ fun AdvancedSettingsScreen(
     onNavigateToSignIn: () -> Unit,
     onChordNotationChange: (ChordNotation) -> Unit,
     onAdminModeChange: (Boolean) -> Unit,
+    onAdaptiveAutoscrollChange: (Boolean) -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -153,6 +155,15 @@ fun AdvancedSettingsScreen(
                     onModeChange = onAutoscrollModeChange,
                     onNavigateToSignIn = onNavigateToSignIn,
                     modifier = Modifier.padding(top = 24.dp)
+                )
+            }
+            if (!LocalIsTv.current) {
+                SwitchSetting(
+                    title = stringResource(R.string.adaptive_autoscroll_title),
+                    description = stringResource(R.string.adaptive_autoscroll_description),
+                    checked = state.adaptiveAutoscroll,
+                    onCheckedChange = onAdaptiveAutoscrollChange,
+                    modifier = Modifier.padding(top = 24.dp),
                 )
             }
             // a TV's volume keys are for its sound

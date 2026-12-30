@@ -1,13 +1,14 @@
 package com.gbros.tabslite.data.chord
 
-/** Exact, movable voicings on three or four neighboring guitar strings. */
+/** Locally generated triads, four-string voicings and root-fifth power chords. */
 object GuitarTriads {
     private const val PREFIX = "local-triad:"
     private const val FOUR_STRING_PREFIX = "local-four-string:"
+    private const val POWER_PREFIX = "local-power:"
     private const val MAX_FRET = 15
     private const val MAX_SPAN = 3
 
-    fun isGenerated(id: String): Boolean = id.startsWith(PREFIX) || id.startsWith(FOUR_STRING_PREFIX)
+    fun isGenerated(id: String): Boolean = id.startsWith(PREFIX) || id.startsWith(FOUR_STRING_PREFIX) || id.startsWith(POWER_PREFIX)
 
     private fun openPitches(tuning: String): List<Int>? {
         val names = tuning.split(' ')
@@ -103,6 +104,66 @@ object GuitarTriads {
             .thenBy { it.noteChordMarkers.maxOf { note -> note.string } })
     }
 
+    /** A root/fifth reduction is deliberate in Power chords mode. Don't invent a perfect
+     * fifth for diminished or augmented harmony, or discard a different written slash bass. */
+    private fun powerRoot(name: String): Int? {
+        val notes = PianoChord.notes(ChordLookup.lookupName(name)) ?: return null
+        if (notes.bass != null && notes.bass != notes.root) return null
+        if (notes.intervals.none { it.mod(12) == 7 }) return null
+        return notes.root
+    }
+
+    /** Root, perfect fifth, optional octave on neighboring low strings. */
+    fun isPowerChord(variation: ChordVariation): Boolean {
+        if (variation.instrument != Instrument.Guitar) return false
+        val root = powerRoot(variation.chordId) ?: return false
+        val open = openPitches(variation.tuning) ?: return false
+        val sounding = variation.stringPositions(6).filter { it.fret != null }
+        if (sounding.size !in 2..3 || sounding.first().string !in 4..6 ||
+            sounding.first().string - sounding.last().string != sounding.size - 1) return false
+        val pitches = sounding.map { open[6 - it.string] + (it.fret ?: 0) }
+        return pitches.first().mod(12) == root &&
+            pitches[1] == pitches.first() + 7 &&
+            (pitches.size == 2 || pitches[2] == pitches.first() + 12)
+    }
+
+    /** Generate the familiar two- and three-string powerchord grips, including open strings
+     * and alternate tunings. The chord ID remains the written name for song-wide selection. */
+    fun powerVariations(name: String, tuning: ChordTuning): List<ChordVariation> {
+        if (tuning.instrument != Instrument.Guitar) return emptyList()
+        val canonical = ChordLookup.lookupName(name)
+        val root = powerRoot(canonical) ?: return emptyList()
+        val open = openPitches(tuning.notes) ?: return emptyList()
+        val result = mutableListOf<ChordVariation>()
+        for (first in 0..2) {
+            for (rootFret in 0..MAX_FRET) {
+                val rootPitch = open[first] + rootFret
+                if (rootPitch.mod(12) != root) continue
+                val fifth = rootPitch + 7 - open[first + 1]
+                val octave = rootPitch + 12 - open[first + 2]
+                for (frets in listOf(listOf(rootFret, fifth, octave), listOf(rootFret, fifth))) {
+                    if (frets.any { it !in 0..MAX_FRET } || frets.max() - frets.min() > MAX_SPAN) continue
+                    val strings = frets.indices.map { 6 - first - it }
+                    val pairs = strings.zip(frets)
+                    result += ChordVariation(
+                        varId = "$POWER_PREFIX$canonical:$first:${frets.joinToString(":")}",
+                        chordId = canonical,
+                        noteChordMarkers = ArrayList(pairs.filter { it.second > 0 }.map { (string, fret) -> ChordMarker.Note(fret, string) }),
+                        openChordMarkers = ArrayList(pairs.filter { it.second == 0 }.map { (string, _) -> ChordMarker.Open(string) }),
+                        mutedChordMarkers = ArrayList((6 downTo 1).filterNot { it in strings }.map { ChordMarker.Muted(it) }),
+                        barChordMarkers = arrayListOf(),
+                        instrument = tuning.instrument,
+                        tuning = tuning.notes,
+                    )
+                }
+            }
+        }
+        // Three-note shapes first, then the lower positions and bass string groups.
+        return result.sortedWith(compareByDescending<ChordVariation> { it.stringPositions(6).count { p -> p.fret != null } }
+            .thenBy { it.stringPositions(6).first { p -> p.fret != null }.fret }
+            .thenByDescending { it.stringPositions(6).first { p -> p.fret != null }.string })
+    }
+
     /** Keep locally generated IDs resolvable even when switching modes. */
     fun withVariations(
         chord: String,
@@ -114,12 +175,16 @@ object GuitarTriads {
         val generated = when (mode) {
             ChordOptimizationMode.Triads -> variations(chord, tuning)
             ChordOptimizationMode.Funk -> fourStringVariations(chord, tuning)
+            ChordOptimizationMode.PowerChords -> powerVariations(chord, tuning)
             ChordOptimizationMode.CompactChords -> variations(chord, tuning) + fourStringVariations(chord, tuning)
             else -> emptyList()
         }
         val pinned = if (manualId != null && isGenerated(manualId) && generated.none { it.varId == manualId }) {
-            val shapes = if (manualId.startsWith(FOUR_STRING_PREFIX)) fourStringVariations(chord, tuning)
-                else variations(chord, tuning)
+            val shapes = when {
+                manualId.startsWith(POWER_PREFIX) -> powerVariations(chord, tuning)
+                manualId.startsWith(FOUR_STRING_PREFIX) -> fourStringVariations(chord, tuning)
+                else -> variations(chord, tuning)
+            }
             shapes.filter { it.varId == manualId }
         } else emptyList()
         return (cached + generated + pinned).distinctBy { it.varId }

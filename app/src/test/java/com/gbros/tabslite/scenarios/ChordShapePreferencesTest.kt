@@ -19,6 +19,31 @@ class ChordShapePreferencesTest {
     val app = TestApp()
 
     @Test
+    fun adaptiveAutoscrollSpeedIsSavedOnlyForTheCurrentTab() = app.scenario {
+        val first = backend.addTab(songName = "Scroll one", content = "Practice")
+        val second = backend.addTab(songName = "Scroll two", content = "Practice")
+        val screen = newTabScreen(first.tabId)
+        val original = screen.state.shown().autoscroll.sliderPosition
+        val learned = (original + 0.1f).coerceAtMost(1f)
+        // No learning while paused.
+        screen.viewModel.onAdaptiveAutoscrollSpeedChanged(original, learned)
+        assertEquals(original, screen.state.shown().autoscroll.sliderPosition)
+        screen.viewModel.onAutoscrollButtonClick()
+        assertEquals(false, screen.state.shown().autoscroll.paused)
+        screen.viewModel.onAdaptiveAutoscrollSpeedChanged(original, learned)
+        assertEquals(learned, screen.state.shown().autoscroll.sliderPosition)
+        // Ignore an estimate made before the latest speed change.
+        screen.viewModel.onAdaptiveAutoscrollSpeedChanged(original, 0.2f)
+        assertEquals(learned, screen.state.shown().autoscroll.sliderPosition)
+        close(screen)
+        restart()
+        val reopened = newTabScreen(first.tabId)
+        assertEquals(learned, reopened.state.shown().autoscroll.sliderPosition)
+        val other = newTabScreen(second.tabId)
+        assertEquals(original, other.state.shown().autoscroll.sliderPosition)
+    }
+
+    @Test
     fun manualChoiceSurvivesRestartAndDoesNotAffectOtherSongs() = app.scenario {
         backend.addChord("Am", listOf(0, 1, 2, 2, 0, -1))
         backend.addChord("Am", listOf(5, 5, 5, 7, 7, 5))
@@ -246,6 +271,34 @@ class ChordShapePreferencesTest {
         val reopened = newTabScreen(tab.tabId)
         reopened.tapChord("C")
         assertEquals(ChordOptimizationMode.Funk, reopened.state.shown().chordDetails!!.optimizationMode)
+        assertEquals(generated.varId, reopened.state.shown().chordDetails!!.manualShapeId)
+        reopened.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.Triads)
+        assertEquals(ChordOptimizationMode.Triads, reopened.state.shown().chordDetails!!.optimizationMode)
+        assertEquals(generated.varId, reopened.state.shown().chordDetails!!.preferredShapeId)
+    }
+
+    @Test
+    fun powerModeShowsGeneratedGripsAndPersistsManualChoice() = app.scenario {
+        backend.addChord("C", listOf(0, 1, 0, 2, 3, -1))
+        val tab = backend.addTab(songName = "Power chord exercise", content = "{ch:C}Practice")
+        val screen = newTabScreen(tab.tabId)
+        screen.tapChord("C")
+        assertEquals(true, screen.state.shown().chordDetails!!.canChooseShape)
+        screen.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.PowerChords)
+        assertEquals(ChordOptimizationMode.PowerChords, screen.state.shown().chordDetails!!.optimizationMode)
+        screen.viewModel.onChordOptimizationChanged(true)
+        assertEquals(true, screen.state.shown().chordDetails!!.optimizeShapes)
+        assertEquals(true, GuitarTriads.isPowerChord(screen.state.shown().chords.pinnedVariations.single()))
+        val generated = screen.state.shown().chordDetails!!.let { detail ->
+            detail.variations.first { GuitarTriads.isGenerated(it.varId) && it.varId != detail.resetShapeId }
+        }
+        screen.viewModel.onChordShapeSelected(generated.varId)
+        assertEquals(generated.varId, screen.state.shown().chordDetails!!.manualShapeId)
+        close(screen)
+        restart()
+        val reopened = newTabScreen(tab.tabId)
+        reopened.tapChord("C")
+        assertEquals(ChordOptimizationMode.PowerChords, reopened.state.shown().chordDetails!!.optimizationMode)
         assertEquals(generated.varId, reopened.state.shown().chordDetails!!.manualShapeId)
         reopened.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.Triads)
         assertEquals(ChordOptimizationMode.Triads, reopened.state.shown().chordDetails!!.optimizationMode)

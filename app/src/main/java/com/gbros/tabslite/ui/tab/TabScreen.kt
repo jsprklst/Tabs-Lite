@@ -56,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
@@ -620,6 +622,7 @@ private fun TabViewModel.autoscrollActions() = TabAutoscrollActions(
     onButtonClick = ::onAutoscrollButtonClick,
     onSpeedChange = ::onAutoscrollSliderValueChange,
     onSpeedChangeFinished = ::onAutoscrollSliderValueChangeFinished,
+    onAdaptiveSpeedChange = ::onAdaptiveAutoscrollSpeedChanged,
     onVolumeKeyStep = ::onVolumeKeyStep,
     onVolumeKeyReleased = ::onVolumeKeyReleased,
     onModeChange = ::onAutoscrollModeChange,
@@ -767,6 +770,9 @@ fun TabScreen(
         val layout = TabScreenLayout(state, maxWidth.value, maxHeight.value, LocalConfiguration.current.smallestScreenWidthDp.toFloat(), isTv)
         val maxChordRailWidth = maxWidth / 2
         val density = LocalDensity.current
+        var titleVisible by remember(state.tab?.tabId) { mutableStateOf(true) }
+        val visibleTitle = scrollState.firstVisibleItemIndex == 0 && titleVisible
+        val titleTopInset = WindowInsets.safeDrawing.getTop(density)
         val bottomInsetPx = WindowInsets.safeDrawing.getBottom(density)
         val pinnedOffset by remember(scrollState, layout.stickyHeaderItemIndex) {
             derivedStateOf {
@@ -798,6 +804,17 @@ fun TabScreen(
         RestoreTabPlace(placeKeeper, contentShown = state.content.isNotEmpty(), chordsInList = layout.chordsInHeader, autoscrollActions.onContinue)
         if (startAtContent) StartAtContent(scrollState, contentShown = state.content.isNotEmpty(), layout)
         val pinnedChordsStuckFraction by rememberPinnedChordsStuckFraction(scrollState, layout.stickyHeaderItemIndex)
+        val learningEnabled = !isTv && !fullScreen && castSync == null && !state.autoscroll.paused &&
+            state.autoscroll.mode == AutoscrollMode.Timed && state.autoscroll.adaptiveSpeed &&
+            state.autoscroll.delayMs != null && scrollState.firstVisibleItemIndex > 0
+        val adaptiveTracking = rememberAdaptiveAutoscrollTracking(
+            enabled = learningEnabled,
+            slider = state.autoscroll.sliderPosition,
+            viewportHeightDp = maxHeight.value,
+            layoutKey = listOf(state.tab?.tabId, state.fontSizeSp, state.transpose, state.chords.pinnedRows,
+                state.chords.pinnedChordScale, layout.chordsPinned, maxWidth.value),
+            onSpeedChange = autoscrollActions.onAdaptiveSpeedChange,
+        )
 
         KeepScreenOn()
         HideSystemBars(hidden = state.autoscroll.systemBarsHidden)
@@ -892,6 +909,7 @@ fun TabScreen(
                         .fillMaxSize()
                         .onGloballyPositioned { followedChordPosition.listTop = it.positionInWindow().y }
                         .pinchToZoom(actions.onZoom, actions.onZoomFinished)
+                        .then(if (adaptiveTracking != null) Modifier.nestedScroll(adaptiveTracking) else Modifier)
                         .windowInsetsPadding(sideMargins)
                 ) {
                     // keys, so pinning or unpinning the chords mid-tab keeps the same lines on screen
@@ -908,6 +926,10 @@ fun TabScreen(
                             ownTabActions = ownTabActions,
                             onReportProblem = onReportProblem,
                             navigationIcon = navigationIcon,
+                            titleModifier = Modifier.onGloballyPositioned { coordinates ->
+                                val bounds = coordinates.boundsInWindow()
+                                titleVisible = bounds.height > 0f && bounds.bottom > titleTopInset
+                            },
                         )
                     }
 
@@ -931,6 +953,7 @@ fun TabScreen(
                                 onFullScreenRequested = openChordOverview,
                                 adaptiveChords = state.chords.adaptiveChords,
                                 onAdaptiveChordsChanged = chordActions.onAdaptiveChordsChanged.takeUnless { isTv },
+                                showStripButtons = visibleTitle,
                                 resizable = true,
                                 sections = state.chordSequence.sectionOccurrences,
                                 onChordClick = { chordActions.onChordClick(it, null) }
@@ -1106,7 +1129,7 @@ fun TabScreen(
         )
 
         if (!fullScreen && !state.autoscroll.paused && state.autoscroll.mode == AutoscrollMode.Timed && castSync == null) {
-            TimedAutoscroll(scrollState, state.autoscroll.delayMs)
+            TimedAutoscroll(scrollState, state.autoscroll.delayMs) { px -> adaptiveTracking?.recordAutomatic(px) }
         }
     }
 }

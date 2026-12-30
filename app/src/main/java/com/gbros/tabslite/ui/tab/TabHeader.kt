@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -90,6 +91,7 @@ internal fun TabHeader(
     onReportProblem: () -> Unit,
     /** Replaces the Back button */
     navigationIcon: (@Composable () -> Unit)?,
+    titleModifier: Modifier = Modifier,
 ) {
     val isTv = LocalIsTv.current
     val tab = state.tab
@@ -111,6 +113,8 @@ internal fun TabHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 4.dp)
+            .then(titleModifier)
+            .testTag("tabTitle")
     )
     // on a TV these are in the settings panel, so the remote's presses go to the tab
     val playlist = state.playlist

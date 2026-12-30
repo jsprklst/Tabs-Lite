@@ -24,6 +24,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -157,6 +158,32 @@ class TabScreenLayoutTest {
         compose.onNodeWithContentDescription("Adaptive chords").assertDoesNotExist()
         compose.onNodeWithContentDescription("Open full-screen chord overview").assertDoesNotExist()
         compose.onNodeWithContentDescription("Chord diagram size").assertDoesNotExist()
+    }
+
+    @Test
+    fun chordHandleButtonsHideWithTitleAndReturnAtTop() {
+        state = loaded.copy(chords = loaded.chords.copy(pinnedInPortrait = true, adaptiveChords = true))
+        open()
+        val filter = compose.onNodeWithContentDescription("Adaptive chords")
+        val fullscreen = compose.onNodeWithContentDescription("Open full-screen chord overview")
+        val handle = compose.onNodeWithContentDescription("Height of the pinned chords")
+        filter.assertIsOn()
+        fullscreen.assertIsDisplayed()
+        val titleBottom = compose.onNodeWithTag("tabTitle").fetchSemanticsNode().boundsInRoot.bottom.toInt()
+        compose.runOnIdle { scrollState.requestScrollToItem(0, titleBottom + 2) }
+        compose.waitForIdle()
+        filter.assertDoesNotExist()
+        fullscreen.assertDoesNotExist()
+        handle.assertIsDisplayed()
+        compose.runOnIdle { scrollState.requestScrollToItem(12) }
+        compose.waitForIdle()
+        filter.assertDoesNotExist()
+        fullscreen.assertDoesNotExist()
+        handle.assertIsDisplayed()
+        compose.runOnIdle { scrollState.requestScrollToItem(0) }
+        compose.waitForIdle()
+        filter.assertIsOn()
+        fullscreen.assertIsDisplayed()
     }
 
     @Test
