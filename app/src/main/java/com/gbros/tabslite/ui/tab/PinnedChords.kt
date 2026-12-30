@@ -115,7 +115,6 @@ fun PinnedChords(
     automaticallyOptimizedChords: Set<String> = emptySet(),
     diagramScale: Float = 1f,
     onDiagramScaleChange: (Float) -> Unit = {},
-    adaptivePriority: List<String> = emptyList(),
 ) {
     val fraction = stuckFraction.coerceIn(0f, 1f)
     val topPadding = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() * fraction
@@ -128,10 +127,16 @@ fun PinnedChords(
     LaunchedEffect(diagramScale) { liveScale = diagramScale.coerceIn(0.5f, 1.25f) }
     val onScaleSaved by rememberUpdatedState(onDiagramScaleChange)
     val sizeDescription = stringResource(R.string.pinned_chord_size)
-    LaunchedEffect(adaptivePriority) {
-        if (adaptivePriority.isNotEmpty() && !scrollState.isScrollInProgress) scrollState.scrollTo(0)
-    }
+    // Keep an explicitly scrolled strip at its chosen horizontal position.
+    // Reordering the chords must not repeatedly jump back to the first diagram.
     val piano = instrument == Instrument.Piano
+    var stripWidthPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val fitScale by rememberUpdatedState<(Float) -> Float> { requested ->
+        val available = with(density) { stripWidthPx.toDp().value } - 16f
+        snapPinnedChordScale(requested, available,
+            (if (piano) PIANO_CHORD_WIDTH else CHORD_DIAGRAM_WIDTH).value, RAIL_GAP.value)
+    }
     val chordCount = if (piano) pianoChords.size else chords.size
     // a TV has no touch screen to drag it on
     val showHandle = onUnpin != null && !LocalIsTv.current
@@ -154,6 +159,7 @@ fun PinnedChords(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .onSizeChanged { stripWidthPx = it.width }
             .background(background)
     ) {
         Spacer(Modifier.height(topPadding))
@@ -175,6 +181,7 @@ fun PinnedChords(
                                 event.changes.forEach { it.consume() }
                                 if (event.changes.count { it.pressed } < 2) {
                                     pinching = false
+                                    liveScale = fitScale(liveScale)
                                     onScaleSaved(liveScale)
                                 }
                             }
@@ -185,7 +192,7 @@ fun PinnedChords(
                     contentDescription = sizeDescription
                     progressBarRangeInfo = ProgressBarRangeInfo(liveScale, 0.5f..1.25f)
                     setProgress { value ->
-                        liveScale = value.coerceIn(0.5f, 1.25f)
+                        liveScale = fitScale(value)
                         onScaleSaved(liveScale)
                         true
                     }

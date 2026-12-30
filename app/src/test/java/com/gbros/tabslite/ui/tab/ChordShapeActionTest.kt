@@ -255,6 +255,8 @@ class ChordShapeActionTest {
         radio("Original chords").assertIsSelected()
         compose.onNodeWithText("Prefer lower frets").assertDoesNotExist()
         compose.onNodeWithText("No capo (+3)").assertDoesNotExist()
+        compose.onNodeWithText("Adaptive chords").assertDoesNotExist()
+        compose.onNodeWithText("Choose shapes that fit the song").assertIsDisplayed()
         compose.onNodeWithText("Settings").assertDoesNotExist()
         radio("Automatic").performClick()
         modeButton("Automatic").assertIsDisplayed()

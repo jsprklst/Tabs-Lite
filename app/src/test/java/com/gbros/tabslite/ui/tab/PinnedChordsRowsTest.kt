@@ -145,7 +145,8 @@ class PinnedChordsRowsTest {
         sizeControl.performSemanticsAction(SemanticsActions.SetProgress) { it(0.6f) }
         val after = compose.onNodeWithText("D").getUnclippedBoundsInRoot().left
         org.junit.Assert.assertTrue(after < before)
-        assertEquals(listOf(0.6f), savedScales)
+        assertEquals(1, savedScales.size)
+        org.junit.Assert.assertTrue(savedScales.single() in 0.5f..0.75f)
         assertEquals(1, rows())
         assertEquals(emptyList<Int>(), saves)
     }

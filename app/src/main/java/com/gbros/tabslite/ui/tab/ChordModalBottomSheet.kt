@@ -119,7 +119,6 @@ fun ChordModalBottomSheet(
     manuallySavedChords: Set<String> = emptySet(),
     automaticallyOptimizedChords: Set<String> = emptySet(),
     onSongChordSelected: ((String) -> Unit)? = null,
-    chordPlayability: (@Composable () -> Unit)? = null,
 ){
     val content = @Composable { diagramHeight: Dp, headerEnd: (@Composable () -> Unit)? ->
         ChordDetailsContent(
@@ -157,12 +156,10 @@ fun ChordModalBottomSheet(
             manuallySavedChords = manuallySavedChords,
             automaticallyOptimizedChords = automaticallyOptimizedChords,
             onSongChordSelected = onSongChordSelected,
-            chordPlayability = chordPlayability,
         )
     }
     if (docked) {
         val extraHeaderHeight = (if (onSongChordSelected != null && songChords.isNotEmpty()) 48.dp else 0.dp) +
-            (if (chordPlayability != null) 48.dp else 0.dp) +
             (if (onResetAllChordShapes != null) 48.dp else 0.dp)
         ChordDetailsPanel(onDismiss = onDismiss, modifier = modifier, extraHeaderHeight = extraHeaderHeight, content = content)
         return
@@ -269,7 +266,6 @@ private fun ChordDetailsContent(
     manuallySavedChords: Set<String>,
     automaticallyOptimizedChords: Set<String>,
     onSongChordSelected: ((String) -> Unit)?,
-    chordPlayability: (@Composable () -> Unit)?,
 ) {
     // the English chord name, written in the chosen notation
     val shownTitle = notation.display(title)
@@ -305,9 +301,6 @@ private fun ChordDetailsContent(
                 automaticallyOptimizedChords = automaticallyOptimizedChords,
                 onSelected = onSongChordSelected,
             )
-        }
-        if (chordPlayability != null) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterEnd) { chordPlayability() }
         }
         FlowRow(
             modifier = Modifier

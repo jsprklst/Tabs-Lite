@@ -772,9 +772,7 @@ fun TabScreen(
                 onNavigateToAccount = navigation.toAccount,
                 onUseFlatsToggled = { chordActions.onUseFlatsToggled(it, UseFlatsToggleLocation.ChordSheet) },
                 onNotationChange = chordActions.onNotationChange,
-                // opens on top of the chord sheet, so closing it comes back to the chord
                 onSimplifyClick = null,
-                chordPlayability = { ChordPlayabilityButton(state, chordActions, { sheets.openSimplify(chordActions.simplify) }) },
                 docked = docked,
             )
         }
@@ -833,8 +831,21 @@ fun TabScreen(
                 }
             }
         }
-        val priority by remember(adaptiveSelection) { derivedStateOf { adaptiveSelection.value?.chords.orEmpty() } }
-        val frameColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        val rawPriority by remember(adaptiveSelection) {
+            derivedStateOf { adaptiveSelection.value?.let { it.chords to it.upcoming } }
+        }
+        var priority by remember(state.tab?.tabId, adaptiveEnabled, state.content) { mutableStateOf(emptyList<String>()) }
+        LaunchedEffect(rawPriority, adaptiveEnabled, state.content) {
+            val groups = rawPriority
+            if (groups == null) {
+                priority = emptyList()
+            } else {
+                // Short debounce avoids reshuffling if the scroll position oscillates around a line boundary.
+                if (priority.isNotEmpty()) kotlinx.coroutines.delay(100)
+                priority = stableAdaptivePriority(priority, groups.first, groups.second)
+            }
+        }
+        val frameColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
 
         Row(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -877,7 +888,6 @@ fun TabScreen(
                                 maxHeight = maxPinnedChordsHeight,
                                 diagramScale = state.chords.pinnedChordScale,
                                 onDiagramScaleChange = chordActions.onPinnedChordScaleChanged,
-                                adaptivePriority = priority,
                                 onRowsChange = chordActions.onPinnedRowsChange,
                                 onUnpin = { chordActions.onPinnedToggled(false, layout.landscape) },
                                 onChordClick = { chordActions.onChordClick(it, null) }
@@ -941,6 +951,8 @@ fun TabScreen(
                         runningOpacity = state.autoscroll.buttonOpacity,
                         revealed = rememberRevealOnManualScroll(scrollState, enabled = !state.autoscroll.paused) or rememberRevealOnSpeedStep(volumeKeySteps),
                         atScreenEnd = !layout.panelAtEnd,
+                        adaptiveChords = state.chords.adaptiveChords,
+                        onAdaptiveChordsChanged = chordActions.onAdaptiveChordsChanged.takeIf { layout.chordsInHeader && !isTv },
                     )
                 }
             }

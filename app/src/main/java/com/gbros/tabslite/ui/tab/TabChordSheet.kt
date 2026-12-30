@@ -27,7 +27,6 @@ internal fun TabChordSheet(
     onChordShapeSelected: ((String?) -> Unit)? = null,
     onResetAllChordShapes: (() -> Unit)? = null,
     onSongChordSelected: ((String) -> Unit)? = null,
-    chordPlayability: (@Composable () -> Unit)? = null,
 ) {
     val details = state.chordDetails ?: return
     // Include chords whose diagrams have not loaded yet, without repeating names.
@@ -38,7 +37,6 @@ internal fun TabChordSheet(
         .distinct()
     ChordModalBottomSheet(
         songChords = songChords,
-        chordPlayability = chordPlayability,
         manuallySavedChords = state.chords.manuallySavedChords,
         automaticallyOptimizedChords = state.chords.automaticallyOptimizedChords,
         onSongChordSelected = onSongChordSelected,

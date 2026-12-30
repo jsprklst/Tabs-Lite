@@ -45,16 +45,17 @@ import com.gbros.tabslite.data.chord.ChordOptimizationMode
 
 private enum class ShapeStyle(
     @StringRes val label: Int,
+    @StringRes val description: Int,
     @StringRes val buttonLabel: Int = label,
     val mode: ChordOptimizationMode? = null,
 ) {
-    Original(R.string.chord_style_default),
-    Simplified(R.string.chord_style_simplified),
-    Automatic(R.string.chord_optimization_automatic, mode = ChordOptimizationMode.Automatic),
-    Open(R.string.chord_optimization_open, mode = ChordOptimizationMode.OpenChords),
-    Barre(R.string.chord_optimization_barre, mode = ChordOptimizationMode.BarreChords),
-    Triads(R.string.chord_optimization_triads_short, mode = ChordOptimizationMode.Triads),
-    Funk(R.string.chord_optimization_funk, R.string.chord_optimization_funk_short, ChordOptimizationMode.Funk),
+    Original(R.string.chord_style_default, R.string.chord_mode_original_description),
+    Simplified(R.string.chord_style_simplified, R.string.chord_mode_simplified_description),
+    Automatic(R.string.chord_optimization_automatic, R.string.chord_mode_automatic_description, mode = ChordOptimizationMode.Automatic),
+    Open(R.string.chord_optimization_open, R.string.chord_mode_open_description, mode = ChordOptimizationMode.OpenChords),
+    Barre(R.string.chord_optimization_barre, R.string.chord_mode_barre_description, mode = ChordOptimizationMode.BarreChords),
+    Triads(R.string.chord_optimization_triads_short, R.string.chord_mode_triads_description, mode = ChordOptimizationMode.Triads),
+    Funk(R.string.chord_optimization_funk, R.string.chord_mode_funk_description, R.string.chord_optimization_funk_short, ChordOptimizationMode.Funk),
 }
 
 private fun TabUiState.shapeStyle(): ShapeStyle = when {
@@ -69,7 +70,7 @@ private fun TabUiState.shapeStyle(): ShapeStyle = when {
     }
 }
 
-/** The same song-wide selector is used by the header and the chord sheet. */
+/** Song-wide chord mode selector on the tab header. */
 @Composable
 internal fun ChordPlayabilityButton(
     state: TabUiState,
@@ -98,21 +99,21 @@ internal fun ChordPlayabilityButton(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             ShapeStyle.entries.filter { it.mode == null || state.chords.canOptimizeShapes }.forEach { style ->
                 DropdownMenuItem(
-                    text = { Text(stringResource(style.label)) },
+                    text = {
+                        Column {
+                            Text(stringResource(style.label), color = if (style == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            Text(stringResource(style.description), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
                     modifier = Modifier.semantics { selected = style == current },
-                    leadingIcon = { if (style == current) Icon(Icons.Default.Check, contentDescription = null) },
+                    leadingIcon = { if (style == current) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                     onClick = {
                         expanded = false
                         if (style != current) actions.onChordModeSelected(style.mode, style == ShapeStyle.Simplified)
                     },
                 )
             }
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.adaptive_chords)) },
-                leadingIcon = { Checkbox(checked = state.chords.adaptiveChords, onCheckedChange = null) },
-                onClick = { expanded = false; actions.onAdaptiveChordsChanged(!state.chords.adaptiveChords) },
-            )
             if (current != ShapeStyle.Original) {
                 HorizontalDivider()
                 DropdownMenuItem(
