@@ -59,8 +59,8 @@ private val CONTROLS_SPACING = 4.dp
 private val VERSION_MENU_MIN_WIDTH = 280.dp
 
 /**
- * The tab's details and optional short description share a column, with the version picker
- * vertically centered at the right edge. Controls are below on narrow screens.
+ * The tab's details and optional expandable description share a column, with the version picker
+ * anchored at the top right regardless of the description's height. Controls are below on narrow screens.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -82,16 +82,16 @@ fun TabSummary(
     onVersionsOpened: () -> Unit = {},
     /** Whether to show the version picker and [controls]; a TV has them in its settings panel instead */
     showVersions: Boolean = true,
-    /** A short version description displayed directly above the metadata. */
-    shortDescription: String = "",
+    /** The expandable version description displayed directly above the metadata. */
+    description: String = "",
     /** Shown below the details on narrow screens and beside them on wide screens. */
     controls: @Composable () -> Unit = {},
 ) {
     val text = tabDetails(difficulty = difficulty, tuning = tuning, capo = capo, key = key)
     val details = @Composable { modifier: Modifier ->
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (shortDescription.isNotBlank()) {
-                TabDescription(text = shortDescription, key = tabId)
+            if (description.isNotBlank()) {
+                TabDescription(text = description, key = tabId)
             }
             if (text.isNotEmpty()) {
                 Text(text = text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -105,14 +105,14 @@ fun TabSummary(
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (maxWidth >= ONE_ROW_WIDTH * LocalDensity.current.fontScale) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING)) {
                 Box(Modifier.weight(1f)) { details(Modifier) }
                 controls()
                 versions()
             }
         } else {
             Column {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING), modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING), modifier = Modifier.fillMaxWidth()) {
                     Box(Modifier.weight(1f)) { details(Modifier) }
                     versions()
                 }

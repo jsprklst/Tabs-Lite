@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.data.chord.Instrument
+import com.gbros.tabslite.data.chord.ChordSection
 import com.gbros.tabslite.data.chord.PianoChord
 import com.gbros.tabslite.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
@@ -44,7 +47,7 @@ class PinnedChordsRowsTest {
     private val nineChords = sixChords + listOf("B", "Am", "Em")
 
     /** Shows the pinned piano [chords] across the top, at most [maxHeight] tall */
-    private fun show(maxHeight: Dp = 445.dp, chords: List<String> = sixChords) {
+    private fun show(maxHeight: Dp = 445.dp, chords: List<String> = sixChords, sections: List<ChordSection> = emptyList()) {
         compose.setContent {
             AppTheme {
                 PinnedChords(
@@ -60,6 +63,7 @@ class PinnedChordsRowsTest {
                         saved = it
                     },
                     resizable = true,
+                    sections = sections,
                 )
             }
         }
@@ -158,6 +162,19 @@ class PinnedChordsRowsTest {
         assertEquals(y("C"), y("G"))
         org.junit.Assert.assertTrue(y("A") > y("C"))
         assertEquals(2, rows(nineChords))
+    }
+
+    @Test
+    fun expandedOverviewGroupsChordsBySectionAndRepeatsSharedChords() {
+        show(chords = listOf("C", "D", "E"), sections = listOf(
+            ChordSection("Intro", listOf("C", "D")), ChordSection("Verse", listOf("C", "E")),
+        ))
+        compose.onNodeWithText("Intro").assertDoesNotExist()
+        compose.onAllNodesWithText("C").assertCountEquals(1)
+        handle().performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        compose.onNodeWithText("Intro").assertIsDisplayed()
+        compose.onNodeWithText("Verse").assertExists()
+        compose.onAllNodesWithText("C").assertCountEquals(2)
     }
 
     @Test

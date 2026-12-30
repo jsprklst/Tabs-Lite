@@ -202,7 +202,7 @@ class TabScreenLayoutTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun versionIsVerticallyCenteredBesideDescriptionAndMetadata() {
+    fun versionStaysAtTopBesideDescriptionAndMetadata() {
         state = loaded.copy(tab = loaded.tab!!.copy(
             versionDescription = "No capo", capo = 0, tonalityName = "",
         ))
@@ -210,13 +210,37 @@ class TabScreenLayoutTest {
         val description = compose.onNodeWithText("No capo", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val details = compose.onNodeWithText("Intermediate · E A D G B E", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val version = compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot()
-        val textCenter = (description.top + details.bottom) / 2
-        val versionCenter = (version.top + version.bottom) / 2
         assertTrue("description $description above metadata $details", description.bottom <= details.top)
         assertTrue("the two lines should stay close", details.top - description.bottom <= 4.dp)
-        assertTrue("version $version should be centered over $description and $details",
-            kotlin.math.abs((versionCenter - textCenter).value) <= 2f)
+        assertTrue("version $version should be aligned to the top of $description",
+            kotlin.math.abs((version.top - description.top).value) <= 8f)
         assertTrue("version remains at the right edge", version.right > 330.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun versionStaysAtTopWhenDescriptionExpands() {
+        state = loaded.copy(tab = loaded.tab!!.copy(versionDescription = ""))
+        open()
+        val version = compose.onNode(hasText("Version 2") and hasClickAction())
+        val initial = version.getUnclippedBoundsInRoot()
+        state = state.copy(tab = state.tab!!.copy(versionDescription = "Short note"))
+        compose.waitForIdle()
+        assertEquals(initial, version.getUnclippedBoundsInRoot())
+        val longDescription = "This is a longer description with multiple lines of information about the arrangement.\n" +
+            "It includes additional details about tuning and playing style."
+        state = state.copy(tab = state.tab!!.copy(versionDescription = longDescription))
+        compose.waitForIdle()
+        assertEquals(initial, version.getUnclippedBoundsInRoot())
+        val description = compose.onNodeWithText(longDescription, useUnmergedTree = true)
+        val collapsed = description.getUnclippedBoundsInRoot()
+        description.performClick()
+        compose.waitForIdle()
+        assertTrue("the description expands", description.getUnclippedBoundsInRoot().bottom > collapsed.bottom)
+        assertEquals(initial, version.getUnclippedBoundsInRoot())
+        description.performClick()
+        compose.waitForIdle()
+        assertEquals(initial, version.getUnclippedBoundsInRoot())
     }
 
     @Test

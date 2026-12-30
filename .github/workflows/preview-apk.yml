@@ -47,9 +47,9 @@ jobs:
               # One Gradle invocation preserves task sharing and the existing build/configuration caches.
               ./gradlew :app:assembleFossDebug \
                 :shared:testAndroidHostTest \
-                --tests '*ChordShapeOptimizerTest' --tests '*GuitarTriadsTest' --tests '*CapoToggleTest' \
+                --tests '*ChordShapeOptimizerTest' --tests '*GuitarTriadsTest' --tests '*CapoToggleTest' --tests '*ChordSectionsTest' \
                 :app:testFossDebugUnitTest \
-                --tests '*ChordShapePreferencesTest' --tests '*ChordShapeActionTest' --tests '*AdaptiveChordsTest' --tests '*PinnedChordsRowsTest' \
+                --tests '*ChordShapePreferencesTest' --tests '*ChordShapeActionTest' --tests '*AdaptiveChordsTest' --tests '*PinnedChordsRowsTest' --tests '*TabScreenLayoutTest.versionStaysAtTop*' \
                 --console=plain --build-cache
               ;;
             full)
@@ -66,8 +66,8 @@ jobs:
           import json, os, pathlib, xml.etree.ElementTree as ET
           mode = os.environ["PREVIEW_TEST_MODE"]
           expected = {
-              "app": {"ChordShapePreferencesTest", "ChordShapeActionTest", "AdaptiveChordsTest", "PinnedChordsRowsTest"},
-              "shared": {"ChordShapeOptimizerTest", "GuitarTriadsTest", "CapoToggleTest"},
+              "app": {"ChordShapePreferencesTest", "ChordShapeActionTest", "AdaptiveChordsTest", "PinnedChordsRowsTest", "TabScreenLayoutTest"},
+              "shared": {"ChordShapeOptimizerTest", "GuitarTriadsTest", "CapoToggleTest", "ChordSectionsTest"},
           }
           summary = {}
           for module in ("app", "shared"):

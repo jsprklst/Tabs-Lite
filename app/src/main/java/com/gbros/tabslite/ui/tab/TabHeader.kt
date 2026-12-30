@@ -118,12 +118,10 @@ internal fun TabHeader(
 
     if (tab != null && !isTv) TabReviewStatus(state, tab, navigation, ownTabActions)
 
-    // Short notes such as "No capo" belong directly over the metadata, with the
-    // version picker centered beside both lines. Longer descriptions retain their
-    // full-width expandable line, and the TV retains its existing layout.
+    // Keep every phone/tablet description in the details column beside the version
+    // selector. Expanding it must not push the selector down. TV keeps its own layout.
     val description = tab?.versionDescription.orEmpty().trim()
-    val inlineDescription = !isTv && description.length in 1..40 && '\n' !in description && '\r' !in description
-    if (!inlineDescription) {
+    if (isTv) {
         TabDescription(
             text = description,
             key = tab?.tabId.orEmpty(),
@@ -143,7 +141,7 @@ internal fun TabHeader(
         onNavigateToTabById = navigation.toVersion,
         onVersionsOpened = actions.onVersionsOpened,
         showVersions = !isTv,
-        shortDescription = description.takeIf { inlineDescription }.orEmpty(),
+        description = description.takeUnless { isTv }.orEmpty(),
     ) {
         if (state.hasChords) {
             TabTransposeControls(

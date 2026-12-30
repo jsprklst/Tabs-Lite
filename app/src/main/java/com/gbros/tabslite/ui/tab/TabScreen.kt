@@ -906,6 +906,7 @@ fun TabScreen(
                                 onDiagramScaleChange = chordActions.onPinnedChordScaleChanged,
                                 onRowsChange = chordActions.onPinnedRowsChange,
                                 resizable = true,
+                                sections = state.chordSequence.sections,
                                 onChordClick = { chordActions.onChordClick(it, null) }
                             )
                         }

@@ -1065,6 +1065,7 @@
     <string name="chord_style_preferences">Optimization preferences (optional)</string>
     <string name="chord_style_min_movement">Prioritize minimal movement</string>
     <string name="adaptive_chords">Adaptive chords</string>
+    <string name="pinned_other_chords">Other chords</string>
     <string name="chord_mode_original_description">Keep the usual shapes</string>
     <string name="chord_mode_simplified_description">Use simpler chord names</string>
     <string name="chord_mode_automatic_description">Choose shapes that fit the song</string>

@@ -87,6 +87,7 @@ import com.gbros.tabslite.R
 import com.gbros.tabslite.data.chord.ChordMarker
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordVariation
+import com.gbros.tabslite.data.chord.ChordSection
 import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.chord.PianoChord
 import com.gbros.tabslite.data.chord.PianoChordVoicing
@@ -115,6 +116,7 @@ fun PinnedChords(
     automaticallyOptimizedChords: Set<String> = emptySet(),
     diagramScale: Float = 1f,
     onDiagramScaleChange: (Float) -> Unit = {},
+    sections: List<ChordSection> = emptyList(),
 ) {
     val fraction = stuckFraction.coerceIn(0f, 1f)
     val topPadding = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() * fraction
@@ -137,7 +139,19 @@ fun PinnedChords(
         snapPinnedChordScale(requested, available,
             (if (piano) PIANO_CHORD_WIDTH else CHORD_DIAGRAM_WIDTH).value, RAIL_GAP.value)
     }
-    val chordCount = if (piano) pianoChords.size else chords.size
+    val chordNames = if (piano) pianoChords.map { it.chordId } else chords.map { it.chordId }
+    val chordCount = chordNames.size
+    val groups = remember(sections, chordNames) {
+        if (sections.isEmpty()) emptyList() else {
+            val available = chordNames.toSet()
+            val found = sections.map { section -> section.copy(chords = section.chords.filter { it in available }) }
+                .filter { it.chords.isNotEmpty() }
+            val missing = chordNames.filterNot { name -> found.any { name in it.chords } }
+            if (found.isEmpty()) emptyList()
+            else found + listOfNotNull(missing.takeIf { it.isNotEmpty() }?.let { ChordSection(null, it) })
+        }
+    }
+    val sectionScroll = rememberScrollState()
     // a TV has no touch screen to drag it on
     val showHandle = resizable && !LocalIsTv.current
     // the height while the handle is dragged, kept until the saved one catches up
@@ -152,20 +166,23 @@ fun PinnedChords(
         val available = (stripWidthPx - 2 * RAIL_START_PADDING.roundToPx()).coerceAtLeast(0)
         ((available + gap) / (cardWidth + gap).coerceAtLeast(1)).coerceAtLeast(1)
     }
+    val rowsNeeded = if (groups.isEmpty()) ((chordCount + cardsAcross - 1) / cardsAcross).coerceAtLeast(1)
+        else groups.sumOf { (it.chords.size + cardsAcross - 1) / cardsAcross }.coerceAtLeast(2)
     val tallest = minOf(
         TabPageLayout.tallestPinnedChords(
             availableHeight = maxHeight.value,
             rowHeight = rowHeight.value,
             gap = RAIL_GAP.value,
-            chordCount = chordCount,
+            chordCount = maxOf(chordCount, rowsNeeded),
         ),
-        ((chordCount + cardsAcross - 1) / cardsAcross).coerceAtLeast(1),
+        rowsNeeded,
     )
     val rows = (draggedRows ?: chosenRows ?: 1).coerceIn(if (showHandle) 0 else 1, tallest)
     // Fill each visible row before wrapping. If the rows can't fit everything, retain horizontal
     // scrolling, so even a short strip still provides access to all the song's chords.
     val perRow = maxOf(cardsAcross, TabPageLayout.pinnedChordsPerRow(rows, chordCount))
-    val shownRows = if (rows == 0) 0 else ((chordCount + perRow - 1) / perRow).coerceAtLeast(1)
+    val grouped = rows > 1 && groups.isNotEmpty()
+    val shownRows = if (grouped || rows == 0) rows else ((chordCount + perRow - 1) / perRow).coerceAtLeast(1)
 
     Column(
         modifier = modifier
@@ -176,7 +193,7 @@ fun PinnedChords(
         Spacer(Modifier.height(topPadding))
         if (rows > 0) Column(
             modifier = Modifier
-                .fadingEdges(scrollState)
+                .then(if (grouped) Modifier else Modifier.fadingEdges(scrollState))
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         var pinching = false
@@ -208,7 +225,11 @@ fun PinnedChords(
                         true
                     }
                 }
-                .horizontalScroll(scrollState)
+                .then(if (grouped) Modifier
+                    .fillMaxWidth()
+                    .height(minOf(maxHeight, rowHeight * rows + RAIL_GAP * (rows - 1)))
+                    .verticalScroll(sectionScroll)
+                    else Modifier.horizontalScroll(scrollState))
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (showHandle) 0.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(RAIL_GAP),
         ) {
@@ -228,12 +249,26 @@ fun PinnedChords(
                     ) }
                 }
             }
-            chips.chunked(perRow).forEachIndexed { index, row ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(RAIL_GAP),
-                    modifier = if (index == 0) Modifier.onSizeChanged { measuredRowHeight = it.height } else Modifier,
-                ) {
-                    row.forEach { it() }
+            if (grouped) {
+                val byName = chordNames.zip(chips).toMap()
+                groups.forEachIndexed { groupIndex, group ->
+                    Text(group.name ?: stringResource(R.string.pinned_other_chords),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    group.chords.mapNotNull { byName[it] }.chunked(cardsAcross).forEachIndexed { index, row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(RAIL_GAP),
+                            modifier = if (groupIndex == 0 && index == 0) Modifier.onSizeChanged { measuredRowHeight = it.height } else Modifier) {
+                            row.forEach { it() }
+                        }
+                    }
+                }
+            } else {
+                chips.chunked(perRow).forEachIndexed { index, row ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(RAIL_GAP),
+                        modifier = if (index == 0) Modifier.onSizeChanged { measuredRowHeight = it.height } else Modifier,
+                    ) {
+                        row.forEach { it() }
+                    }
                 }
             }
         }

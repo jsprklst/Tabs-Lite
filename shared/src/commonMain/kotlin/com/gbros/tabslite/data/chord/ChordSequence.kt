@@ -28,6 +28,9 @@ data class ChordEvent(
     val line: Int = blockIndex,
 )
 
+/** One occurrence of a marked song section, with a chord's first appearance within that section. */
+data class ChordSection(val name: String?, val chords: List<String>)
+
 /**
  * Chords whose names can't be understood (e.g. N.C.) are left out. [sectionStarts] index [events]
  * at the first chord after each section header, where a player is likely to jump back to for a repeat.
@@ -37,7 +40,21 @@ class ChordSequence(
     val events: List<ChordEvent>,
     /** Indexes into [events] of the first chord after each section header */
     val sectionStarts: List<Int>,
+    sectionNames: List<String> = emptyList(),
 ) {
+    /** Each occurrence is separate: the same chord can be shown again in a later section.
+     * With no marked sections, keep the ordinary ungrouped chord overview.
+     */
+    val sections: List<ChordSection> =
+        if (sectionNames.isEmpty() || sectionNames.size != sectionStarts.size) emptyList() else buildList {
+            fun names(from: Int, to: Int) = events.subList(from, to).map { it.name }.distinct()
+            if (sectionStarts.first() > 0) add(ChordSection(null, names(0, sectionStarts.first())))
+            sectionStarts.forEachIndexed { index, start ->
+                val chords = names(start, sectionStarts.getOrElse(index + 1) { events.size })
+                if (chords.isNotEmpty()) add(ChordSection(sectionNames[index], chords))
+            }
+        }
+
     /** The first chord of each name, in order */
     val distinctChords: List<ChordEvent> = events.distinctBy { it.name }
 
@@ -58,7 +75,8 @@ class ChordSequence(
         fun fromText(blocks: List<TabText>): ChordSequence {
             val events = mutableListOf<ChordEvent>()
             val sectionStarts = mutableListOf<Int>()
-            var sectionPending = false
+            val sectionNames = mutableListOf<String>()
+            var sectionPending: String? = null
             var line = 0
 
             blocks.forEachIndexed { blockIndex, content ->
@@ -77,16 +95,17 @@ class ChordSequence(
                         annotationIndex++
                     }
 
-                    if (lineAnnotations.isEmpty() && TabMarkupSyntax.sectionName(text.substring(lineStart, lineEnd)) != null) {
-                        sectionPending = true
+                    if (lineAnnotations.isEmpty()) {
+                        TabMarkupSyntax.sectionName(text.substring(lineStart, lineEnd))?.let { sectionPending = it }
                     }
 
                     for (annotation in lineAnnotations) {
                         val name = annotation.chord.trim()
                         val notes = PianoChord.notes(name) ?: continue
-                        if (sectionPending) {
+                        sectionPending?.let { section ->
                             sectionStarts.add(events.size)
-                            sectionPending = false
+                            sectionNames.add(section)
+                            sectionPending = null
                         }
                         events.add(
                             ChordEvent(
@@ -108,7 +127,8 @@ class ChordSequence(
                 }
             }
 
-            return ChordSequence(events, sectionStarts)
+            return ChordSequence(events, sectionStarts, sectionNames)
         }
     }
 }
+
