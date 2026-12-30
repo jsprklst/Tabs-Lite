@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,10 +85,11 @@ fun TabContentBlockView(
     onChordTap: ((charOffset: Int) -> Unit)? = null,
     textMeasurer: TextMeasurer = rememberTabTextMeasurer(),
     markSimplified: Boolean = true,
+    onAdaptiveLines: ((List<AdaptiveLine>) -> Unit)? = null,
     onChordClick: (chord: ChordSpan) -> Unit
 ) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     // as wide as there is room for, so every block starts at the left there too
-    BlockView(modifier.fillMaxWidth(), block, fontSizeSp, fontStyle, notation, highlightedChordOffset, onHighlightedChordPositioned, onTextTap, onChordTap, textMeasurer, markSimplified, onChordClick)
+    BlockView(modifier.fillMaxWidth(), block, fontSizeSp, fontStyle, notation, highlightedChordOffset, onHighlightedChordPositioned, onTextTap, onChordTap, textMeasurer, markSimplified, onAdaptiveLines, onChordClick)
 }
 
 /** [TabContentBlockView]'s content: a [MonospaceBlockView], or text that wraps with its chords. */
@@ -104,6 +106,7 @@ private fun BlockView(
     onChordTap: ((charOffset: Int) -> Unit)?,
     textMeasurer: TextMeasurer,
     markSimplified: Boolean,
+    onAdaptiveLines: ((List<AdaptiveLine>) -> Unit)? = null,
     onChordClick: (chord: ChordSpan) -> Unit
 ) {
     if (block.monospace) {
@@ -118,6 +121,7 @@ private fun BlockView(
             onChordTap = onChordTap,
             textMeasurer = textMeasurer,
             markSimplified = markSimplified,
+            onAdaptiveLines = onAdaptiveLines,
             onChordClick = onChordClick
         )
         return
@@ -153,6 +157,8 @@ private fun BlockView(
             onChordTap = onChordTap,
             textMeasurer = textMeasurer,
             markSimplified = markSimplified,
+            onAdaptiveLines = onAdaptiveLines,
+            adaptiveTopPadding = with(LocalDensity.current) { spacerSize.toPx() },
             onChordClick = onChordClick
         )
     }
@@ -174,6 +180,7 @@ private fun MonospaceBlockView(
     onChordTap: ((charOffset: Int) -> Unit)? = null,
     textMeasurer: TextMeasurer,
     markSimplified: Boolean,
+    onAdaptiveLines: ((List<AdaptiveLine>) -> Unit)? = null,
     onChordClick: (chord: ChordSpan) -> Unit
 ) {
     val contentFontFamily = remember { Font(R.font.roboto_mono_regular).toFontFamily() }
@@ -232,6 +239,8 @@ private fun MonospaceBlockView(
                     onChordTap = onChordTap,
                     textMeasurer = textMeasurer,
                     markSimplified = markSimplified,
+                    onAdaptiveLines = onAdaptiveLines,
+                    adaptiveTopPadding = with(density) { (if (block.spaceBefore) 24.dp else 8.dp).toPx() },
                     onChordClick = onChordClick
                 )
             }
@@ -256,6 +265,8 @@ private fun ChordAnnotatedText(
     onChordTap: ((charOffset: Int) -> Unit)? = null,
     textMeasurer: TextMeasurer,
     markSimplified: Boolean,
+    onAdaptiveLines: ((List<AdaptiveLine>) -> Unit)? = null,
+    adaptiveTopPadding: Float = 0f,
     onChordClick: (chord: ChordSpan) -> Unit
 ) {
     val textLayoutResult = remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -272,6 +283,24 @@ private fun ChordAnnotatedText(
     val shown = remember(content, makeRoomForChords, textStyle, chordNames, density) {
         if (makeRoomForChords) content.toShownTextWithRoomForChords(textMeasurer, textStyle, chordNames, density)
         else ShownChordText(content.toAnnotatedString())
+    }
+
+
+    val currentLinesCallback by rememberUpdatedState(onAdaptiveLines)
+    val result = textLayoutResult.value
+    LaunchedEffect(result, shown, onAdaptiveLines != null, adaptiveTopPadding) {
+        if (result != null && currentLinesCallback != null) {
+            val namesByLine = chordAnnotations.groupBy { annotation ->
+                result.getLineForOffset(shown.shown(annotation.start).coerceIn(0, result.layoutInput.text.length))
+            }
+            currentLinesCallback?.invoke((0 until result.lineCount).map { line ->
+                AdaptiveLine(
+                    result.getLineTop(line) + adaptiveTopPadding,
+                    result.getLineBottom(line) + adaptiveTopPadding,
+                    namesByLine[line].orEmpty().map { it.chord },
+                )
+            })
+        }
     }
 
     Layout(
@@ -483,3 +512,4 @@ private fun TabContentBlockViewMonospacePreview() {
         )
     }
 }
+

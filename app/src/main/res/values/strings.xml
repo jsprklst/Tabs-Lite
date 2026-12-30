@@ -1065,5 +1065,8 @@
     <string name="chord_style_shapes">Chord shapes</string>
     <string name="chord_style_preferences">Optimization preferences (optional)</string>
     <string name="chord_style_min_movement">Prioritize minimal movement</string>
+    <string name="adaptive_chords">Adaptive chords</string>
+    <string name="pinned_chord_size">Chord diagram size</string>
+    <string name="chord_optimization_result">Automatically changed chord shapes: %1$d</string>
     <string name="chord_style_done">Done</string>
 </resources>

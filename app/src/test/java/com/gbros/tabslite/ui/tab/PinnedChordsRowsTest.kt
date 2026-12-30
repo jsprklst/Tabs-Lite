@@ -34,6 +34,9 @@ class PinnedChordsRowsTest {
 
     /** The saved height, as the settings would keep it */
     private var saved by mutableStateOf<Int?>(null)
+    private var scale by mutableStateOf(1f)
+    private val savedScales = mutableListOf<Float>()
+
     /** Every height saved, in rows, oldest first */
     private val saves = mutableListOf<Int>()
     /** How many times the chords were dragged shut, unpinning them */
@@ -51,6 +54,8 @@ class PinnedChordsRowsTest {
                     pianoChords = chords.mapNotNull { PianoChord.voicings(it)?.firstOrNull() },
                     instrument = Instrument.Piano,
                     chosenRows = saved,
+                    diagramScale = scale,
+                    onDiagramScaleChange = { savedScales += it; scale = it },
                     maxHeight = maxHeight,
                     onRowsChange = {
                         saves += it
@@ -132,4 +137,18 @@ class PinnedChordsRowsTest {
         assertEquals(3, rows())
         assertEquals(listOf(3), saves)
     }
+    @Test
+    fun chordSizeCanBeReducedWithoutChangingTheNumberOfRows() {
+        show()
+        val before = compose.onNodeWithText("D").getUnclippedBoundsInRoot().left
+        val sizeControl = compose.onNodeWithContentDescription("Chord diagram size")
+        sizeControl.performSemanticsAction(SemanticsActions.SetProgress) { it(0.6f) }
+        val after = compose.onNodeWithText("D").getUnclippedBoundsInRoot().left
+        org.junit.Assert.assertTrue(after < before)
+        assertEquals(listOf(0.6f), savedScales)
+        assertEquals(1, rows())
+        assertEquals(emptyList<Int>(), saves)
+    }
+
 }
+

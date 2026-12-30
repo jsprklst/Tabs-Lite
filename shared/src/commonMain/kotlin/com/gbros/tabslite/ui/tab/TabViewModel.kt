@@ -264,6 +264,8 @@ data class TabChordsUiState(
     val pinnedColumns: Int? = Settings().pinnedChordColumns,
     /** How many rows the pinned chords take in portrait; null for one */
     val pinnedRows: Int? = Settings().pinnedChordRows,
+    val adaptiveChords: Boolean = Settings().adaptiveChords,
+    val pinnedChordScale: Float = Settings().pinnedChordScale,
     /** For a stringed instrument, one stored shape of each chord shown that has one */
     val pinnedVariations: List<ChordVariation> = emptyList(),
     /** For piano, the first voicing of each chord shown that has one */
@@ -927,7 +929,7 @@ class TabViewModel(
 
     private data class ShapeRequest(
         val chords: List<String>, val tuning: ChordTuning?, val tabId: String?,
-        val sequence: List<String>, val remote: Boolean,
+        val sequence: List<String>, val remote: Boolean, val simplified: Boolean,
     )
 
     /**
@@ -944,8 +946,8 @@ class TabViewModel(
         shownChords, tuning, shownTabId, transposed, cast?.tvState ?: flowOf(null),
     ) { chords, tuning, id, content, tv ->
         ShapeRequest(chords, tuning, id,
-            ChordSequence.from(content?.content?.contentBlocks.orEmpty()).events.map { it.name }, tv != null)
-    }.distinctUntilChanged().flatMapLatest { (chords, tuning, id, sequence, remote) ->
+            ChordSequence.from(content?.content?.contentBlocks.orEmpty()).events.map { it.name }, tv != null, content?.simplified == true)
+    }.distinctUntilChanged().flatMapLatest { (chords, tuning, id, sequence, remote, simplified) ->
         if (tuning == null) {
             flowOf(PinnedChords(pianoVoicings = chords.mapNotNull { PianoChord.voicings(it)?.firstOrNull() }))
         } else {
@@ -953,7 +955,10 @@ class TabViewModel(
             if (id == null || remote) {
                 tabs.observeFirstChordVariations(chords, tuning).map { PinnedChords(variations = it) }
             } else {
-                combine(tabs.observeChordShapeOptions(chords, tuning), settings.observeChordShapes(id, tuning)) { cached, prefs ->
+                combine(tabs.observeChordShapeOptions(chords, tuning), settings.observeChordShapes(id, tuning)) { cached, storedPrefs ->
+                    // Simplification and optimization are exclusive, even for an older saved
+                    // combination or another guitar tuning.
+                    val prefs = if (simplified) storedPrefs.copy(optimize = false) else storedPrefs
                     val options = cached.mapValues { (chord, variants) ->
                         GuitarTriads.withVariations(chord, tuning, variants,
                             if (prefs.optimize) prefs.mode else ChordOptimizationMode.Automatic,
@@ -1049,6 +1054,8 @@ class TabViewModel(
             pinnedInLandscape = settings.pinChordsInLandscape,
             pinnedColumns = settings.pinnedChordColumns,
             pinnedRows = settings.pinnedChordRows,
+            adaptiveChords = settings.adaptiveChords,
+            pinnedChordScale = settings.pinnedChordScale,
             simplify = simplifyUiState(settings, isPlus, phoneSimplify),
         )
     }
@@ -1911,6 +1918,19 @@ class TabViewModel(
         viewModelScope.launch { settings.setChordPlayingStyle(id, tuning, prefs) }
     }
 
+    /** Switch modes in one transaction, without losing the previous simplification or manual grips. */
+    fun onChordModeSelected(mode: ChordOptimizationMode?, simplified: Boolean) {
+        val ui = state.value
+        val id = ui.tab?.tabId ?: return
+        val tuning = ui.chords.tuning?.takeIf { ui.chords.canOptimizeShapes && it.instrument == Instrument.Guitar }
+        if (mode != null && tuning == null) return
+        launchSimplifyWrite {
+            settings.selectSongChordMode(id, tuning, mode, simplified)
+            screen.update { it.copy(phoneSimplify = null) }
+            simplifyOnTv()
+        }
+    }
+
     /** Closes the chord sheet */
     fun onChordDetailsDismiss() {
         screen.update { it.copy(tappedChord = null) }
@@ -2729,6 +2749,14 @@ class TabViewModel(
     /** Makes the pinned chords [rows] rows tall in portrait, in this tab and in other tabs */
     fun onPinnedChordRowsChange(rows: Int) {
         viewModelScope.launch { settings.setPinnedChordRows(rows) }
+    }
+
+    fun onAdaptiveChordsChanged(enabled: Boolean) {
+        viewModelScope.launch { settings.setAdaptiveChords(enabled) }
+    }
+
+    fun onPinnedChordScaleChanged(scale: Float) {
+        viewModelScope.launch { settings.setPinnedChordScale(scale) }
     }
 
     // Slider changes and customization both update the same per-song record. Serialize them

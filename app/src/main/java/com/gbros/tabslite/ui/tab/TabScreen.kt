@@ -5,6 +5,13 @@ import kotlinx.coroutines.flow.merge
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import com.gbros.tabslite.ui.common.TabPlace
 import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Box
@@ -582,6 +589,7 @@ private fun TabViewModel.chordActions(onNavigateToAccount: () -> Unit) = TabChor
     onChordOptimizationModeChanged = ::onChordOptimizationModeChanged,
     onPreferLowerFretsChanged = ::onPreferLowerFretsChanged,
     onChordPlayingStyleChanged = ::onChordPlayingStyleChanged,
+    onChordModeSelected = ::onChordModeSelected,
     onInstrumentSelected = ::onInstrumentSelected,
     onTuningSelected = ::onTuningSelected,
     onUseFlatsToggled = ::onUseFlatsToggled,
@@ -589,6 +597,8 @@ private fun TabViewModel.chordActions(onNavigateToAccount: () -> Unit) = TabChor
     onPinnedToggled = ::onChordsPinnedToggled,
     onPinnedColumnsChange = ::onPinnedChordColumnsChange,
     onPinnedRowsChange = ::onPinnedChordRowsChange,
+    onAdaptiveChordsChanged = ::onAdaptiveChordsChanged,
+    onPinnedChordScaleChanged = ::onPinnedChordScaleChanged,
     simplify = SimplifyChordsActions(
         onOpened = ::onSimplifyOpened,
         onLevelChange = ::onSimplifyLevelChange,
@@ -803,6 +813,29 @@ fun TabScreen(
 
         val sideMargins = tabSideMargins(layout)
         val blockTextMeasurer = rememberTabTextMeasurer()
+        val adaptiveEnabled = state.chords.adaptiveChords && layout.chordsInHeader && !isTv
+        val renderedLines = remember(state.tab?.tabId, adaptiveEnabled) { mutableStateMapOf<Int, List<AdaptiveLine>>() }
+        val adaptiveSelection = remember(scrollState, renderedLines, layout.firstBlockItemIndex, adaptiveEnabled) {
+            derivedStateOf {
+                if (!adaptiveEnabled) null else {
+                    val info = scrollState.layoutInfo
+                    val readingTop = maxOf(
+                        info.viewportStartOffset,
+                        info.visibleItemsInfo.filter { it.index < layout.firstBlockItemIndex }
+                            .maxOfOrNull { it.offset + it.size } ?: info.viewportStartOffset,
+                    ).toFloat()
+                    val visible = info.visibleItemsInfo.flatMap { item ->
+                        renderedLines[item.index - layout.firstBlockItemIndex].orEmpty().map { line ->
+                            line.copy(top = line.top + item.offset, bottom = line.bottom + item.offset)
+                        }
+                    }
+                    adaptiveWindow(visible, readingTop, info.viewportEndOffset.toFloat())
+                }
+            }
+        }
+        val priority by remember(adaptiveSelection) { derivedStateOf { adaptiveSelection.value?.chords.orEmpty() } }
+        val frameColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+
         Row(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 LazyColumn(
@@ -833,15 +866,18 @@ fun TabScreen(
                     if (layout.chordsInHeader) {
                         stickyHeader(key = "pinned chords") {
                             PinnedChords(
-                                chords = state.chords.pinnedVariations,
+                                chords = prioritizeChords(state.chords.pinnedVariations, priority) { it.chordId },
                                 manuallySavedChords = state.chords.manuallySavedChords,
                                 automaticallyOptimizedChords = state.chords.automaticallyOptimizedChords,
-                                pianoChords = state.chords.pinnedPianoChords,
+                                pianoChords = prioritizeChords(state.chords.pinnedPianoChords, priority) { it.chordId },
                                 instrument = state.chords.instrument,
                                 stuckFraction = pinnedChordsStuckFraction,
                                 notation = state.chords.chordNotation,
                                 chosenRows = state.chords.pinnedRows,
                                 maxHeight = maxPinnedChordsHeight,
+                                diagramScale = state.chords.pinnedChordScale,
+                                onDiagramScaleChange = chordActions.onPinnedChordScaleChanged,
+                                adaptivePriority = priority,
                                 onRowsChange = chordActions.onPinnedRowsChange,
                                 onUnpin = { chordActions.onPinnedToggled(false, layout.landscape) },
                                 onChordClick = { chordActions.onChordClick(it, null) }
@@ -851,11 +887,32 @@ fun TabScreen(
 
                     if (state.loadingState is LoadingState.Success) {
                         itemsIndexed(items = state.content, key = { blockIndex, _ -> blockIndex }) { blockIndex, block ->
-                            TabBlock(blockIndex, block, state, followedChordPosition, blockTextMeasurer, focus, chordActions, autoscrollActions)
+                            if (adaptiveEnabled) DisposableEffect(blockIndex, block, renderedLines) {
+                                onDispose { renderedLines.remove(blockIndex) }
+                            }
+                            TabBlock(blockIndex, block, state, followedChordPosition, blockTextMeasurer, focus, chordActions, autoscrollActions,
+                                onAdaptiveLines = if (adaptiveEnabled) { lines -> renderedLines[blockIndex] = lines } else null)
+
                         }
                         item { TabEnd(state, showRating, navigation, actions.onRate, focus.endControls, bottomClearance) }
                     } else {
                         item { TabNotLoaded(state.loadingState, onReload = actions.onReload, onJoin = actions.onJoin) }
+                    }
+                }
+
+                if (adaptiveEnabled) {
+                    // Draw-only overlay: it never changes the scroll layout or intercepts touch.
+                    Canvas(Modifier.matchParentSize().windowInsetsPadding(sideMargins)) {
+                        adaptiveSelection.value?.let { window ->
+                            val left = 2.dp.toPx()
+                            val top = window.top.coerceAtLeast(0f)
+                            val bottom = window.bottom.coerceAtMost(size.height)
+                            if (bottom > top && size.width > left * 2) {
+                                drawRoundRect(frameColor, topLeft = Offset(left, top),
+                                    size = Size(size.width - 2 * left, bottom - top),
+                                    cornerRadius = CornerRadius(5.dp.toPx()), style = Stroke(1.dp.toPx()))
+                            }
+                        }
                     }
                 }
 
@@ -984,6 +1041,7 @@ private fun TabBlock(
     focus: TabFocus,
     chordActions: TabChordActions,
     autoscrollActions: TabAutoscrollActions,
+    onAdaptiveLines: ((List<AdaptiveLine>) -> Unit)? = null,
 ) {
     val isTv = LocalIsTv.current
     // moving from a button onto the tab goes back to reading it, rather than to the first chord in it
@@ -1016,6 +1074,7 @@ private fun TabBlock(
             textMeasurer = textMeasurer,
             // chords in the tab can't be opened with a remote, so there'd be no way to see what the mark means
             markSimplified = !isTv,
+            onAdaptiveLines = onAdaptiveLines,
             onChordClick = { chordActions.onChordClick(it.chord, it.original) }
         )
     }
@@ -1093,7 +1152,7 @@ private fun Modifier.pinchToZoom(onZoom: (zoomFactor: Float) -> Unit, onZoomFini
             while (true) {
                 val event = awaitPointerEvent()
                 val pointers = event.changes
-                if (pointers.size > 1) {
+                if (pointers.count { it.pressed } > 1 && pointers.none { it.isConsumed }) {
                     val zoom = pointers.calculateZoom()
                     if (zoom != 1f) {
                         zooming = true
@@ -1111,7 +1170,7 @@ private fun Modifier.pinchToZoom(onZoom: (zoomFactor: Float) -> Unit, onZoomFini
 }
 
 /** The factor the distance between the first two pointers changed by since the last event (1 with fewer than two pointers) */
-private fun List<PointerInputChange>.calculateZoom(): Float {
+internal fun List<PointerInputChange>.calculateZoom(): Float {
     if (size < 2) return 1f
 
     val first = this[0]

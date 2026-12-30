@@ -268,4 +268,63 @@ class ChordShapePreferencesTest {
         assertEquals(false, other.state.shown().chords.shapePreferences.optimize)
         assertEquals(false, other.state.shown().chords.simplify.active)
     }
+
+    @Test
+    fun switchingStylesRestoresSavedSimplificationWithoutOptimizingIt() = app.scenario {
+        backend.addChord("Am", listOf(0, 1, 2, 2, 0, -1))
+        val screen = newTabScreen(backend.addTab(songName = "Style settings exercise", content = "{ch:Am}Practice").tabId)
+        screen.tapChord("Am")
+        screen.viewModel.onChordModeSelected(null, true)
+        assertEquals(true, screen.state.shown().chords.simplify.active)
+        screen.viewModel.onSimplifyLevelChange(1)
+        assertEquals(1, screen.state.shown().chords.simplify.level)
+        screen.viewModel.onChordModeSelected(ChordOptimizationMode.Automatic, false)
+        val automatic = screen.state.shown().chords
+        assertEquals(false, automatic.simplify.active)
+        assertEquals(true, automatic.shapePreferences.optimize)
+        screen.viewModel.onChordModeSelected(null, true)
+        assertEquals(1, screen.state.shown().chords.simplify.level)
+        assertEquals(false, screen.state.shown().chords.shapePreferences.optimize)
+    }
+
+    @Test
+    fun automaticRecomputesShapesAcrossCapoRoundTrip() = app.scenario {
+        // Original transition exercise using a few of the chord names supplied by the tester.
+        // No song lyrics, melody or complete song arrangement.
+        backend.addChord("G#", listOf(4, 4, 5, 6, 6, 4))
+        backend.addChord("Ab", listOf(4, 4, 5, 6, 6, 4))
+        backend.addChord("Cm", listOf(3, 4, 5, 5, 3, -1))
+        backend.addChord("Dm", listOf(1, 3, 2, 0, -1, -1))
+        backend.addChord("Dm", listOf(5, 6, 7, 7, 5, -1))
+        backend.addChord("B", listOf(2, 4, 4, 4, 2, -1))
+        backend.addChord("Fm", listOf(1, 1, 1, 3, 3, 1))
+        backend.addChord("D#m", listOf(2, 4, 3, 1, -1, -1))
+        backend.addChord("D#m", listOf(6, 7, 8, 8, 6, -1))
+        backend.addChord("Ebm", listOf(2, 4, 3, 1, -1, -1))
+        backend.addChord("Ebm", listOf(6, 7, 8, 8, 6, -1))
+        val tab = backend.addTab(songName = "Capo context exercise", capo = 3,
+            content = "{ch:G#}One {ch:Dm}Two {ch:Cm}Three {ch:Dm}Four {ch:G#}Five")
+        val screen = newTabScreen(tab.tabId)
+        screen.tapChord("Dm")
+        val before = screen.state.shown().chordDetails!!.preferredShapeId
+        screen.viewModel.onChordModeSelected(ChordOptimizationMode.Automatic, false)
+        val optimized = screen.state.shown().chordDetails!!
+        val expected = optimized.variations.maxBy { it.fretRange().first }.varId
+        assertEquals(expected, optimized.preferredShapeId)
+        assertEquals(true, "Dm" in screen.state.shown().chords.automaticallyOptimizedChords)
+        org.junit.Assert.assertNotEquals(before, expected)
+        screen.viewModel.onToggleCapo()
+        assertEquals(3, screen.state.shown().transpose)
+        assertEquals(0, screen.state.shown().displayedCapo)
+        val noCapo = screen.state.shown().chords
+        assertEquals(true, noCapo.shapePreferences.optimize)
+        val dSharp = noCapo.pinnedVariations.first { it.chordId == "D#m" || it.chordId == "Ebm" }
+        assertEquals(6, dSharp.fretRange().first)
+        screen.viewModel.onToggleCapo()
+        assertEquals(3, screen.state.shown().displayedCapo)
+        assertEquals(true, screen.state.shown().chords.shapePreferences.optimize)
+        screen.tapChord("Dm")
+        assertEquals(expected, screen.state.shown().chordDetails!!.preferredShapeId)
+    }
+
 }

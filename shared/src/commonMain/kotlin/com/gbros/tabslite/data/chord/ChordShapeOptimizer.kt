@@ -90,7 +90,8 @@ object ChordShapeOptimizer {
         // Fretting a previously open string is normal when translating a familiar barre shape.
         private val shapePreference = when {
             variation.varId == default.varId -> 0.0
-            family != null -> 0.8
+            family != null -> 0.5
+            commonOpen -> 0.5
             standardTuning -> 2.4
             else -> 1.0
         }
@@ -109,7 +110,7 @@ object ChordShapeOptimizer {
             val standardMode = mode == ChordOptimizationMode.Automatic || mode == ChordOptimizationMode.OpenChords ||
                 mode == ChordOptimizationMode.BarreChords || mode == ChordOptimizationMode.StandardChords
             val familiarCost = if (standardMode && standardTuning && variation.varId != default.varId &&
-                family == null && !commonOpen) 1.5 else 0.0
+                family == null && !commonOpen) (if (mode == ChordOptimizationMode.Automatic) 0.75 else 1.5) else 0.0
             return lowerFretCost + familiarCost + when {
                 (mode == ChordOptimizationMode.Triads || mode == ChordOptimizationMode.CompactChords) && triad ->
                     basics + (lowestString - 3).coerceAtLeast(0) * 0.25
@@ -225,7 +226,7 @@ object ChordShapeOptimizer {
         fun gripCost(chord: String, grip: Grip, center: Int): Double =
             grip.difficulty(mode, preferLowerFrets) + grip.regionCost(mode, center) +
                 // A preference rather than a requirement: nearby open chords may still win.
-                (if (chord in preferBarreFor && grip.commonOpen) 2.5 else 0.0)
+                (if (chord in preferBarreFor && grip.commonOpen) 1.5 else 0.0)
 
         fun localCost(chord: String, grip: Grip, current: Map<String, Grip>, center: Int): Double =
             gripCost(chord, grip, center) * (counts[chord] ?: 1) +

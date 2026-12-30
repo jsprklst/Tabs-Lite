@@ -37,6 +37,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.VerticalDragHandle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -110,6 +113,9 @@ fun PinnedChords(
     onChordClick: (String) -> Unit = {},
     manuallySavedChords: Set<String> = emptySet(),
     automaticallyOptimizedChords: Set<String> = emptySet(),
+    diagramScale: Float = 1f,
+    onDiagramScaleChange: (Float) -> Unit = {},
+    adaptivePriority: List<String> = emptyList(),
 ) {
     val fraction = stuckFraction.coerceIn(0f, 1f)
     val topPadding = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() * fraction
@@ -117,6 +123,14 @@ fun PinnedChords(
     val background = pinnedChordsColor(fraction)
     val dividerAlpha by animateFloatAsState(if (stuck) 1f else 0f, label = "pinned chords divider")
     val scrollState = rememberScrollState()
+    // Preserve the live scale through recomposition; persist once at the end of the pinch.
+    var liveScale by remember { mutableFloatStateOf(diagramScale.coerceIn(0.5f, 1.25f)) }
+    LaunchedEffect(diagramScale) { liveScale = diagramScale.coerceIn(0.5f, 1.25f) }
+    val onScaleSaved by rememberUpdatedState(onDiagramScaleChange)
+    val sizeDescription = stringResource(R.string.pinned_chord_size)
+    LaunchedEffect(adaptivePriority) {
+        if (adaptivePriority.isNotEmpty() && !scrollState.isScrollInProgress) scrollState.scrollTo(0)
+    }
     val piano = instrument == Instrument.Piano
     val chordCount = if (piano) pianoChords.size else chords.size
     // a TV has no touch screen to drag it on
@@ -126,7 +140,7 @@ fun PinnedChords(
     // the chords' own height, which the title's font size changes, once they're laid out
     var measuredRowHeight by remember { mutableIntStateOf(0) }
     val rowHeight = if (measuredRowHeight > 0) with(LocalDensity.current) { measuredRowHeight.toDp() }
-        else if (piano) PIANO_CHORD_HEIGHT else CHORD_DIAGRAM_HEIGHT
+        else (if (piano) PIANO_CHORD_HEIGHT else CHORD_DIAGRAM_HEIGHT) * liveScale
     val tallest = TabPageLayout.tallestPinnedChords(
         availableHeight = maxHeight.value,
         rowHeight = rowHeight.value,
@@ -146,6 +160,36 @@ fun PinnedChords(
         Column(
             modifier = Modifier
                 .fadingEdges(scrollState)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        var pinching = false
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val pressed = event.changes.filter { it.pressed && it.previousPressed }
+                            if (pressed.size >= 2) {
+                                pinching = true
+                                val factor = pressed.calculateZoom()
+                                if (factor.isFinite() && factor > 0) liveScale = (liveScale * factor).coerceIn(0.5f, 1.25f)
+                                event.changes.forEach { it.consume() }
+                            } else if (pinching) {
+                                event.changes.forEach { it.consume() }
+                                if (event.changes.count { it.pressed } < 2) {
+                                    pinching = false
+                                    onScaleSaved(liveScale)
+                                }
+                            }
+                        }
+                    }
+                }
+                .semantics {
+                    contentDescription = sizeDescription
+                    progressBarRangeInfo = ProgressBarRangeInfo(liveScale, 0.5f..1.25f)
+                    setProgress { value ->
+                        liveScale = value.coerceIn(0.5f, 1.25f)
+                        onScaleSaved(liveScale)
+                        true
+                    }
+                }
                 .horizontalScroll(scrollState)
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (showHandle) 0.dp else 8.dp)
                 // dragged shut: letting go unpins it
@@ -154,13 +198,14 @@ fun PinnedChords(
         ) {
             val chips: List<@Composable () -> Unit> = if (piano) {
                 pianoChords.map { voicing ->
-                    { PianoChordChip(voicing = voicing, title = notation.display(voicing.chordId), notation = notation, onClick = { onChordClick(voicing.chordId) }) }
+                    { PianoChordChip(voicing = voicing, title = notation.display(voicing.chordId), notation = notation, scale = liveScale, onClick = { onChordClick(voicing.chordId) }) }
                 }
             } else {
                 chords.map { chord ->
                     { ChordDiagramChip(
                         chord = chord,
                         title = notation.display(chord.chordId),
+                        scale = liveScale,
                         manuallySaved = chord.chordId in manuallySavedChords,
                         automaticallyOptimized = chord.chordId in automaticallyOptimizedChords,
                         onClick = { onChordClick(chord.chordId) },
@@ -509,6 +554,7 @@ private fun ChordCard(
     modifier: Modifier = Modifier,
     manuallySaved: Boolean = false,
     automaticallyOptimized: Boolean = false,
+    scale: Float = 1f,
     content: @Composable () -> Unit,
 ) {
     Surface(
@@ -518,7 +564,7 @@ private fun ChordCard(
         modifier = modifier.width(width),
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp),
+            modifier = Modifier.padding(vertical = 4.dp * scale, horizontal = 4.dp * scale),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -529,7 +575,7 @@ private fun ChordCard(
                 Text(
                     text = title,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp,
+                    fontSize = 13.sp * scale.coerceAtLeast(0.8f),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f, fill = false),
@@ -549,17 +595,18 @@ private fun PianoChordChip(
     title: String,
     notation: ChordNotation,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit = {}
+    onClick: () -> Unit = {},
+    scale: Float = 1f,
 ) {
-    ChordCard(title = title, width = PIANO_CHORD_WIDTH, onClick = onClick, modifier = modifier) {
+    ChordCard(title = title, width = PIANO_CHORD_WIDTH * scale, onClick = onClick, modifier = modifier, scale = scale) {
         PianoKeyboard(
             voicing = voicing,
             // the names are only read out, spelled as the chord's is
             useFlats = FLAT_NOTE.containsMatchIn(voicing.chordId),
             notation = notation,
             modifier = Modifier
-                .width(106.dp)
-                .height(60.dp)
+                .width(106.dp * scale)
+                .height(60.dp * scale)
         )
     }
 }
@@ -572,20 +619,21 @@ private fun ChordDiagramChip(
     modifier: Modifier = Modifier,
     manuallySaved: Boolean = false,
     automaticallyOptimized: Boolean = false,
-    onClick: () -> Unit = {}
+    onClick: () -> Unit = {},
+    scale: Float = 1f,
 ) {
-    ChordCard(title = title, width = CHORD_DIAGRAM_WIDTH, onClick = onClick, modifier = modifier,
+    ChordCard(title = title, width = CHORD_DIAGRAM_WIDTH * scale, onClick = onClick, modifier = modifier, scale = scale,
         manuallySaved = manuallySaved, automaticallyOptimized = automaticallyOptimized) {
         ChordDiagram(
             variation = chord,
             modifier = Modifier
-                .width(80.dp)
-                .height(100.dp),
+                .width(80.dp * scale)
+                .height(100.dp * scale),
             showFingerNumbers = false,
             showStringLabels = false,
             mutedStringText = "x",
             openStringText = "",
-            labelTextSize = 10.sp,
+            labelTextSize = 10.sp * scale.coerceAtLeast(0.8f),
         )
     }
 }
@@ -684,3 +732,4 @@ private fun PinnedPianoChordsPreview() {
         PinnedChords(chords = emptyList(), pianoChords = pianoChords, instrument = Instrument.Piano)
     }
 }
+

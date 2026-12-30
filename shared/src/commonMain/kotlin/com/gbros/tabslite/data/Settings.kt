@@ -54,6 +54,8 @@ data class Settings(
     val pinnedChordColumns: Int? = null,
     /** How many rows of chords are pinned across the top in portrait; null for one, until the user drags it taller */
     val pinnedChordRows: Int? = null,
+    val adaptiveChords: Boolean = false,
+    val pinnedChordScale: Float = 1f,
     /** The font tab content is shown in */
     val fontStyle: FontStyle = FontStyle.Modern,
     /** What a page turner, foot pedal or keyboard press does on the tab screen */
@@ -146,6 +148,8 @@ data class Settings(
                 pinChordsInLandscape = values[Preference.PIN_CHORDS_LANDSCAPE]?.toBooleanStrictOrNull() ?: defaults.pinChordsInLandscape,
                 pinnedChordColumns = values[Preference.PINNED_CHORD_COLUMNS]?.toIntOrNull()?.takeIf { it >= 1 },
                 pinnedChordRows = values[Preference.PINNED_CHORD_ROWS]?.toIntOrNull()?.takeIf { it >= 1 },
+                adaptiveChords = values["ADAPTIVE_CHORDS"]?.toBooleanStrictOrNull() ?: false,
+                pinnedChordScale = values["PINNED_CHORD_SCALE"]?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0.5f, 1.25f) ?: 1f,
                 fontStyle = values[Preference.FONT_STYLE].toEnumOr(defaults.fontStyle),
                 pageTurnerMode = values[Preference.PAGE_TURNER_MODE].toEnumOr(defaults.pageTurnerMode),
                 autoscrollMode = values[Preference.AUTOSCROLL_MODE].toEnumOr(defaults.autoscrollMode),
@@ -348,6 +352,45 @@ class SettingsRepository(private val dataAccess: DataAccess) {
             Preference(songMovementKey(tabId), (prefs.minimizeMovement || prefs.mode == ChordOptimizationMode.MinimalMovement).toString()),
         ))
 
+    /** Select exactly one playing mode, preserving the last simplification profile for later.
+     * Store the active shape and harmony choices together so the UI never commits mismatched modes.
+     */
+    suspend fun selectSongChordMode(tabId: String, tuning: ChordTuning?, mode: ChordOptimizationMode?, simplified: Boolean) {
+        val current = observeSongSettings(tabId).first()
+        val values = dataAccess.observePreferences().first().associate { it.name to it.value }
+        val prefix = songSimplifyPrefix(tabId)
+        val active = current.chordSimplifyLevel != ChordProfile.ORIGINAL_LEVEL ||
+            (current.chordSimplifyCustom && current.chordCustomization.changes(current.chordSimplifyLevel))
+        val writes = mutableListOf<Preference>()
+        if (active && !simplified) {
+            writes += listOf(
+                Preference(prefix + "lastLevel", current.chordSimplifyLevel.toString()),
+                Preference(prefix + "lastProfile", Json.encodeToString(current.chordCustomization)),
+                Preference(prefix + "lastCustom", current.chordSimplifyCustom.toString()),
+            )
+        }
+        val level = if (simplified) {
+            if (active) current.chordSimplifyLevel else values[prefix + "lastLevel"]?.toIntOrNull()
+                ?.coerceIn(0, ChordProfile.ORIGINAL_LEVEL) ?: (ChordProfile.ORIGINAL_LEVEL - 1)
+        } else ChordProfile.ORIGINAL_LEVEL
+        val profile = if (simplified) {
+            if (active) current.chordCustomization else values[prefix + "lastProfile"]?.let {
+                runCatching { Json.decodeFromString<ChordCustomization>(it) }.getOrNull()
+            } ?: ChordCustomization()
+        } else ChordCustomization()
+        val custom = simplified && (if (active) current.chordSimplifyCustom else values[prefix + "lastCustom"] == "true")
+        writes += listOf(
+            Preference(prefix + "level", level.toString()),
+            Preference(prefix + "profile", Json.encodeToString(profile)),
+            Preference(prefix + "custom", custom.toString()),
+        )
+        if (tuning != null) {
+            writes += Preference(shapePrefix(tabId, tuning) + "optimize", (mode != null && !simplified).toString())
+            if (mode != null && !simplified) writes += Preference(songOptimizationModeKey(tabId), mode.singleStyle().name)
+        }
+        dataAccess.upsertPreferences(writes)
+    }
+
     /** The legacy global simplify settings remain the fallback until a song is configured. */
     fun observeSongSettings(tabId: String?): Flow<Settings> = dataAccess.observePreferences().map { rows ->
         val values = rows.associate { it.name to it.value }
@@ -403,6 +446,8 @@ class SettingsRepository(private val dataAccess: DataAccess) {
     suspend fun setPinnedChordColumns(columns: Int) = save(Preference.PINNED_CHORD_COLUMNS, columns.coerceAtLeast(1).toString())
     /** Saves [Settings.pinnedChordRows], at least 1 */
     suspend fun setPinnedChordRows(rows: Int) = save(Preference.PINNED_CHORD_ROWS, rows.coerceAtLeast(1).toString())
+    suspend fun setAdaptiveChords(enabled: Boolean) = save("ADAPTIVE_CHORDS", enabled.toString())
+    suspend fun setPinnedChordScale(scale: Float) = save("PINNED_CHORD_SCALE", (if (scale.isFinite()) scale.coerceIn(0.5f, 1.25f) else 1f).toString())
     /** Saves [Settings.fontStyle] */
     suspend fun setFontStyle(style: FontStyle) = save(Preference.FONT_STYLE, style.name)
     /** Saves [Settings.pageTurnerMode] */

@@ -181,8 +181,9 @@ internal fun SimplifyChordsContent(state: SimplifyChordsUiState, actions: Simpli
         Spacer(Modifier.height(8.dp))
         Text(styledStringResource(levelDescription(sliderLevel)), style = MaterialTheme.typography.bodyMedium)
 
-        // customizing is a Pro feature, left out without Pro in this edition
-        if (state.showCustomize) {
+        // Keep the original options discoverable, including in the preview edition.
+        // Entitlement still governs whether they may be edited.
+        run {
             Spacer(Modifier.height(16.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -198,7 +199,7 @@ internal fun SimplifyChordsContent(state: SimplifyChordsUiState, actions: Simpli
             }
         }
 
-        if (state.customize && state.showCustomize) {
+        if (state.customize) {
             // without Pro, the checkboxes show what the slider's level keeps, which is what applies; so
             // do they while the slider is dragged, since moving it clears the changes
             val profile = if (state.isPlus && sliderLevel == state.level) state.customProfile else ChordProfile.forLevel(sliderLevel)
@@ -221,7 +222,7 @@ internal fun SimplifyChordsContent(state: SimplifyChordsUiState, actions: Simpli
             CheckboxRow(R.string.simplify_keep_repeats, !profile.removeRepeats, state.isPlus, actions.onKeepRepeatsToggled)
             if (!state.isPlus) {
                 Text(stringResource(R.string.simplify_plus_needed), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = actions.onNavigateToAccount) {
+                if (state.showCustomize) TextButton(onClick = actions.onNavigateToAccount) {
                     Text(stringResource(R.string.plus_action_get))
                 }
             }

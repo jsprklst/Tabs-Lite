@@ -147,7 +147,7 @@ class ChordShapeActionTest {
                 Box(Modifier.width(264.dp)) {
                     ChordPlayabilityButton(
                         TabUiState(chords = TabChordsUiState(canOptimizeShapes = true, shapePreferences = prefs.value)),
-                        TabChordActions(onChordPlayingStyleChanged = { prefs.value = it }),
+                        TabChordActions(onChordModeSelected = { mode, _ -> prefs.value = prefs.value.copy(optimize = mode != null, mode = mode ?: prefs.value.mode) }),
                         onSimplify = {},
                     )
                 }
@@ -157,7 +157,6 @@ class ChordShapeActionTest {
         val before = original.fetchSemanticsNode().boundsInRoot
         original.performClick()
         radio("Funk (four strings)").performClick()
-        compose.onNodeWithText("Done").performClick()
         val funk = modeButton("Funk")
         funk.assertIsDisplayed()
         assertEquals(before, funk.fetchSemanticsNode().boundsInRoot)
@@ -238,13 +237,16 @@ class ChordShapeActionTest {
     }
 
     @Test
-    fun directModesAreExclusiveAndPreferencesAreRetainedAcrossModes() {
+    fun directModesAreExclusiveAndSettingsAreRetainedAcrossModes() {
         val prefs = mutableStateOf(ChordShapePreferences(manual = mapOf("Am" to "my-am")))
         compose.setContent {
             AppTheme {
                 ChordPlayabilityButton(
                     state = TabUiState(chords = TabChordsUiState(canOptimizeShapes = true, shapePreferences = prefs.value)),
-                    actions = TabChordActions(onChordPlayingStyleChanged = { prefs.value = it }),
+                    actions = TabChordActions(
+                        onChordModeSelected = { mode, _ -> prefs.value = prefs.value.copy(optimize = mode != null, mode = mode ?: prefs.value.mode) },
+                        onChordPlayingStyleChanged = { prefs.value = it },
+                    ),
                     onSimplify = {},
                 )
             }
@@ -252,18 +254,21 @@ class ChordShapeActionTest {
         modeButton("Original chords").performClick()
         radio("Original chords").assertIsSelected()
         compose.onNodeWithText("Prefer lower frets").assertDoesNotExist()
-        compose.onNodeWithText("Standard chords").assertDoesNotExist()
-        compose.onNodeWithText("Compact chords").assertDoesNotExist()
+        compose.onNodeWithText("No capo (+3)").assertDoesNotExist()
+        compose.onNodeWithText("Settings").assertDoesNotExist()
         radio("Automatic").performClick()
-        radio("Original chords").assertIsNotSelected()
+        modeButton("Automatic").assertIsDisplayed()
+        modeButton("Automatic").performClick()
+        radio("Automatic").assertIsSelected()
+        compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Optimization preferences (optional)").assertIsDisplayed()
+        compose.onNodeWithText("Automatically changed chord shapes: 0").assertIsDisplayed()
         compose.onNodeWithText("Prefer lower frets").performClick()
         compose.onNodeWithText("Prioritize minimal movement").performClick()
-        compose.onNodeWithText("Prefer common chord shapes").assertDoesNotExist()
-        radio("Funk (four strings)").performClick()
-        radio("Automatic").assertIsNotSelected()
-        radio("Funk (four strings)").assertIsSelected()
         compose.onNodeWithText("Done").performClick()
+        modeButton("Automatic").performClick()
+        radio("Funk (four strings)").performClick()
+        modeButton("Funk").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(ChordOptimizationMode.Funk, prefs.value.mode)
             assertEquals(true, prefs.value.optimize)
@@ -273,18 +278,13 @@ class ChordShapeActionTest {
         }
         modeButton("Funk").performClick()
         radio("Funk (four strings)").assertIsSelected()
+        compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Prefer lower frets").assertIsOn()
-        radio("Barré chords").performClick()
-        radio("Funk (four strings)").assertIsNotSelected()
-        compose.onNodeWithText("Done").performClick()
-        modeButton("Barré chords").assertIsDisplayed()
-        compose.runOnIdle {
-            assertEquals(ChordOptimizationMode.BarreChords, prefs.value.mode)
-            assertEquals(true, prefs.value.preferLowerFrets)
-        }
-        modeButton("Barré chords").performClick()
+        compose.onNodeWithText("Prefer lower frets").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(true, prefs.value.preferLowerFrets) }
+        modeButton("Funk").performClick()
         radio("Original chords").performClick()
-        compose.onNodeWithText("Done").performClick()
         modeButton("Original chords").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(false, prefs.value.optimize)
@@ -293,39 +293,7 @@ class ChordShapeActionTest {
     }
 
     @Test
-    fun automaticNeedsNoExtraPreferenceAndCancelDoesNotApply() {
-        val prefs = mutableStateOf(ChordShapePreferences())
-        compose.setContent {
-            AppTheme {
-                ChordPlayabilityButton(
-                    TabUiState(chords = TabChordsUiState(canOptimizeShapes = true, shapePreferences = prefs.value)),
-                    TabChordActions(onChordPlayingStyleChanged = { prefs.value = it }),
-                    onSimplify = {},
-                )
-            }
-        }
-        modeButton("Original chords").performClick()
-        radio("Automatic").performClick()
-        compose.onNodeWithText("Prefer lower frets").assertIsOff()
-        compose.onNodeWithText("Prioritize minimal movement").assertIsOff()
-        compose.onNodeWithText("Done").performClick()
-        modeButton("Automatic").assertIsDisplayed()
-        compose.runOnIdle {
-            assertEquals(ChordOptimizationMode.Automatic, prefs.value.mode)
-            assertEquals(true, prefs.value.optimize)
-            assertEquals(false, prefs.value.preferLowerFrets)
-            assertEquals(false, prefs.value.minimizeMovement)
-        }
-        modeButton("Automatic").performClick()
-        radio("Open chords").performClick()
-        compose.onNodeWithText("Prefer lower frets").performClick()
-        compose.onNodeWithText("Cancel").performClick()
-        modeButton("Automatic").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(false, prefs.value.preferLowerFrets) }
-    }
-
-    @Test
-    fun simplifiedOpensExistingSettingsAndSwitchingModeRestoresOriginalHarmony() {
+    fun simplifiedSettingsAreOnlyOpenedOnRequest() {
         val prefs = mutableStateOf(ChordShapePreferences(optimize = true, mode = ChordOptimizationMode.Funk))
         val level = mutableStateOf(ChordProfile.ORIGINAL_LEVEL)
         var opened = 0
@@ -334,29 +302,56 @@ class ChordShapeActionTest {
                 ChordPlayabilityButton(
                     TabUiState(chords = TabChordsUiState(canOptimizeShapes = true, shapePreferences = prefs.value,
                         simplify = SimplifyChordsUiState(level = level.value))),
-                    TabChordActions(onChordPlayingStyleChanged = { prefs.value = it },
-                        simplify = SimplifyChordsActions(onLevelChange = { level.value = it })),
+                    TabChordActions(onChordModeSelected = { mode, simplified ->
+                        prefs.value = prefs.value.copy(optimize = mode != null, mode = mode ?: prefs.value.mode)
+                        level.value = if (simplified) ChordProfile.ORIGINAL_LEVEL - 1 else ChordProfile.ORIGINAL_LEVEL
+                    }),
                     onSimplify = { opened++ },
                 )
             }
         }
         modeButton("Funk").performClick()
         radio("Simplified").performClick()
-        compose.onNodeWithText("Optimization preferences (optional)").assertDoesNotExist()
-        compose.onNodeWithText("Done").performClick()
         modeButton("Simplified").assertIsDisplayed()
         compose.runOnIdle {
-            assertEquals(1, opened)
-            assertEquals(ChordOptimizationMode.Automatic, prefs.value.mode)
+            assertEquals(0, opened)
+            assertEquals(false, prefs.value.optimize)
             assertEquals(ChordProfile.ORIGINAL_LEVEL - 1, level.value)
         }
         modeButton("Simplified").performClick()
+        compose.onNodeWithText("Settings").performClick()
+        compose.runOnIdle { assertEquals(1, opened) }
+        modeButton("Simplified").performClick()
         radio("Triads").performClick()
-        compose.onNodeWithText("Done").performClick()
         modeButton("Triads").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(ChordOptimizationMode.Triads, prefs.value.mode)
             assertEquals(ChordProfile.ORIGINAL_LEVEL, level.value)
         }
+    }
+
+    @Test
+    fun capoChoiceLivesBehindTransposeAndKeepsOuterButtonsInPlace() {
+        val transpose = mutableStateOf(0)
+        compose.setContent {
+            AppTheme {
+                TabTransposeControls(currentTransposition = transpose.value,
+                    onTransposeResetClick = { transpose.value = 0 },
+                    onTransposeDownClick = { transpose.value-- },
+                    onTransposeUpClick = { transpose.value++ },
+                    noCapoSteps = 3, noCapoSelected = transpose.value == 3,
+                    onNoCapoClick = { transpose.value = if (transpose.value == 3) 0 else 3 })
+            }
+        }
+        val up = compose.onNodeWithContentDescription("Transpose up")
+        val before = up.fetchSemanticsNode().boundsInRoot
+        modeButton("Transpose").performClick()
+        compose.onNodeWithText("No capo (+3)").performClick()
+        modeButton("+3").assertIsDisplayed()
+        assertEquals(before, up.fetchSemanticsNode().boundsInRoot)
+        modeButton("+3").performClick()
+        compose.onNodeWithText("No capo (+3)").performClick()
+        modeButton("Transpose").assertIsDisplayed()
+        assertEquals(before, up.fetchSemanticsNode().boundsInRoot)
     }
 }

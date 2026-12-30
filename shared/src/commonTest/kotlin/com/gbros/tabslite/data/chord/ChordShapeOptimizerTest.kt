@@ -309,4 +309,36 @@ class ChordShapeOptimizerTest {
             manual = mapOf("Am" to barre), mode = ChordOptimizationMode.CompactChords,
             preferLowerFrets = true, minimizeMovement = true)["Am"])
     }
+    @Test fun automaticCanSwitchFromDefaultBarreToNearbyFamiliarOpenShape() {
+        val bb = guitarShape("Bb", "bb-one", listOf(-1, 1, 3, 3, 3, 1))
+        val barre = guitarShape("G", "g-three", listOf(3, 5, 5, 4, 3, 3))
+        val open = guitarShape("G", "g-open", listOf(3, 2, 0, 0, 0, 3))
+        val options = mapOf("Bb" to listOf(bb), "G" to listOf(barre, open))
+        val exercise = listOf("Bb", "G")
+        assertEquals(open, ChordShapeOptimizer.choose(exercise, options)["G"])
+        assertEquals(barre, ChordShapeOptimizer.choose(exercise, options, mode = ChordOptimizationMode.BarreChords)["G"])
+        assertEquals(barre, ChordShapeOptimizer.choose(exercise, options, manual = mapOf("G" to barre))["G"])
+    }
+
+    @Test fun automaticAdaptsToChordContextWithAndWithoutCapo() {
+        // Independent transition exercise; transposed up three semitones for removing a capo at 3.
+        val ab = guitarShape("G#", "ab-four", listOf(4, 6, 6, 5, 4, 4))
+        val cm = guitarShape("Cm", "cm-three", listOf(-1, 3, 5, 5, 4, 3))
+        val dm = guitarShape("Dm", "dm-open", listOf(-1, -1, 0, 2, 3, 1))
+        val dmFive = guitarShape("Dm", "dm-five", listOf(-1, 5, 7, 7, 6, 5))
+        val capoOptions = mapOf("G#" to listOf(ab), "Dm" to listOf(dm, dmFive), "Cm" to listOf(cm))
+        val capoSequence = listOf("G#", "Dm", "Cm", "Dm", "G#")
+        assertEquals(dmFive, ChordShapeOptimizer.choose(capoSequence, capoOptions)["Dm"])
+        assertEquals(dm, ChordShapeOptimizer.choose(capoSequence, capoOptions, manual = mapOf("Dm" to dm))["Dm"])
+
+        val b = guitarShape("B", "b-two", listOf(-1, 2, 4, 4, 4, 2))
+        val fm = guitarShape("Fm", "fm-one", listOf(1, 3, 3, 1, 1, 1))
+        val ebm = guitarShape("Ebm", "ebm-one", listOf(-1, -1, 1, 3, 4, 2))
+        val ebmSix = guitarShape("Ebm", "ebm-six", listOf(-1, 6, 8, 8, 7, 6))
+        val noCapoOptions = mapOf("B" to listOf(b), "Ebm" to listOf(ebm, ebmSix), "Fm" to listOf(fm))
+        val noCapoSequence = listOf("B", "Ebm", "Fm", "Ebm", "B")
+        assertEquals(ebmSix, ChordShapeOptimizer.choose(noCapoSequence, noCapoOptions)["Ebm"])
+        assertEquals(ebm, ChordShapeOptimizer.choose(noCapoSequence, noCapoOptions, manual = mapOf("Ebm" to ebm))["Ebm"])
+    }
+
 }
