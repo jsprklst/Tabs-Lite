@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -179,44 +180,45 @@ fun AutoscrollFloatingActionButton(
         ) {
             if (!paused && mode == AutoscrollMode.Timed) {
                 // Laid out left to right whatever the language, or right to left the rotation would put fast at the bottom
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    val speedDescription = stringResource(R.string.autoscroll_speed)
-                    Slider(
-                        value = sliderValue,
-                        valueRange = 0f..1f,
-                        onValueChange = { newValue ->
-                            sliderIsTouched = true
-                            onValueChange(newValue)
-                        },
-                        onValueChangeFinished = {
-                            sliderIsTouched = false
-                            onValueChangeFinished()
-                        },
-                        modifier = Modifier
-                            // shorter where there's little height (a phone in landscape), rather than
-                            // leaving none for the button under it
-                            .weight(1f, fill = false)
-                            .graphicsLayer {
-                                rotationZ = 270f
-                                transformOrigin = TransformOrigin(0f, 0f)
-                            }
-                            .layout { measurable, constraints ->
-                                val placeable = measurable.measure(
-                                    Constraints(
-                                        minWidth = constraints.minHeight,
-                                        maxWidth = constraints.maxHeight,
-                                        minHeight = constraints.minWidth,
-                                        maxHeight = constraints.maxHeight,
-                                    )
-                                )
-                                layout(placeable.height, placeable.width) {
-                                    placeable.place(-placeable.width, 0)
+                // Keep the rotated slider in an unrotated, measured slot. This slot shrinks on
+                // short landscape screens rather than allowing it to overlap the controls below.
+                Box(Modifier.weight(1f, fill = false).testTag("autoscrollSpeedArea")) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        val speedDescription = stringResource(R.string.autoscroll_speed)
+                        Slider(
+                            value = sliderValue,
+                            valueRange = 0f..1f,
+                            onValueChange = { newValue ->
+                                sliderIsTouched = true
+                                onValueChange(newValue)
+                            },
+                            onValueChangeFinished = {
+                                sliderIsTouched = false
+                                onValueChangeFinished()
+                            },
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    rotationZ = 270f
+                                    transformOrigin = TransformOrigin(0f, 0f)
                                 }
-                            }
-                            .width(if (LocalConfiguration.current.smallestScreenWidthDp >= TabPageLayout.LARGE_SCREEN_MIN_WIDTH_DP) TABLET_SLIDER_LENGTH else SLIDER_LENGTH)
-                            .height(54.dp)
-                            .semantics { contentDescription = speedDescription }
-                    )
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(
+                                        Constraints(
+                                            minWidth = constraints.minHeight,
+                                            maxWidth = constraints.maxHeight,
+                                            minHeight = constraints.minWidth,
+                                            maxHeight = constraints.maxHeight,
+                                        )
+                                    )
+                                    layout(placeable.height, placeable.width) {
+                                        placeable.place(-placeable.width, 0)
+                                    }
+                                }
+                                .width(if (LocalConfiguration.current.smallestScreenWidthDp >= TabPageLayout.LARGE_SCREEN_MIN_WIDTH_DP) TABLET_SLIDER_LENGTH else SLIDER_LENGTH)
+                                .height(54.dp)
+                                .semantics { contentDescription = speedDescription }
+                        )
+                    }
                 }
             }
 

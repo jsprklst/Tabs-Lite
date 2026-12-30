@@ -3,6 +3,7 @@ package com.gbros.tabslite.ui.tab
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.performClick
@@ -61,9 +62,10 @@ class AutoscrollButtonTest {
             }
         }
         val adaptive = compose.onNodeWithContentDescription("Adaptive chords")
-        val slider = compose.onNodeWithContentDescription("Autoscroll speed")
+        compose.onNodeWithContentDescription("Autoscroll speed").assertIsDisplayed()
+        val sliderSlot = compose.onNodeWithTag("autoscrollSpeedArea", useUnmergedTree = true)
         adaptive.assertIsOff()
-        org.junit.Assert.assertTrue(adaptive.getUnclippedBoundsInRoot().top >= slider.getUnclippedBoundsInRoot().bottom)
+        org.junit.Assert.assertTrue(adaptive.getUnclippedBoundsInRoot().top >= sliderSlot.getUnclippedBoundsInRoot().bottom)
         adaptive.performClick().assertIsOn()
         compose.runOnIdle { paused.value = true }
         adaptive.assertIsDisplayed()
