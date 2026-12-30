@@ -52,7 +52,7 @@ data class Settings(
 
     /** Null to fit the chords to the screen until the user chooses. A narrow screen can show fewer. */
     val pinnedChordColumns: Int? = null,
-    /** How many rows of chords are pinned across the top in portrait; null for one, until the user drags it taller */
+    /** How many rows of chords are pinned across the top in portrait; null for one, zero for the handle only */
     val pinnedChordRows: Int? = null,
     val adaptiveChords: Boolean = false,
     val pinnedChordScale: Float = 1f,
@@ -147,7 +147,7 @@ data class Settings(
                 pinChords = values[Preference.PIN_CHORDS]?.toBooleanStrictOrNull() ?: defaults.pinChords,
                 pinChordsInLandscape = values[Preference.PIN_CHORDS_LANDSCAPE]?.toBooleanStrictOrNull() ?: defaults.pinChordsInLandscape,
                 pinnedChordColumns = values[Preference.PINNED_CHORD_COLUMNS]?.toIntOrNull()?.takeIf { it >= 1 },
-                pinnedChordRows = values[Preference.PINNED_CHORD_ROWS]?.toIntOrNull()?.takeIf { it >= 1 },
+                pinnedChordRows = values[Preference.PINNED_CHORD_ROWS]?.toIntOrNull()?.takeIf { it >= 0 },
                 adaptiveChords = values["ADAPTIVE_CHORDS"]?.toBooleanStrictOrNull() ?: false,
                 pinnedChordScale = values["PINNED_CHORD_SCALE"]?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0.5f, 1.25f) ?: 1f,
                 fontStyle = values[Preference.FONT_STYLE].toEnumOr(defaults.fontStyle),
@@ -444,8 +444,8 @@ class SettingsRepository(private val dataAccess: DataAccess) {
     suspend fun setPinChordsInLandscape(pinChords: Boolean) = save(Preference.PIN_CHORDS_LANDSCAPE, pinChords.toString())
     /** Saves [Settings.pinnedChordColumns], at least 1 */
     suspend fun setPinnedChordColumns(columns: Int) = save(Preference.PINNED_CHORD_COLUMNS, columns.coerceAtLeast(1).toString())
-    /** Saves [Settings.pinnedChordRows], at least 1 */
-    suspend fun setPinnedChordRows(rows: Int) = save(Preference.PINNED_CHORD_ROWS, rows.coerceAtLeast(1).toString())
+    /** Saves [Settings.pinnedChordRows], including zero for the collapsed strip. */
+    suspend fun setPinnedChordRows(rows: Int) = save(Preference.PINNED_CHORD_ROWS, rows.coerceAtLeast(0).toString())
     suspend fun setAdaptiveChords(enabled: Boolean) = save("ADAPTIVE_CHORDS", enabled.toString())
     suspend fun setPinnedChordScale(scale: Float) = save("PINNED_CHORD_SCALE", (if (scale.isFinite()) scale.coerceIn(0.5f, 1.25f) else 1f).toString())
     /** Saves [Settings.fontStyle] */

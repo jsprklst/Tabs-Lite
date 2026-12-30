@@ -39,11 +39,9 @@ class PinnedChordsRowsTest {
 
     /** Every height saved, in rows, oldest first */
     private val saves = mutableListOf<Int>()
-    /** How many times the chords were dragged shut, unpinning them */
-    private var unpins = 0
-
     /** The chords shown unless a test picks others */
     private val sixChords = listOf("C", "D", "E", "F", "G", "A")
+    private val nineChords = sixChords + listOf("B", "Am", "Em")
 
     /** Shows the pinned piano [chords] across the top, at most [maxHeight] tall */
     private fun show(maxHeight: Dp = 445.dp, chords: List<String> = sixChords) {
@@ -61,7 +59,7 @@ class PinnedChordsRowsTest {
                         saves += it
                         saved = it
                     },
-                    onUnpin = { unpins++ },
+                    resizable = true,
                 )
             }
         }
@@ -113,30 +111,55 @@ class PinnedChordsRowsTest {
     }
 
     @Test
-    fun draggingUpPastTheFirstRowUnpinsThem() {
+    fun draggingUpPastTheFirstRowKeepsTheHandleAndCanReopen() {
         show()
         drag((-120).dp)
-        assertEquals(1, unpins)
-        assertEquals(emptyList<Int>(), saves)
+        handle().assertIsDisplayed()
+        compose.onNodeWithText("C").assertDoesNotExist()
+        assertEquals(listOf(0), saves)
+        drag(120.dp)
+        assertEquals(1, rows())
+        assertEquals(listOf(0, 1), saves)
+    }
+
+    @Test
+    fun aSavedCollapsedStripCanBeReopenedWithAccessibility() {
+        saved = 0
+        show()
+        handle().assertIsDisplayed()
+        compose.onNodeWithText("C").assertDoesNotExist()
+        handle().performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        assertEquals(1, rows())
     }
 
     @Test
     fun draggingUpMakesThemShorter() {
         saved = 3
-        show()
-        assertEquals(3, rows())
+        show(chords = nineChords)
+        assertEquals(3, rows(nineChords))
         drag((-100).dp)
-        assertEquals(2, rows())
+        assertEquals(2, rows(nineChords))
         assertEquals(listOf(2), saves)
     }
 
     @Test
     fun screenReadersCanChangeTheHeight() {
-        show()
+        show(chords = nineChords)
         handle().performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }
-        assertEquals(3, rows())
+        assertEquals(3, rows(nineChords))
         assertEquals(listOf(3), saves)
     }
+    @Test
+    fun smallerDiagramsFillTheAvailableWidthBeforeWrapping() {
+        saved = 2
+        scale = 0.6f
+        show(chords = nineChords)
+        val y = { name: String -> compose.onNodeWithText(name).getUnclippedBoundsInRoot().top }
+        assertEquals(y("C"), y("G"))
+        org.junit.Assert.assertTrue(y("A") > y("C"))
+        assertEquals(2, rows(nineChords))
+    }
+
     @Test
     fun chordSizeCanBeReducedWithoutChangingTheNumberOfRows() {
         show()

@@ -127,8 +127,8 @@ internal fun ChordPlayabilityButton(
                     },
                     modifier = Modifier.semantics { selected = style == current },
                     leadingIcon = { if (style == current) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                    trailingIcon = if (style == ShapeStyle.Original) null else @Composable {
-                        IconButton(onClick = {
+                    trailingIcon = {
+                        if (style != ShapeStyle.Original) IconButton(onClick = {
                             expanded = false
                             pendingSettings = style
                             if (style != current) actions.onChordModeSelected(style.mode, style == ShapeStyle.Simplified)

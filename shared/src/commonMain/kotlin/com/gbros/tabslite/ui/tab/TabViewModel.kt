@@ -2762,7 +2762,10 @@ class TabViewModel(
     /** Pins or unpins the chords in [landscape] or portrait, in this tab and in other tabs */
     fun onChordsPinnedToggled(pinChords: Boolean, landscape: Boolean) {
         viewModelScope.launch {
-            if (landscape) settings.setPinChordsInLandscape(pinChords) else settings.setPinChords(pinChords)
+            if (landscape) settings.setPinChordsInLandscape(pinChords) else {
+                if (pinChords && state.value.chords.pinnedRows == 0) settings.setPinnedChordRows(1)
+                settings.setPinChords(pinChords)
+            }
         }
     }
 

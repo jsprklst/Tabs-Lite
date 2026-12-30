@@ -96,7 +96,7 @@ import kotlin.math.roundToInt
 
 /**
  * [chords]' diagrams (or [pianoChords]) in [chosenRows] rows (null for one) that scroll sideways, resized with a handle up to [maxHeight].
- * As [stuckFraction] goes from 0 to 1 it grows by the status bar's height; dragging the handle shut calls [onUnpin], and null leaves it out.
+ * As [stuckFraction] goes from 0 to 1 it grows by the status bar's height. With [resizable], the handle stays visible at zero rows.
  */
 @Composable
 fun PinnedChords(
@@ -109,7 +109,7 @@ fun PinnedChords(
     chosenRows: Int? = null,
     maxHeight: Dp = Dp.Infinity,
     onRowsChange: (Int) -> Unit = {},
-    onUnpin: (() -> Unit)? = null,
+    resizable: Boolean = false,
     onChordClick: (String) -> Unit = {},
     manuallySavedChords: Set<String> = emptySet(),
     automaticallyOptimizedChords: Set<String> = emptySet(),
@@ -139,22 +139,33 @@ fun PinnedChords(
     }
     val chordCount = if (piano) pianoChords.size else chords.size
     // a TV has no touch screen to drag it on
-    val showHandle = onUnpin != null && !LocalIsTv.current
+    val showHandle = resizable && !LocalIsTv.current
     // the height while the handle is dragged, kept until the saved one catches up
     var draggedRows by remember(chosenRows) { mutableStateOf<Int?>(null) }
     // the chords' own height, which the title's font size changes, once they're laid out
     var measuredRowHeight by remember { mutableIntStateOf(0) }
     val rowHeight = if (measuredRowHeight > 0) with(LocalDensity.current) { measuredRowHeight.toDp() }
         else (if (piano) PIANO_CHORD_HEIGHT else CHORD_DIAGRAM_HEIGHT) * liveScale
-    val tallest = TabPageLayout.tallestPinnedChords(
-        availableHeight = maxHeight.value,
-        rowHeight = rowHeight.value,
-        gap = RAIL_GAP.value,
-        chordCount = chordCount,
+    val cardsAcross = with(density) {
+        val cardWidth = ((if (piano) PIANO_CHORD_WIDTH else CHORD_DIAGRAM_WIDTH) * liveScale).roundToPx()
+        val gap = RAIL_GAP.roundToPx()
+        val available = (stripWidthPx - 2 * RAIL_START_PADDING.roundToPx()).coerceAtLeast(0)
+        ((available + gap) / (cardWidth + gap).coerceAtLeast(1)).coerceAtLeast(1)
+    }
+    val tallest = minOf(
+        TabPageLayout.tallestPinnedChords(
+            availableHeight = maxHeight.value,
+            rowHeight = rowHeight.value,
+            gap = RAIL_GAP.value,
+            chordCount = chordCount,
+        ),
+        ((chordCount + cardsAcross - 1) / cardsAcross).coerceAtLeast(1),
     )
-    val rows = (draggedRows ?: chosenRows ?: 1).coerceIn(1, tallest)
-    val perRow = TabPageLayout.pinnedChordsPerRow(rows, chordCount)
-    val shownRows = ((chordCount + perRow - 1) / perRow).coerceAtLeast(1)
+    val rows = (draggedRows ?: chosenRows ?: 1).coerceIn(if (showHandle) 0 else 1, tallest)
+    // Fill each visible row before wrapping. If the rows can't fit everything, retain horizontal
+    // scrolling, so even a short strip still provides access to all the song's chords.
+    val perRow = maxOf(cardsAcross, TabPageLayout.pinnedChordsPerRow(rows, chordCount))
+    val shownRows = if (rows == 0) 0 else ((chordCount + perRow - 1) / perRow).coerceAtLeast(1)
 
     Column(
         modifier = modifier
@@ -163,7 +174,7 @@ fun PinnedChords(
             .background(background)
     ) {
         Spacer(Modifier.height(topPadding))
-        Column(
+        if (rows > 0) Column(
             modifier = Modifier
                 .fadingEdges(scrollState)
                 .pointerInput(Unit) {
@@ -198,9 +209,7 @@ fun PinnedChords(
                     }
                 }
                 .horizontalScroll(scrollState)
-                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (showHandle) 0.dp else 8.dp)
-                // dragged shut: letting go unpins it
-                .alpha(if (draggedRows == 0) SHUT_ALPHA else 1f),
+                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (showHandle) 0.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(RAIL_GAP),
         ) {
             val chips: List<@Composable () -> Unit> = if (piano) {
@@ -235,7 +244,7 @@ fun PinnedChords(
                 most = tallest,
                 step = rowHeight + RAIL_GAP,
                 onDrag = { draggedRows = it },
-                onCountChange = { if (it == 0) onUnpin() else onRowsChange(it) },
+                onCountChange = onRowsChange,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .size(width = HANDLE_TOUCH_HEIGHT, height = ROWS_HANDLE_HEIGHT),
@@ -438,9 +447,10 @@ private fun ChordsResizeHandle(
             .semantics {
                 contentDescription = label
                 stateDescription = value
-                progressBarRangeInfo = ProgressBarRangeInfo(count.toFloat(), 1f..most.toFloat(), steps = (most - 2).coerceAtLeast(0))
+                val minimum = if (vertical) 0 else 1
+                progressBarRangeInfo = ProgressBarRangeInfo(count.toFloat(), minimum.toFloat()..most.toFloat(), steps = (most - minimum - 1).coerceAtLeast(0))
                 setProgress { target ->
-                    val chosen = target.roundToInt().coerceIn(1, most)
+                    val chosen = target.roundToInt().coerceIn(minimum, most)
                     if (chosen != count) onCountChange(chosen)
                     chosen != count
                 }

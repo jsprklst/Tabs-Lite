@@ -809,7 +809,7 @@ fun TabScreen(
 
         val sideMargins = tabSideMargins(layout)
         val blockTextMeasurer = rememberTabTextMeasurer()
-        val adaptiveEnabled = state.chords.adaptiveChords && layout.chordsInHeader && !isTv
+        val adaptiveEnabled = state.chords.adaptiveChords && layout.chordsInHeader && !isTv && state.chords.pinnedRows != 0
         val renderedLines = remember(state.tab?.tabId, adaptiveEnabled) { mutableStateMapOf<Int, List<AdaptiveLine>>() }
         // Chord/lyric rows have 2.8 em of vertical space, plain text has 1.5 em.
         // Set the size once for the song and font, not from whatever rows happen to be scrolling by.
@@ -905,7 +905,7 @@ fun TabScreen(
                                 diagramScale = state.chords.pinnedChordScale,
                                 onDiagramScaleChange = chordActions.onPinnedChordScaleChanged,
                                 onRowsChange = chordActions.onPinnedRowsChange,
-                                onUnpin = { chordActions.onPinnedToggled(false, layout.landscape) },
+                                resizable = true,
                                 onChordClick = { chordActions.onChordClick(it, null) }
                             )
                         }
