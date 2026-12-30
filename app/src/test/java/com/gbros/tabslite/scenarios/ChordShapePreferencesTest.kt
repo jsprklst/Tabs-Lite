@@ -91,6 +91,8 @@ class ChordShapePreferencesTest {
 
         // Returning just Am to its optimized baseline must not clear the saved Bm.
         screen.tapChord("Am")
+        // Wait for the newly selected chord to reach the UI, as the real reset button does.
+        assertEquals("Am", screen.state.shown().chordDetails!!.chord)
         screen.viewModel.onChordShapeSelected(null)
         assertEquals(setOf("Bm"), screen.state.shown().chords.manuallySavedChords)
         assertEquals(1, screen.state.shown().chordDetails!!.savedShapeCount)
