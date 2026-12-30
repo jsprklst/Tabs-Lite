@@ -365,7 +365,7 @@ class ChordShapePreferencesTest {
         val screen = newTabScreen(backend.addTab(songName = "Simplification exercise", capo = 3,
             content = "{ch:C7}One {ch:Am7}Two").tabId)
         screen.tapChord("C7")
-        suspend fun names() = screen.state.shown().content.flatMap { it.content.chords }.map { it.chord }
+        fun names() = screen.state.shown().content.flatMap { it.content.chords }.map { it.chord }
         assertEquals(listOf("C7", "Am7"), names())
         screen.viewModel.onChordDetailsDismiss()
 
