@@ -118,11 +118,18 @@ internal fun TabHeader(
 
     if (tab != null && !isTv) TabReviewStatus(state, tab, navigation, ownTabActions)
 
-    TabDescription(
-        text = tab?.versionDescription.orEmpty(),
-        key = tab?.tabId.orEmpty(),
-        modifier = Modifier.padding(bottom = 8.dp),
-    )
+    // Short notes such as "No capo" belong directly over the metadata, with the
+    // version picker centered beside both lines. Longer descriptions retain their
+    // full-width expandable line, and the TV retains its existing layout.
+    val description = tab?.versionDescription.orEmpty().trim()
+    val inlineDescription = !isTv && description.length in 1..40 && '\n' !in description && '\r' !in description
+    if (!inlineDescription) {
+        TabDescription(
+            text = description,
+            key = tab?.tabId.orEmpty(),
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+    }
 
     TabSummary(
         difficulty = tab?.difficulty.orEmpty(),
@@ -136,6 +143,7 @@ internal fun TabHeader(
         onNavigateToTabById = navigation.toVersion,
         onVersionsOpened = actions.onVersionsOpened,
         showVersions = !isTv,
+        shortDescription = description.takeIf { inlineDescription }.orEmpty(),
     ) {
         if (state.hasChords) {
             TabTransposeControls(

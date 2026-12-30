@@ -59,8 +59,8 @@ private val CONTROLS_SPACING = 4.dp
 private val VERSION_MENU_MIN_WIDTH = 280.dp
 
 /**
- * The tab's details on one line ([tabDetails]), with the [controls] and, at the right edge, the picker of the song's versions
- * below, or beside it where it's wide. Whatever doesn't fit on a row goes on the next.
+ * The tab's details and optional short description share a column, with the version picker
+ * vertically centered at the right edge. Controls are below on narrow screens.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -82,13 +82,20 @@ fun TabSummary(
     onVersionsOpened: () -> Unit = {},
     /** Whether to show the version picker and [controls]; a TV has them in its settings panel instead */
     showVersions: Boolean = true,
-    /** Shown before the version picker (transposing and simplifying the chords) */
+    /** A short version description displayed directly above the metadata. */
+    shortDescription: String = "",
+    /** Shown below the details on narrow screens and beside them on wide screens. */
     controls: @Composable () -> Unit = {},
 ) {
     val text = tabDetails(difficulty = difficulty, tuning = tuning, capo = capo, key = key)
     val details = @Composable { modifier: Modifier ->
-        if (text.isNotEmpty()) {
-            Text(text = text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (shortDescription.isNotBlank()) {
+                TabDescription(text = shortDescription, key = tabId)
+            }
+            if (text.isNotEmpty()) {
+                Text(text = text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
     if (!showVersions) return details(Modifier)

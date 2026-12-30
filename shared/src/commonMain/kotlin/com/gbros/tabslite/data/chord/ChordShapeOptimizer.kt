@@ -38,6 +38,21 @@ object ChordShapeOptimizer {
         listOf(null, 0, 2, 0, 1, 0), // Am7
     )
 
+    // Conventional open-position grips, not just any voicing containing an open string.
+    // These can compete with standard barres even in a barre-oriented song.
+    private val commonOpenPatterns: Set<List<Int?>> = eBarrePatterns + aBarrePatterns + setOf(
+        listOf(null, null, 0, 2, 3, 2), // D
+        listOf(null, null, 0, 2, 3, 1), // Dm
+        listOf(null, null, 0, 2, 1, 2), // D7
+        listOf(null, null, 0, 2, 1, 1), // Dm7
+        listOf(null, 3, 2, 0, 1, 0), // C
+        listOf(null, 3, 2, 3, 1, 0), // C7
+        listOf(3, 2, 0, 0, 0, 3), // G
+        listOf(3, 2, 0, 0, 3, 3), // G
+        listOf(3, 2, 0, 0, 0, 1), // G7
+        listOf(null, 2, 1, 2, 0, 2), // B7
+    )
+
     private fun barreFamily(frets: Map<Int, Int?>, position: Int): BarreFamily? {
         val relative = (6 downTo 1).map { string -> frets[string]?.minus(position) }
         return when (relative) {
@@ -66,6 +81,7 @@ object ChordShapeOptimizer {
         val funk by lazy { GuitarTriads.isCompleteFourString(variation) }
         val lowestString = positions.filter { it.fret != null }.maxOfOrNull { it.string } ?: 6
         val familiarOpen = positions.any { it.fret == 0 } && bars == 0 && (notes.maxOrNull() ?: 0) <= 4 && positions.count { it.fret != null } >= 4
+        val commonOpen = standardTuning && (6 downTo 1).map { fretsByString[it] } in commonOpenPatterns
         // Standard A-family barres deliberately leave the lowest string out. Other missing
         // notes (including the high E) still carry their normal penalty.
         private val lostSoundingCost = defaultPositions.filter { fretsByString[it.string] == null }
@@ -162,14 +178,15 @@ object ChordShapeOptimizer {
         val barreCount = initial.count { it.family != null }
         val barreOriented = barreCount >= 2 && barreCount * 2 >= initial.size
         val choices = candidates.mapValues { (_, grips) ->
-            // In a barre-oriented song, even an open default should use a familiar movable shape
-            // if one is available. If no such shape exists, retain its default (or manual choice).
-            // Outside that context, a familiar default barre may still only move to another barre.
-            // A manual choice is the only candidate, so it remains honored in either case.
+            // Keep conventional movable shapes in barre-oriented songs, but allow
+            // common open grips when they make the surrounding transitions easier.
+            // A manual choice is the only candidate and always survives filtering.
             val barres = grips.filter { it.family != null }
             when (mode) {
                 ChordOptimizationMode.Automatic ->
-                    if (barreOriented || grips.first().family != null) barres.ifEmpty { listOf(grips.first()) } else grips
+                    if (barreOriented || grips.first().family != null) {
+                        grips.filter { it.family != null || it.commonOpen }.ifEmpty { listOf(grips.first()) }
+                    } else grips
                 ChordOptimizationMode.BarreChords -> barres.ifEmpty { listOf(grips.first()) }
                 ChordOptimizationMode.OpenChords -> grips.filter { it.familiarOpen }.ifEmpty {
                     if (grips.first().family != null) barres.ifEmpty { listOf(grips.first()) } else listOf(grips.first())
@@ -196,13 +213,23 @@ object ChordShapeOptimizer {
                 }
             }
         }
+        val preferBarreFor = if (mode == ChordOptimizationMode.Automatic) choices.keys.filter { chord ->
+            (barreOriented || candidates.getValue(chord).first().family != null) &&
+                choices.getValue(chord).any { it.family != null }
+        }.toSet() else emptySet()
+
+        fun gripCost(chord: String, grip: Grip, center: Int): Double =
+            grip.difficulty(mode, preferLowerFrets, preferFamiliarShapes) + grip.regionCost(mode, center) +
+                // A preference rather than a requirement: nearby open chords may still win.
+                (if (chord in preferBarreFor && grip.commonOpen) 2.5 else 0.0)
+
         fun localCost(chord: String, grip: Grip, current: Map<String, Grip>, center: Int): Double =
-            (grip.difficulty(mode, preferLowerFrets, preferFamiliarShapes) + grip.regionCost(mode, center)) * (counts[chord] ?: 1) +
+            gripCost(chord, grip, center) * (counts[chord] ?: 1) +
                 neighbors.getValue(chord).sumOf { (other, count) -> transition(grip, current.getValue(other), movementWeight, mode) * count }
 
         fun total(current: Map<String, Grip>, center: Int): Double =
             current.entries.sumOf { (chord, grip) ->
-                (grip.difficulty(mode, preferLowerFrets, preferFamiliarShapes) + grip.regionCost(mode, center)) * (counts[chord] ?: 1)
+                gripCost(chord, grip, center) * (counts[chord] ?: 1)
             } +
                 edges.entries.sumOf { (edge, count) ->
                     transition(current.getValue(edge.first), current.getValue(edge.second), movementWeight, mode) * count
@@ -214,8 +241,8 @@ object ChordShapeOptimizer {
         var best = choices.mapValues { it.value.first() }
         var bestCost = centers.minOf { total(best, it) }
         for (anchor in centers) {
-            val current = choices.mapValues { (_, variants) ->
-                variants.minBy { it.difficulty(mode, preferLowerFrets, preferFamiliarShapes) + it.regionCost(mode, anchor) + abs(it.position - anchor) * movementWeight }
+            val current = choices.mapValues { (chord, variants) ->
+                variants.minBy { gripCost(chord, it, anchor) + abs(it.position - anchor) * movementWeight }
             }.toMutableMap()
             repeat(5) {
                 for ((chord, variants) in choices) {

@@ -265,6 +265,13 @@ data class ChordShapePreferences(
 // Retain the old global value only as a migration fallback for songs not configured yet.
 private const val CHORD_OPTIMIZATION_MODE = "CHORD_OPTIMIZATION_MODE"
 private fun songOptimizationModeKey(tabId: String) = "$CHORD_OPTIMIZATION_MODE:" + Json.encodeToString(tabId)
+
+/** Build 7 allowed both families at once. Map old preferences to the first option of each radio group. */
+private fun ChordOptimizationMode.singleStyle(): ChordOptimizationMode = when (this) {
+    ChordOptimizationMode.StandardChords -> ChordOptimizationMode.OpenChords
+    ChordOptimizationMode.CompactChords -> ChordOptimizationMode.Triads
+    else -> this
+}
 private fun songLowerFretsKey(tabId: String) = "CHORD_PREFER_LOWER_FRETS:" + Json.encodeToString(tabId)
 private fun songMovementKey(tabId: String) = "CHORD_MINIMIZE_MOVEMENT:" + Json.encodeToString(tabId)
 private fun songFamiliarKey(tabId: String) = "CHORD_PREFER_FAMILIAR:" + Json.encodeToString(tabId)
@@ -299,7 +306,7 @@ class SettingsRepository(private val dataAccess: DataAccess) {
                     .mapKeys { it.key.removePrefix("chord:") },
                 mode = ChordOptimizationMode.entries.firstOrNull { mode ->
                     mode.name == (songMode ?: legacyMode)
-                } ?: ChordOptimizationMode.Automatic,
+                }?.singleStyle() ?: ChordOptimizationMode.Automatic,
                 preferLowerFrets = rows.firstOrNull { it.name == songLowerFretsKey(tabId) }?.value == "true",
                 minimizeMovement = rows.firstOrNull { it.name == songMovementKey(tabId) }?.value?.toBooleanStrictOrNull()
                     ?: ((songMode ?: legacyMode) == ChordOptimizationMode.MinimalMovement.name),
@@ -323,7 +330,7 @@ class SettingsRepository(private val dataAccess: DataAccess) {
         save(shapePrefix(tabId, tuning) + "optimize", enabled.toString())
 
     suspend fun setChordOptimizationMode(tabId: String, mode: ChordOptimizationMode) =
-        save(songOptimizationModeKey(tabId), mode.name)
+        save(songOptimizationModeKey(tabId), mode.singleStyle().name)
 
     suspend fun setPreferLowerFrets(tabId: String, enabled: Boolean) =
         save(songLowerFretsKey(tabId), enabled.toString())
@@ -332,7 +339,7 @@ class SettingsRepository(private val dataAccess: DataAccess) {
     suspend fun setChordPlayingStyle(tabId: String, tuning: ChordTuning, prefs: ChordShapePreferences) =
         dataAccess.upsertPreferences(listOf(
             Preference(shapePrefix(tabId, tuning) + "optimize", prefs.optimize.toString()),
-            Preference(songOptimizationModeKey(tabId), prefs.mode.name),
+            Preference(songOptimizationModeKey(tabId), prefs.mode.singleStyle().name),
             Preference(songLowerFretsKey(tabId), prefs.preferLowerFrets.toString()),
             Preference(songMovementKey(tabId), prefs.minimizeMovement.toString()),
             Preference(songFamiliarKey(tabId), prefs.preferFamiliarShapes.toString()),

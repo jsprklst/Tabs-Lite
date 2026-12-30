@@ -252,7 +252,7 @@ class ChordShapePreferencesTest {
             preferLowerFrets = true, minimizeMovement = true, preferFamiliarShapes = true,
         ))
         val prefs = screen.state.shown().chords.shapePreferences
-        assertEquals(ChordOptimizationMode.CompactChords, prefs.mode)
+        assertEquals(ChordOptimizationMode.Triads, prefs.mode)
         assertEquals(true, prefs.minimizeMovement)
         assertEquals(true, prefs.preferFamiliarShapes)
         screen.viewModel.onSimplifyLevelChange(1)
@@ -261,7 +261,7 @@ class ChordShapePreferencesTest {
         restart()
         val reopened = newTabScreen(first.tabId)
         reopened.tapChord("Am")
-        assertEquals(ChordOptimizationMode.CompactChords, reopened.state.shown().chords.shapePreferences.mode)
+        assertEquals(ChordOptimizationMode.Triads, reopened.state.shown().chords.shapePreferences.mode)
         assertEquals(true, reopened.state.shown().chords.shapePreferences.preferLowerFrets)
         assertEquals(1, reopened.state.shown().chords.simplify.level)
         val other = newTabScreen(second.tabId)

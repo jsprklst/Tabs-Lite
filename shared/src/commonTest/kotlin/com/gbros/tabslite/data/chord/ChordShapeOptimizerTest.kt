@@ -98,7 +98,7 @@ class ChordShapeOptimizerTest {
         assertEquals(moved, ChordShapeOptimizer.choose(listOf("G#m", "A#m", "G#m"), options)["A#m"])
     }
 
-    @Test fun barreOrientedSongMovesOpenChordsToFamiliarBarres() {
+    @Test fun barreOrientedSongCanKeepOpenChordsWhenTheyAreCloser() {
         val fSharp = guitarShape("F#m", "f-sharp-two", listOf(2, 4, 4, 2, 2, 2))
         val bFlat = guitarShape("Bb", "b-flat-one", listOf(-1, 1, 3, 3, 3, 1))
         val openEm = guitarShape("Em", "em-open", listOf(0, 2, 2, 0, 0, 0))
@@ -113,14 +113,26 @@ class ChordShapeOptimizerTest {
         )
         val exercise = listOf("F#m", "Em", "Bb", "G", "F#m")
         val result = ChordShapeOptimizer.choose(exercise, options)
-        assertEquals(barreEm, result["Em"])
-        assertEquals(barreG, result["G"])
+        assertEquals(openEm, result["Em"])
+        assertEquals(openG, result["G"])
 
         // If a suitable barre is missing, keep the open default rather than an odd grip.
         val withoutBarre = options + ("Em" to listOf(openEm))
         assertEquals(openEm, ChordShapeOptimizer.choose(exercise, withoutBarre)["Em"])
         // A manual open grip always wins, even within a barre-oriented song.
         assertEquals(openEm, ChordShapeOptimizer.choose(exercise, options, mapOf("Em" to openEm))["Em"])
+    }
+
+    @Test fun automaticBarreContextCanStillMoveOpenChordsToMidNeckBarres() {
+        val first = guitarShape("G#m", "g-sharp-four", listOf(4, 6, 6, 4, 4, 4))
+        val second = guitarShape("Db", "d-flat-four", listOf(-1, 4, 6, 6, 6, 4))
+        val open = guitarShape("Am", "am-open", listOf(-1, 0, 2, 2, 1, 0))
+        val barre = guitarShape("Am", "am-five", listOf(5, 7, 7, 5, 5, 5))
+        val options = mapOf("G#m" to listOf(first), "Db" to listOf(second), "Am" to listOf(open, barre))
+        val exercise = listOf("G#m", "Am", "Db", "Am", "G#m")
+        assertEquals(barre, ChordShapeOptimizer.choose(exercise, options)["Am"])
+        assertEquals(open, ChordShapeOptimizer.choose(exercise, options, mode = ChordOptimizationMode.OpenChords)["Am"])
+        assertEquals(open, ChordShapeOptimizer.choose(exercise, options, manual = mapOf("Am" to open))["Am"])
     }
 
     @Test fun oneBarreInAnOpenChordSongDoesNotForceEveryChordToBarre() {

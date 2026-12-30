@@ -201,6 +201,25 @@ class TabScreenLayoutTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun versionIsVerticallyCenteredBesideDescriptionAndMetadata() {
+        state = loaded.copy(tab = loaded.tab!!.copy(
+            versionDescription = "No capo", capo = 0, tonalityName = "",
+        ))
+        open()
+        val description = compose.onNodeWithText("No capo", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val details = compose.onNodeWithText("Intermediate · E A D G B E", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val version = compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot()
+        val textCenter = (description.top + details.bottom) / 2
+        val versionCenter = (version.top + version.bottom) / 2
+        assertTrue("description $description above metadata $details", description.bottom <= details.top)
+        assertTrue("the two lines should stay close", details.top - description.bottom <= 4.dp)
+        assertTrue("version $version should be centered over $description and $details",
+            kotlin.math.abs((versionCenter - textCenter).value) <= 2f)
+        assertTrue("version remains at the right edge", version.right > 330.dp)
+    }
+
+    @Test
     fun theHeaderLeavesMostOfTheScreenToTheMusic() {
         open()
         compose.onNodeWithText("Intermediate · Capo 2 · Key: G · E A D G B E").assertIsDisplayed()

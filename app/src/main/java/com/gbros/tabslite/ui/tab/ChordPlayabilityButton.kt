@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -22,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -140,9 +143,15 @@ private fun ShapeStyleDialog(
     onDismiss: () -> Unit,
     onApply: (ChordShapePreferences) -> Unit,
 ) {
-    val sameStyle = prefs.style() == style
-    var first by remember(style) { mutableStateOf(!sameStyle || prefs.mode != ChordOptimizationMode.BarreChords && prefs.mode != ChordOptimizationMode.Funk) }
-    var second by remember(style) { mutableStateOf(!sameStyle || prefs.mode != ChordOptimizationMode.OpenChords && prefs.mode != ChordOptimizationMode.Triads) }
+    // The pair is a single choice. New or previously combined styles start with
+    // Open chords / Triads; an existing individual preference stays selected,
+    // even if optimization was temporarily switched off.
+    var secondSelected by remember(style) {
+        mutableStateOf(
+            (style == ShapeStyle.Standard && prefs.mode == ChordOptimizationMode.BarreChords) ||
+                (style == ShapeStyle.Compact && prefs.mode == ChordOptimizationMode.Funk),
+        )
+    }
     var lower by remember(style) { mutableStateOf(prefs.preferLowerFrets) }
     var movement by remember(style) { mutableStateOf(prefs.minimizeMovement || prefs.mode == ChordOptimizationMode.MinimalMovement) }
     var familiar by remember(style) { mutableStateOf(prefs.preferFamiliarShapes) }
@@ -151,14 +160,18 @@ private fun ShapeStyleDialog(
         title = { Text(stringResource(style.label)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (style == ShapeStyle.Standard || style == ShapeStyle.Compact) {
+                if (style == ShapeStyle.Automatic) {
+                    Text(stringResource(R.string.chord_style_automatic_description), style = MaterialTheme.typography.bodyMedium)
+                } else {
                     Text(stringResource(R.string.chord_style_shapes), style = MaterialTheme.typography.labelLarge)
-                    StyleCheck(if (style == ShapeStyle.Standard) R.string.chord_optimization_open else R.string.chord_optimization_triads,
-                        first) { first = it }
-                    StyleCheck(if (style == ShapeStyle.Standard) R.string.chord_optimization_barre else R.string.chord_optimization_funk,
-                        second) { second = it }
-                    HorizontalDivider()
+                    Column(Modifier.selectableGroup()) {
+                        val firstLabel = if (style == ShapeStyle.Standard) R.string.chord_optimization_open else R.string.chord_optimization_triads
+                        val secondLabel = if (style == ShapeStyle.Standard) R.string.chord_optimization_barre else R.string.chord_optimization_funk
+                        StyleRadio(firstLabel, checked = !secondSelected) { secondSelected = false }
+                        StyleRadio(secondLabel, checked = secondSelected) { secondSelected = true }
+                    }
                 }
+                HorizontalDivider()
                 Text(stringResource(R.string.chord_style_preferences), style = MaterialTheme.typography.labelLarge)
                 StyleCheck(R.string.chord_prefer_lower_frets, lower) { lower = it }
                 StyleCheck(R.string.chord_style_min_movement, movement) { movement = it }
@@ -167,20 +180,11 @@ private fun ShapeStyleDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = style == ShapeStyle.Automatic || first || second,
                 onClick = {
                     val mode = when (style) {
-                        ShapeStyle.Standard -> when {
-                            first && second -> ChordOptimizationMode.StandardChords
-                            first -> ChordOptimizationMode.OpenChords
-                            else -> ChordOptimizationMode.BarreChords
-                        }
-                        ShapeStyle.Compact -> when {
-                            first && second -> ChordOptimizationMode.CompactChords
-                            first -> ChordOptimizationMode.Triads
-                            else -> ChordOptimizationMode.Funk
-                        }
-                        ShapeStyle.Automatic -> if (movement && prefs.mode == ChordOptimizationMode.MinimalMovement) ChordOptimizationMode.MinimalMovement else ChordOptimizationMode.Automatic
+                        ShapeStyle.Standard -> if (secondSelected) ChordOptimizationMode.BarreChords else ChordOptimizationMode.OpenChords
+                        ShapeStyle.Compact -> if (secondSelected) ChordOptimizationMode.Funk else ChordOptimizationMode.Triads
+                        ShapeStyle.Automatic -> ChordOptimizationMode.Automatic
                         ShapeStyle.Default -> ChordOptimizationMode.Automatic
                     }
                     onApply(prefs.copy(optimize = true, mode = mode, preferLowerFrets = lower,
@@ -190,6 +194,20 @@ private fun ShapeStyleDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
+}
+
+/** Each standard or compact group has exactly one selected option. */
+@Composable
+private fun StyleRadio(@StringRes label: Int, checked: Boolean, onSelect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp)
+            .selectable(selected = checked, role = Role.RadioButton, onClick = onSelect),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RadioButton(selected = checked, onClick = null)
+        Text(stringResource(label))
+    }
 }
 
 @Composable

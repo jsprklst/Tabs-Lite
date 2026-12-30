@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import androidx.compose.ui.Modifier
@@ -241,7 +242,7 @@ class ChordShapeActionTest {
     }
 
     @Test
-    fun compactStyleCanIncludeTriadsAndFunkTogether() {
+    fun compactStyleRequiresExactlyOneChoiceAndKeepsOptionalPreferences() {
         val prefs = mutableStateOf(com.gbros.tabslite.data.ChordShapePreferences())
         compose.setContent {
             AppTheme {
@@ -254,14 +255,84 @@ class ChordShapeActionTest {
         }
         compose.onNodeWithText("Chords").performClick()
         compose.onNodeWithText("Compact chords").performClick()
+        val triads = compose.onNodeWithText("Triads (three strings)")
+        val funk = compose.onNodeWithText("Funk (four strings)")
+        triads.assertIsSelected()
+        funk.assertIsNotSelected()
+        funk.performClick()
+        triads.assertIsNotSelected()
+        funk.assertIsSelected()
+        funk.performClick()
+        funk.assertIsSelected()
         compose.onNodeWithText("Prefer lower frets").performClick()
-        compose.onNodeWithText("Minimize hand movement").performClick()
+        compose.onNodeWithText("Prioritize minimal movement").performClick()
         compose.onNodeWithText("Done").performClick()
         compose.runOnIdle {
-            assertEquals(ChordOptimizationMode.CompactChords, prefs.value.mode)
+            assertEquals(ChordOptimizationMode.Funk, prefs.value.mode)
             assertEquals(true, prefs.value.optimize)
             assertEquals(true, prefs.value.preferLowerFrets)
             assertEquals(true, prefs.value.minimizeMovement)
         }
+    }
+
+    @Test
+    fun automaticWorksWithoutSelectingAnyOptionalPreferences() {
+        val prefs = mutableStateOf(com.gbros.tabslite.data.ChordShapePreferences())
+        compose.setContent {
+            AppTheme {
+                ChordPlayabilityButton(
+                    state = TabUiState(chords = TabChordsUiState(canOptimizeShapes = true, shapePreferences = prefs.value)),
+                    actions = TabChordActions(onChordPlayingStyleChanged = { prefs.value = it }),
+                    onSimplify = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Chords").performClick()
+        compose.onNodeWithText("Original shapes").assertIsDisplayed()
+        compose.onNodeWithText("Automatic").performClick()
+        compose.onNodeWithText("Original shapes").assertDoesNotExist()
+        compose.onNodeWithText("Select the most comfortable chord shapes.").assertIsDisplayed()
+        compose.onNodeWithText("Optimization preferences (optional)").assertIsDisplayed()
+        val lower = compose.onNodeWithText("Prefer lower frets")
+        lower.performClick()
+        compose.onNodeWithText("Select the most comfortable chord shapes.").assertIsDisplayed()
+        lower.performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.runOnIdle {
+            assertEquals(ChordOptimizationMode.Automatic, prefs.value.mode)
+            assertEquals(true, prefs.value.optimize)
+            assertEquals(false, prefs.value.preferLowerFrets)
+            assertEquals(false, prefs.value.minimizeMovement)
+            assertEquals(false, prefs.value.preferFamiliarShapes)
+        }
+    }
+
+    @Test
+    fun standardStyleUsesOneRadioChoice() {
+        val prefs = mutableStateOf(com.gbros.tabslite.data.ChordShapePreferences())
+        compose.setContent {
+            AppTheme {
+                ChordPlayabilityButton(
+                    state = TabUiState(chords = TabChordsUiState(canOptimizeShapes = true, shapePreferences = prefs.value)),
+                    actions = TabChordActions(onChordPlayingStyleChanged = { prefs.value = it }),
+                    onSimplify = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Chords").performClick()
+        compose.onNodeWithText("Standard chords").performClick()
+        val open = compose.onNodeWithText("Open chords")
+        val barre = compose.onNodeWithText("Barré chords")
+        open.assertIsSelected()
+        barre.assertIsNotSelected()
+        barre.performClick()
+        open.assertIsNotSelected()
+        barre.assertIsSelected()
+        compose.onNodeWithText("Done").performClick()
+        compose.runOnIdle { assertEquals(ChordOptimizationMode.BarreChords, prefs.value.mode) }
+        compose.onNodeWithText("Chords").performClick()
+        compose.onNodeWithText("Standard chords").performClick()
+        barre.assertIsSelected()
+        open.assertIsNotSelected()
     }
 }
