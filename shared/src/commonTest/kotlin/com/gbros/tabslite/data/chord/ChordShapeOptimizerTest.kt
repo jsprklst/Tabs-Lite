@@ -359,4 +359,117 @@ class ChordShapeOptimizerTest {
         assertEquals(ebm, ChordShapeOptimizer.choose(noCapoSequence, noCapoOptions, manual = mapOf("Ebm" to ebm))["Ebm"])
     }
 
+    /** Independent chord-transition exercise, not a transcription of any song. */
+    private fun midNeckOptions() = linkedMapOf(
+        "Ab" to listOf(guitarShape("Ab", "ab-four", listOf(4, 6, 6, 5, 4, 4))),
+        "Cm" to listOf(guitarShape("Cm", "cm-three", listOf(-1, 3, 5, 5, 4, 3))),
+        "Gm" to listOf(guitarShape("Gm", "gm-three", listOf(3, 5, 5, 3, 3, 3))),
+        "Fm" to listOf(guitarShape("Fm", "fm-one", listOf(1, 3, 3, 1, 1, 1))),
+        "Bb" to listOf(guitarShape("Bb", "bb-one", listOf(-1, 1, 3, 3, 3, 1))),
+        "Dm" to listOf(
+            guitarShape("Dm", "dm-open", listOf(-1, -1, 0, 2, 3, 1)),
+            guitarShape("Dm", "dm-five", listOf(-1, 5, 7, 7, 6, 5)),
+            guitarShape("Dm", "dm-ten", listOf(10, 12, 12, 10, 10, 10)),
+        ),
+        "Em" to listOf(
+            guitarShape("Em", "em-open", listOf(0, 2, 2, 0, 0, 0)),
+            guitarShape("Em", "em-seven", listOf(-1, 7, 9, 9, 8, 7)),
+            guitarShape("Em", "em-twelve", listOf(12, 14, 14, 12, 12, 12)),
+        ),
+        "Am" to listOf(
+            guitarShape("Am", "am-open", listOf(-1, 0, 2, 2, 1, 0)),
+            guitarShape("Am", "am-five", listOf(5, 7, 7, 5, 5, 5)),
+        ),
+        "G" to listOf(
+            guitarShape("G", "g-open", listOf(3, 2, 0, 0, 0, 3)),
+            guitarShape("G", "g-three", listOf(3, 5, 5, 4, 3, 3)),
+            guitarShape("G", "g-ten", listOf(-1, 10, 12, 12, 12, 10)),
+        ),
+    )
+
+    private fun midNeckExercise() =
+        listOf("Ab", "Dm", "Cm", "Em", "Gm", "Am", "Ab", "G", "Cm", "Fm", "Bb", "Cm", "Ab", "Gm", "Cm")
+
+    @Test fun automaticRecognizesMidNeckBarreStyleWithCapoRelativeGrips() {
+        val options = midNeckOptions()
+        val sequence = midNeckExercise()
+        for (mode in listOf(ChordOptimizationMode.Automatic, ChordOptimizationMode.BarreChords)) {
+            val chosen = ChordShapeOptimizer.choose(sequence, options, mode = mode)
+            for (name in listOf("Dm", "Em", "Am", "G")) {
+                assertEquals(options.getValue(name)[1], chosen[name], name)
+            }
+        }
+        val open = ChordShapeOptimizer.choose(sequence, options, mode = ChordOptimizationMode.OpenChords)
+        for (name in listOf("Dm", "Em", "Am", "G")) {
+            assertEquals(options.getValue(name).first(), open[name], name)
+        }
+    }
+
+    @Test fun automaticStillUsesOpenGripInTheLowPositionPartOfAMixedExercise() {
+        val options = midNeckOptions()
+        // The same chord set, but Em is surrounded by first-position grips.
+        val sequence = listOf("Ab", "Dm", "Cm", "Am", "Gm", "G", "Ab", "Cm", "Gm", "Fm", "Em", "Bb", "Cm", "Ab", "Gm", "Cm")
+        val automatic = ChordShapeOptimizer.choose(sequence, options)
+        val barre = ChordShapeOptimizer.choose(sequence, options, mode = ChordOptimizationMode.BarreChords)
+        val open = ChordShapeOptimizer.choose(sequence, options, mode = ChordOptimizationMode.OpenChords)
+        assertEquals(options.getValue("Em").first(), automatic["Em"])
+        assertEquals(options.getValue("Em")[1], barre["Em"])
+        assertEquals(options.getValue("Am")[1], automatic["Am"])
+        assertEquals(options.getValue("Am").first(), open["Am"])
+        assertEquals(options.getValue("Am").first(), ChordShapeOptimizer.choose(sequence, options,
+            manual = mapOf("Am" to options.getValue("Am").first()))["Am"])
+    }
+
+    @Test fun automaticKeepsAnOpenChordExerciseOpen() {
+        val options = linkedMapOf(
+            "C" to listOf(guitarShape("C", "c-open", listOf(-1, 3, 2, 0, 1, 0)),
+                guitarShape("C", "c-three", listOf(-1, 3, 5, 5, 5, 3))),
+            "G" to midNeckOptions().getValue("G"),
+            "Am" to midNeckOptions().getValue("Am"),
+            "D" to listOf(guitarShape("D", "d-open", listOf(-1, -1, 0, 2, 3, 2)),
+                guitarShape("D", "d-five", listOf(-1, 5, 7, 7, 7, 5))),
+        )
+        val sequence = listOf("D", "C", "Am", "G", "C", "D", "G")
+        val automatic = ChordShapeOptimizer.choose(sequence, options)
+        assertEquals(options.mapValues { it.value.first() }, automatic)
+        assertEquals(automatic, ChordShapeOptimizer.choose(sequence, options, mode = ChordOptimizationMode.OpenChords))
+        assertTrue(automatic != ChordShapeOptimizer.choose(sequence, options, mode = ChordOptimizationMode.BarreChords))
+    }
+
+    @Test fun sameExerciseWithoutCapoKeepsStandardBarresAndHonorsLowerFrets() {
+        // Removing capo 3 transposes the exercise up three semitones.
+        val transpose = mapOf("Ab" to "B", "Cm" to "Ebm", "Gm" to "Bbm", "Fm" to "Abm", "Bb" to "Db",
+            "Dm" to "Fm", "Em" to "Gm", "Am" to "Cm", "G" to "Bb")
+        val sequence = midNeckExercise().map { transpose.getValue(it) }
+        val options = linkedMapOf(
+            "B" to listOf(guitarShape("B", "b-two", listOf(-1, 2, 4, 4, 4, 2)),
+                guitarShape("B", "b-seven", listOf(7, 9, 9, 8, 7, 7))),
+            "Ebm" to listOf(guitarShape("Ebm", "ebm-one", listOf(-1, -1, 1, 3, 4, 2)),
+                guitarShape("Ebm", "ebm-six", listOf(-1, 6, 8, 8, 7, 6))),
+            "Bbm" to listOf(guitarShape("Bbm", "bbm-one", listOf(-1, 1, 3, 3, 2, 1)),
+                guitarShape("Bbm", "bbm-six", listOf(6, 8, 8, 6, 6, 6))),
+            "Abm" to listOf(guitarShape("Abm", "abm-four", listOf(4, 6, 6, 4, 4, 4))),
+            "Db" to listOf(guitarShape("Db", "db-four", listOf(-1, 4, 6, 6, 6, 4))),
+            "Fm" to listOf(guitarShape("Fm", "fm-one", listOf(1, 3, 3, 1, 1, 1)),
+                guitarShape("Fm", "fm-eight", listOf(-1, 8, 10, 10, 9, 8))),
+            "Gm" to listOf(guitarShape("Gm", "gm-three", listOf(3, 5, 5, 3, 3, 3)),
+                guitarShape("Gm", "gm-ten", listOf(-1, 10, 12, 12, 11, 10))),
+            "Cm" to listOf(guitarShape("Cm", "cm-three", listOf(-1, 3, 5, 5, 4, 3)),
+                guitarShape("Cm", "cm-eight", listOf(8, 10, 10, 8, 8, 8))),
+            "Bb" to listOf(guitarShape("Bb", "bb-one", listOf(-1, 1, 3, 3, 3, 1)),
+                guitarShape("Bb", "bb-six", listOf(6, 8, 8, 7, 6, 6))),
+        )
+        for (lower in listOf(false, true)) {
+            val automatic = ChordShapeOptimizer.choose(sequence, options, preferLowerFrets = lower)
+            val barre = ChordShapeOptimizer.choose(sequence, options, mode = ChordOptimizationMode.BarreChords, preferLowerFrets = lower)
+            assertEquals(barre, automatic)
+            assertEquals(options.getValue("Ebm")[1], automatic["Ebm"])
+            if (lower) {
+                assertEquals(options.getValue("B").first(), automatic["B"])
+                assertEquals(options.getValue("Bbm").first(), automatic["Bbm"])
+                assertEquals(options.getValue("Fm").first(), automatic["Fm"])
+            }
+        }
+    }
+
 }

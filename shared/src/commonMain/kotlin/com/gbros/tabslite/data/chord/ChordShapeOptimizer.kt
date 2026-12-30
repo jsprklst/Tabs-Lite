@@ -15,6 +15,12 @@ object ChordShapeOptimizer {
 
     // Prefer the usual lower-neck barre positions without imposing a hard fret limit.
     private const val PREFERRED_BARRE_MAX_FRET = 7
+    // A standard closed grip is often easier to slide than to release and rebuild
+    // around the nut or capo. Keep these preferences soft, not hard filters.
+    private const val MID_NECK_BARRE_DISTANCE = 4
+    private const val MID_NECK_OPEN_COST = 12.0
+    private const val OPEN_BARRE_SWITCH_COST = 3.0
+    private const val BARRE_SLIDE_WEIGHT = 0.65
 
     private fun movementWeight(mode: ChordOptimizationMode, minimizeMovement: Boolean = false): Double =
         if (minimizeMovement || mode == ChordOptimizationMode.MinimalMovement) 5.0 else 2.5
@@ -148,8 +154,15 @@ object ChordShapeOptimizer {
         }
     }
 
-    private fun transition(a: Grip, b: Grip, movementWeight: Double, mode: ChordOptimizationMode): Double {
-        val shift = abs(a.position - b.position) * movementWeight
+    private fun transition(
+        a: Grip, b: Grip, movementWeight: Double, mode: ChordOptimizationMode,
+        midNeckBarreContext: Boolean = false,
+    ): Double {
+        val bothBarres = a.family != null && b.family != null
+        val shift = abs(a.position - b.position) * movementWeight *
+            (if (midNeckBarreContext && bothBarres) BARRE_SLIDE_WEIGHT else 1.0)
+        val styleSwitch = if (midNeckBarreContext &&
+            ((a.family != null && b.commonOpen) || (b.family != null && a.commonOpen))) OPEN_BARRE_SWITCH_COST else 0.0
         // Reward fingers that stay on exactly the same string and fret.
         val anchors = a.fingers.entries.sumOf { (finger, positions) ->
             val same = b.fingers[finger].orEmpty()
@@ -157,7 +170,7 @@ object ChordShapeOptimizer {
         }
         // A familiar E- or A-family grip can be moved or adjusted with little finger rearrangement.
         val familiarTransition = if (a.family != null && a.family == b.family) 0.5 else 0.0
-        return shift - anchors.coerceAtMost(3) * 0.2 - familiarTransition +
+        return shift + styleSwitch - anchors.coerceAtMost(3) * 0.2 - familiarTransition +
             (if (mode == ChordOptimizationMode.Funk || mode == ChordOptimizationMode.CompactChords) a.funkTransitionCost(b) else 0.0)
     }
 
@@ -189,6 +202,19 @@ object ChordShapeOptimizer {
         }
         val barreOriented = barreCount >= 2 && (barreCount * 2 >= initial.size ||
             (knownOccurrences > 0 && barreOccurrences * 2 >= knownOccurrences))
+        // Find the typical playing position from the actual default/selected barre
+        // anchors, weighted by occurrences. First-position barre songs can still
+        // benefit from open chords; a mid-neck closed-grip song has different costs.
+        val weightedBarres = candidates.entries.mapNotNull { (chord, grips) ->
+            grips.first().takeIf { it.family != null }?.let { it.position to maxOf(1, counts[chord] ?: 0) }
+        }.sortedBy { it.first }
+        val totalBarreWeight = weightedBarres.sumOf { it.second }
+        var cumulativeBarreWeight = 0
+        val barreCenter = weightedBarres.firstOrNull { (_, weight) ->
+            cumulativeBarreWeight += weight
+            cumulativeBarreWeight * 2 >= totalBarreWeight
+        }?.first ?: 0
+        val midNeckBarreContext = mode == ChordOptimizationMode.Automatic && barreOriented && barreCenter >= 3
         val choices = candidates.mapValues { (_, grips) ->
             // Keep conventional movable shapes in barre-oriented songs, but allow
             // common open grips when they make the surrounding transitions easier.
@@ -229,21 +255,31 @@ object ChordShapeOptimizer {
                 choices.getValue(chord).any { it.family != null }
         }.toSet() else emptySet()
 
+        val nearbyBarreFor = if (midNeckBarreContext) preferBarreFor.filter { chord ->
+            choices.getValue(chord).any { it.family != null && abs(it.position - barreCenter) <= MID_NECK_BARRE_DISTANCE }
+        }.toSet() else emptySet()
+
         fun gripCost(chord: String, grip: Grip, center: Int): Double =
             grip.difficulty(mode, preferLowerFrets) + grip.regionCost(mode, center) +
-                // A preference rather than a requirement: nearby open chords may still win.
-                (if (chord in preferBarreFor && grip.commonOpen) 1.5 else 0.0)
+                // Stay in a movable family when it is within the song's region.
+                // Open grips remain candidates: e.g. a nearby first-position passage
+                // can still outweigh the preference. Manual choices are unchanged.
+                (if (grip.commonOpen && chord in nearbyBarreFor) MID_NECK_OPEN_COST
+                else if (grip.commonOpen && chord in preferBarreFor) 1.5 else 0.0)
+
+        fun moveCost(a: Grip, b: Grip): Double =
+            transition(a, b, movementWeight, mode, midNeckBarreContext && !minimizeMovement)
 
         fun localCost(chord: String, grip: Grip, current: Map<String, Grip>, center: Int): Double =
             gripCost(chord, grip, center) * (counts[chord] ?: 1) +
-                neighbors.getValue(chord).sumOf { (other, count) -> transition(grip, current.getValue(other), movementWeight, mode) * count }
+                neighbors.getValue(chord).sumOf { (other, count) -> moveCost(grip, current.getValue(other)) * count }
 
         fun total(current: Map<String, Grip>, center: Int): Double =
             current.entries.sumOf { (chord, grip) ->
                 gripCost(chord, grip, center) * (counts[chord] ?: 1)
             } +
                 edges.entries.sumOf { (edge, count) ->
-                    transition(current.getValue(edge.first), current.getValue(edge.second), movementWeight, mode) * count
+                    moveCost(current.getValue(edge.first), current.getValue(edge.second)) * count
                 }
 
         // Evaluate playing regions jointly with the chosen grips. The region is not predetermined
