@@ -1907,8 +1907,7 @@ class TabViewModel(
         val id = ui.tab?.tabId ?: return
         val tuning = ui.chords.tuning ?: return
         if (!detail.canChooseShape || (variationId != null && detail.variations.none { it.varId == variationId })) return
-        val savedId = variationId?.takeUnless { it == detail.resetShapeId }
-        viewModelScope.launch { settings.setChordShape(id, tuning, ChordLookup.lookupName(detail.chord), savedId) }
+        viewModelScope.launch { settings.setChordShape(id, tuning, ChordLookup.lookupName(detail.chord), variationId) }
     }
 
     /** Reset every saved grip for this song and tuning without changing optimization settings. */

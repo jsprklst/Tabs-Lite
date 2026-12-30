@@ -70,3 +70,14 @@ internal fun snapPinnedChordScale(requested: Float, width: Float, cardWidth: Flo
         .filter { it in 0.5f..1.25f }
     return fits.minByOrNull { kotlin.math.abs(it - safe) } ?: safe
 }
+
+
+/** Fit one more card only if it requires at most a 4% width reduction.
+ * Use integer pixels, matching the layout's rounded card and gap widths. */
+internal fun nearFitChordCardWidth(available: Int, cardWidth: Int, gap: Int): Int {
+    if (available <= 0 || cardWidth <= 0 || gap < 0) return cardWidth
+    val currentCount = ((available + gap) / (cardWidth + gap)).coerceAtLeast(1)
+    val nextCount = currentCount + 1
+    val nextWidth = (available - (nextCount - 1) * gap) / nextCount
+    return if (nextWidth in 1 until cardWidth && nextWidth >= cardWidth * 0.96f) nextWidth else cardWidth
+}

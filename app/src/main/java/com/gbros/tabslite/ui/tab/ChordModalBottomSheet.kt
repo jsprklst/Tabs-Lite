@@ -164,7 +164,7 @@ fun ChordModalBottomSheet(
     }
     if (docked) {
         val extraHeaderHeight = (if (onSongChordSelected != null && songChords.isNotEmpty()) 48.dp else 0.dp) +
-            (if (onResetAllChordShapes != null) 48.dp else 0.dp)
+            (if (onChordShapeSelected != null) 22.dp else 0.dp)
         ChordDetailsPanel(onDismiss = onDismiss, modifier = modifier, extraHeaderHeight = extraHeaderHeight, content = content)
         return
     }
@@ -295,6 +295,8 @@ private fun ChordDetailsContent(
             onSimplifyClick = onSimplifyClick,
             notation = notation,
             onNotationChange = onNotationChange,
+            savedShapeCount = savedShapeCount,
+            onResetAllChordShapes = onResetAllChordShapes,
         )
     }
     Column {
@@ -327,9 +329,6 @@ private fun ChordDetailsContent(
                 instruments = instrumentOptions,
                 tunings = tuningOptions,
             )
-            if (onResetAllChordShapes != null) {
-                ResetAllChordShapesButton(savedShapeCount, onResetAllChordShapes)
-            }
             if (headerEnd == null) settingsButton()
         }
         if (headerEnd != null) {
@@ -509,28 +508,18 @@ private fun ChordModalBottomSheetClosedPreview() {
 
 /** A song-wide reset is deliberate; cancel keeps every saved shape unchanged. */
 @Composable
-internal fun ResetAllChordShapesButton(savedShapeCount: Int, onReset: () -> Unit) {
-    var confirming by remember { mutableStateOf(false) }
-    TextButton(enabled = savedShapeCount > 0, onClick = { confirming = true }) {
-        Text(stringResource(R.string.chord_reset_all_shapes), maxLines = 1)
-    }
-    if (confirming && savedShapeCount > 0) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text(stringResource(R.string.chord_reset_all_title)) },
-            text = { Text(stringResource(R.string.chord_reset_all_message)) },
-            confirmButton = {
-                TextButton(onClick = { confirming = false; onReset() }) {
-                    Text(stringResource(R.string.chord_reset_all_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirming = false }) {
-                    Text(stringResource(R.string.generic_action_cancel))
-                }
-            },
-        )
-    }
+internal fun ResetAllChordShapesConfirmation(onDismiss: () -> Unit, onReset: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.chord_reset_all_title)) },
+        text = { Text(stringResource(R.string.chord_reset_all_message)) },
+        confirmButton = {
+            TextButton(onClick = onReset) { Text(stringResource(R.string.chord_reset_all_confirm)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.generic_action_cancel)) }
+        },
+    )
 }
 
 /** One compact, scrollable strip of the song's chords; selecting another keeps the sheet open. */

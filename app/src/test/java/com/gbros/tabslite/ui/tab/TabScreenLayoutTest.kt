@@ -149,14 +149,19 @@ class TabScreenLayoutTest {
         open()
         val handle = compose.onNodeWithContentDescription("Height of the pinned chords")
         handle.assertIsDisplayed()
+        compose.onNodeWithContentDescription("Adaptive chords").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Open full-screen chord overview").assertIsDisplayed()
         state = loaded
         compose.waitForIdle()
         handle.assertIsDisplayed()
+        compose.onNodeWithContentDescription("Adaptive chords").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Open full-screen chord overview").assertDoesNotExist()
         compose.onNodeWithContentDescription("Chord diagram size").assertDoesNotExist()
     }
 
     @Test
     fun chordOverviewFullScreenKeepsChordControlsAndCanCollapse() {
+        state = loaded.copy(chords = loaded.chords.copy(pinnedInPortrait = true))
         var transpositions = 0
         var simplified = false
         open(chordActions = TabChordActions(

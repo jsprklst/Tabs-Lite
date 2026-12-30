@@ -27,18 +27,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.ui.theme.AppTheme
-import kotlinx.coroutines.flow.collect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 /** A horizontal pager of [pageCount] pages drawn by [content], with dots and an optional [pageCounter] below, read out as [pageDescription]. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -51,7 +47,7 @@ fun HorizontalIndicatorPager(
     initialPage: Int = 0,
     // Null while a manual selection is active: its asynchronous save must not scroll the pager.
     targetPage: Int? = null,
-    onPageSettled: ((Int) -> Unit)? = null,
+    actions: (@Composable (page: Int, scrollToPage: (Int) -> Unit) -> Unit)? = null,
     content: @Composable PagerScope.(page: Int) -> Unit,
 ) {
     Column(
@@ -61,22 +57,11 @@ fun HorizontalIndicatorPager(
     ) {
         val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { pageCount })
         val indicatorScrollState = rememberLazyListState()
-        val onSettled by rememberUpdatedState(onPageSettled)
-        var lastSettledPage by remember(pagerState) { mutableIntStateOf(pagerState.settledPage) }
-
-        // Resetting or choosing a preset may move the diagram. That is not a user's manual choice.
+        val scope = rememberCoroutineScope()
+        // Programmatic changes track the preferred grip; browsing does not save anything.
         LaunchedEffect(pagerState, targetPage) {
             if (targetPage != null && targetPage in 0 until pageCount && targetPage != pagerState.settledPage) {
-                lastSettledPage = targetPage
                 pagerState.scrollToPage(targetPage)
-            }
-        }
-        LaunchedEffect(pagerState) {
-            snapshotFlow { pagerState.settledPage }.collect { index ->
-                if (index != lastSettledPage) {
-                    lastSettledPage = index
-                    onSettled?.invoke(index)
-                }
             }
         }
 
@@ -119,7 +104,7 @@ fun HorizontalIndicatorPager(
                             liveRegion = LiveRegionMode.Polite
                         }
                     }
-                    .width(((6 + 16) * 2 + 3 * (10 + 16)).dp)
+                    .width(if (actions != null) 80.dp else ((6 + 16) * 2 + 3 * (10 + 16)).dp)
                     // the height of the biggest dot: halfway through switching pages, the dot growing and the one
                     // shrinking are both smaller than that, which made the whole card shift up and back
                     .height((10 + 16).dp),
@@ -156,6 +141,9 @@ fun HorizontalIndicatorPager(
                         liveRegion = LiveRegionMode.Polite
                     },
                 )
+            }
+            if (pageCount > 0) actions?.invoke(pagerState.settledPage) { index ->
+                if (index in 0 until pageCount) scope.launch { pagerState.scrollToPage(index) }
             }
         }
     }

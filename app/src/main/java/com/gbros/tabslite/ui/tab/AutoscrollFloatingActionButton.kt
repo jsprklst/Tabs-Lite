@@ -126,19 +126,14 @@ fun AutoscrollFloatingActionButton(
     revealed: Boolean = false,
     /** Whether its end is the screen's, where it keeps clear of the navigation bar and cutouts, rather than a panel's */
     atScreenEnd: Boolean = true,
-    /** Independent of timed/microphone scrolling; null hides it when there is no pinned chord strip. */
-    adaptiveChords: Boolean = false,
-    onAdaptiveChordsChanged: ((Boolean) -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val buttonIsTouched by interactionSource.collectIsPressedAsState()
-    val adaptiveInteractionSource = remember { MutableInteractionSource() }
-    val adaptiveIsTouched by adaptiveInteractionSource.collectIsPressedAsState()
     var sliderIsTouched by remember { mutableStateOf(false) }
     val layoutDirection = LocalLayoutDirection.current
 
     val targetOpacity = when {
-        buttonIsTouched || sliderIsTouched || adaptiveIsTouched || paused -> 1f
+        buttonIsTouched || sliderIsTouched || paused -> 1f
         revealed -> 1f
         else -> runningOpacity
     }
@@ -219,20 +214,6 @@ fun AutoscrollFloatingActionButton(
                                 .semantics { contentDescription = speedDescription }
                         )
                     }
-                }
-            }
-
-            // Just below the speed slider; while paused it remains accessible for manual scrolling.
-            if (onAdaptiveChordsChanged != null) {
-                FilledIconToggleButton(
-                    checked = adaptiveChords,
-                    onCheckedChange = onAdaptiveChordsChanged,
-                    interactionSource = adaptiveInteractionSource,
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_adaptive_chords),
-                        contentDescription = stringResource(R.string.adaptive_chords),
-                    )
                 }
             }
 

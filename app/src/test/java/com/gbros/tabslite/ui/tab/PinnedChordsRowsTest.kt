@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
@@ -203,11 +205,61 @@ class PinnedChordsRowsTest {
         compose.runOnIdle { assertEquals(listOf(1), saves) }
         handle().performTouchInput { click() }
         compose.onNodeWithText("C").assertDoesNotExist()
-        open.performClick()
-        compose.onNodeWithText("C").assertIsDisplayed()
-        exit.performClick()
-        compose.onNodeWithText("C").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(listOf(1, 0), saves) }
+        open.assertDoesNotExist()
+        handle().performTouchInput { click() }
+        open.assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(1, 0, 1), saves) }
+    }
+
+    @Test
+    fun adaptiveAndFullScreenButtonsDisappearWhenCollapsed() {
+        var adaptive by mutableStateOf(false)
+        compose.setContent {
+            AppTheme {
+                PinnedChords(
+                    chords = listOf(SampleAm), instrument = Instrument.Guitar,
+                    chosenRows = saved, resizable = true,
+                    onRowsChange = { saved = it },
+                    adaptiveChords = adaptive,
+                    onAdaptiveChordsChanged = { adaptive = it },
+                    onFullScreenRequested = {},
+                )
+            }
+        }
+        val filter = compose.onNodeWithContentDescription("Adaptive chords")
+        val open = compose.onNodeWithContentDescription("Open full-screen chord overview")
+        filter.assertIsOff()
+        filter.performClick().assertIsOn()
+        handle().performTouchInput { click() }
+        filter.assertDoesNotExist()
+        open.assertDoesNotExist()
+        handle().assertIsDisplayed()
+        handle().performTouchInput { click() }
+        filter.assertIsOn()
+        open.assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h891dp-port")
+    fun nearFittingFourGuitarCardsDoNotWrapIntoAnExtraRow() {
+        val names = listOf("Am", "Em", "C", "D", "E", "F", "G", "A")
+        saved = 1
+        compose.setContent {
+            AppTheme {
+                PinnedChords(
+                    chords = names.map { SampleAm.copy(chordId = it, varId = it) },
+                    instrument = Instrument.Guitar, chosenRows = saved, resizable = true,
+                    maxHeight = 700.dp, onFullScreenRequested = {},
+                    onRowsChange = { saved = it; saves += it },
+                )
+            }
+        }
+        drag(680.dp)
+        assertEquals(2, saved)
+        assertEquals(2, rows(names))
+        val first = compose.onNodeWithText("Am").getUnclippedBoundsInRoot().top
+        assertEquals(first, compose.onNodeWithText("D").getUnclippedBoundsInRoot().top)
+        assertEquals(listOf(2), saves)
     }
 
     @Test

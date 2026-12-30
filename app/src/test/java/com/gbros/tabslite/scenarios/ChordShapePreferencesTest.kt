@@ -44,6 +44,8 @@ class ChordShapePreferencesTest {
         assertEquals(default, other.state.shown().chords.pinnedVariations.single().varId)
 
         reopened.viewModel.onChordShapeSelected(default)
+        assertEquals(default, reopened.state.shown().chordDetails!!.manualShapeId)
+        reopened.viewModel.onChordShapeSelected(null)
         assertNull(reopened.state.shown().chordDetails!!.manualShapeId)
         assertEquals(default, reopened.state.shown().chords.pinnedVariations.single().varId)
         assertEquals(0, reopened.state.shown().chordDetails!!.savedShapeCount)
@@ -89,8 +91,7 @@ class ChordShapePreferencesTest {
 
         // Returning just Am to its optimized baseline must not clear the saved Bm.
         screen.tapChord("Am")
-        val amBaseline = screen.state.shown().chordDetails!!.resetShapeId!!
-        screen.viewModel.onChordShapeSelected(amBaseline)
+        screen.viewModel.onChordShapeSelected(null)
         assertEquals(setOf("Bm"), screen.state.shown().chords.manuallySavedChords)
         assertEquals(1, screen.state.shown().chordDetails!!.savedShapeCount)
         assertNull(screen.state.shown().chordDetails!!.manualShapeId)
@@ -125,7 +126,7 @@ class ChordShapePreferencesTest {
         screen.viewModel.onChordShapeSelected(farther)
         assertEquals(farther, screen.state.shown().chordDetails!!.preferredShapeId)
         assertEquals(nearer, screen.state.shown().chordDetails!!.resetShapeId)
-        screen.viewModel.onChordShapeSelected(nearer)
+        screen.viewModel.onChordShapeSelected(null)
         assertEquals(nearer, screen.state.shown().chordDetails!!.preferredShapeId)
         assertNull(screen.state.shown().chordDetails!!.manualShapeId)
         assertEquals(0, screen.state.shown().chordDetails!!.savedShapeCount)

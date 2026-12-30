@@ -51,8 +51,11 @@ fun ChordSettingsButton(
     onNotationChange: (ChordNotation) -> Unit,
     modifier: Modifier = Modifier,
     initiallyExpanded: Boolean = false,
+    savedShapeCount: Int = 0,
+    onResetAllChordShapes: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(initiallyExpanded) }
+    var confirmReset by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
         IconButton(onClick = { expanded = true }) {
             Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.chord_settings_action))
@@ -100,7 +103,21 @@ fun ChordSettingsButton(
                     },
                 )
             }
+            if (onResetAllChordShapes != null) {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chord_reset_all_shapes)) },
+                    enabled = savedShapeCount > 0,
+                    onClick = { expanded = false; confirmReset = true },
+                )
+            }
         }
+    }
+    if (confirmReset && savedShapeCount > 0 && onResetAllChordShapes != null) {
+        ResetAllChordShapesConfirmation(
+            onDismiss = { confirmReset = false },
+            onReset = { confirmReset = false; onResetAllChordShapes() },
+        )
     }
 }
 

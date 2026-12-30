@@ -44,7 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Settled manual swipes save grips and returning to the baseline clears the override. */
+/** Browsing grips is separate from explicitly saving or resetting them. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "en-w411dp-h891dp-xxhdpi")
@@ -53,18 +53,17 @@ class ChordShapeActionTest {
     val compose = createComposeRule()
 
     @Test
-    fun swipingBackToDefaultClearsTheOverrideWithoutResizing() {
+    fun swipingOnlyBrowsesAndStarSavesUntilExplicitReset() {
         val selected = mutableStateOf<String?>(null)
         val writes = mutableListOf<String?>()
-        val shape = SampleAm
-        val alternate = shape.copy(varId = "alternate-am")
-        val third = shape.copy(varId = "third-am")
+        val alternate = SampleAm.copy(varId = "alternate-am")
+        val third = SampleAm.copy(varId = "third-am")
         compose.setContent {
             AppTheme {
                 ChordPager(
                     title = "Am",
                     modifier = Modifier.testTag("shapePager"),
-                    chordVariations = listOf(shape, alternate, third),
+                    chordVariations = listOf(SampleAm, alternate, third),
                     manualShapeId = selected.value,
                     preferredShapeId = selected.value,
                     onChordShapeSelected = { writes += it; selected.value = it },
@@ -72,38 +71,30 @@ class ChordShapeActionTest {
             }
         }
         val pager = compose.onNodeWithTag("shapePager")
+        val save = compose.onNodeWithContentDescription("Save this shape")
         val reset = compose.onNodeWithContentDescription("Reset saved shape")
-        compose.onNodeWithText("Current shape").assertDoesNotExist()
-        compose.onNodeWithText("Use this shape for this song").assertDoesNotExist()
-        reset.assertDoesNotExist()
-        compose.runOnIdle { assertEquals(emptyList<String?>(), writes) }
+        reset.assertIsNotEnabled()
         val initialHeight = pager.fetchSemanticsNode().boundsInRoot.height
         pager.performTouchInput { swipeLeft() }
-        reset.assertDoesNotExist()
-        val marker = compose.onNodeWithContentDescription("Manually saved shape")
-        marker.assertIsDisplayed()
-        val title = compose.onNodeWithText("Am").fetchSemanticsNode().boundsInRoot
-        val markerBounds = marker.fetchSemanticsNode().boundsInRoot
-        assertEquals(title.center.y, markerBounds.center.y, 1f)
-        org.junit.Assert.assertTrue(markerBounds.center.x > title.center.x)
-        compose.onAllNodesWithContentDescription("Manually saved shape", useUnmergedTree = true).assertCountEquals(1)
         compose.onNodeWithText("2 of 3").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(alternate.varId, selected.value) }
-        assertEquals(initialHeight, pager.fetchSemanticsNode().boundsInRoot.height, 0.1f)
+        compose.runOnIdle { assertEquals(emptyList<String?>(), writes) }
+        save.performClick()
+        compose.onNodeWithContentDescription("Shape saved").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Manually saved shape").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(alternate.varId), writes) }
         pager.performTouchInput { swipeLeft() }
         compose.onNodeWithText("3 of 3").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(third.varId, selected.value) }
-        pager.performTouchInput { swipeRight() }
-        compose.onNodeWithText("2 of 3").assertIsDisplayed()
-        pager.performTouchInput { swipeRight() }
+        compose.runOnIdle { assertEquals(alternate.varId, selected.value) }
+        reset.performClick()
         compose.onNodeWithText("1 of 3").assertIsDisplayed()
-        reset.assertDoesNotExist()
-        marker.assertDoesNotExist()
         compose.runOnIdle {
             assertNull(selected.value)
-            assertEquals(listOf(alternate.varId, third.varId, alternate.varId, null), writes)
+            assertEquals(listOf(alternate.varId, null), writes)
         }
         assertEquals(initialHeight, pager.fetchSemanticsNode().boundsInRoot.height, 0.1f)
+        // The default grip can also be explicitly locked.
+        save.performClick()
+        compose.runOnIdle { assertEquals(SampleAm.varId, selected.value) }
     }
 
     @Test
@@ -194,17 +185,17 @@ class ChordShapeActionTest {
         }
         compose.onNodeWithText("2 of 2").assertIsDisplayed()
         compose.onAllNodesWithContentDescription("Automatically optimized shape", useUnmergedTree = true).assertCountEquals(1)
-        compose.onNodeWithContentDescription("Reset saved shape").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Reset saved shape").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(emptyList<String?>(), writes) }
         val pager = compose.onNodeWithTag("shapePager")
         pager.performTouchInput { swipeRight() }
         compose.onNodeWithText("1 of 2").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(emptyList<String?>(), writes) }
+        compose.onNodeWithContentDescription("Save this shape").performClick()
         compose.onNodeWithContentDescription("Manually saved shape").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Reset saved shape").assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf(SampleAm.varId), writes) }
-        pager.performTouchInput { swipeLeft() }
+        compose.onNodeWithContentDescription("Reset saved shape").performClick()
         compose.onNodeWithText("2 of 2").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Manually saved shape").assertDoesNotExist()
         compose.onNodeWithContentDescription("Automatically optimized shape").assertIsDisplayed()
         compose.runOnIdle { assertNull(selected.value); assertEquals(listOf(SampleAm.varId, null), writes) }
         compose.runOnIdle { automatic.value = SampleAm.varId }
@@ -216,15 +207,27 @@ class ChordShapeActionTest {
     fun resetAllRequiresConfirmationAndDisablesWhenEmpty() {
         val count = mutableStateOf(2)
         compose.setContent {
-            AppTheme { ResetAllChordShapesButton(count.value) { count.value = 0 } }
+            AppTheme {
+                ChordSettingsButton(
+                    useFlats = false, onUseFlatsToggled = {},
+                    simplify = SimplifyChordsUiState(), onSimplifyClick = null,
+                    notation = ChordNotation.English, onNotationChange = {},
+                    savedShapeCount = count.value, onResetAllChordShapes = { count.value = 0 },
+                )
+            }
         }
         val resetAll = compose.onNodeWithText("Reset all shapes")
+        val settings = compose.onNodeWithContentDescription("Chord settings")
+        resetAll.assertDoesNotExist()
+        settings.performClick()
         resetAll.performClick()
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(2, count.value)
+        settings.performClick()
         resetAll.performClick()
         compose.onNodeWithText("Reset").performClick()
         assertEquals(0, count.value)
+        settings.performClick()
         resetAll.assertIsNotEnabled()
     }
 

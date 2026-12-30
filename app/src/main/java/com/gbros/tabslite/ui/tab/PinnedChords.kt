@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -77,6 +78,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -132,6 +135,8 @@ fun PinnedChords(
     fullScreen: Boolean = false,
     onFullScreenRequested: (() -> Unit)? = null,
     onFullScreenDismissed: (() -> Unit)? = null,
+    adaptiveChords: Boolean = false,
+    onAdaptiveChordsChanged: ((Boolean) -> Unit)? = null,
 ) {
     val fraction = stuckFraction.coerceIn(0f, 1f)
     val topPadding = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() * fraction
@@ -177,10 +182,20 @@ fun PinnedChords(
     var draggedRows by remember(chosenRows, fullScreen) { mutableStateOf<Int?>(null) }
     // the chords' own height, which the title's font size changes, once they're laid out
     var measuredRowHeight by remember { mutableIntStateOf(0) }
+    val baseCardWidth = if (piano) PIANO_CHORD_WIDTH else CHORD_DIAGRAM_WIDTH
+    // A row that misses fitting by just a few pixels should fit, rather than wrapping
+    // a whole extra chord and leaving most of a card's width empty in every row.
+    val displayScale = with(density) {
+        val available = (stripWidthPx - 2 * RAIL_START_PADDING.roundToPx()).coerceAtLeast(0)
+        val fittedWidth = nearFitChordCardWidth(available, (baseCardWidth * liveScale).roundToPx(), RAIL_GAP.roundToPx())
+        if (fittedWidth < (baseCardWidth * liveScale).roundToPx())
+            (fittedWidth.toDp().value / baseCardWidth.value).coerceIn(0.5f, liveScale)
+        else liveScale
+    }
     val rowHeight = if (measuredRowHeight > 0) with(LocalDensity.current) { measuredRowHeight.toDp() }
-        else (if (piano) PIANO_CHORD_HEIGHT else CHORD_DIAGRAM_HEIGHT) * liveScale
+        else (if (piano) PIANO_CHORD_HEIGHT else CHORD_DIAGRAM_HEIGHT) * displayScale
     val cardsAcross = with(density) {
-        val cardWidth = ((if (piano) PIANO_CHORD_WIDTH else CHORD_DIAGRAM_WIDTH) * liveScale).roundToPx()
+        val cardWidth = (baseCardWidth * displayScale).roundToPx()
         val gap = RAIL_GAP.roundToPx()
         val available = (stripWidthPx - 2 * RAIL_START_PADDING.roundToPx()).coerceAtLeast(0)
         ((available + gap) / (cardWidth + gap).coerceAtLeast(1)).coerceAtLeast(1)
@@ -264,14 +279,14 @@ fun PinnedChords(
         ) {
             val chips: List<@Composable () -> Unit> = if (piano) {
                 pianoChords.map { voicing ->
-                    { PianoChordChip(voicing = voicing, title = notation.display(voicing.chordId), notation = notation, scale = liveScale, simplified = voicing.chordId in simplifiedChords, onClick = { onChordClick(voicing.chordId) }) }
+                    { PianoChordChip(voicing = voicing, title = notation.display(voicing.chordId), notation = notation, scale = displayScale, simplified = voicing.chordId in simplifiedChords, onClick = { onChordClick(voicing.chordId) }) }
                 }
             } else {
                 chords.map { chord ->
                     { ChordDiagramChip(
                         chord = chord,
                         title = notation.display(chord.chordId),
-                        scale = liveScale,
+                        scale = displayScale,
                         manuallySaved = chord.chordId in manuallySavedChords,
                         automaticallyOptimized = chord.chordId in automaticallyOptimizedChords,
                         simplified = chord.chordId in simplifiedChords,
@@ -320,8 +335,22 @@ fun PinnedChords(
                         .align(Alignment.Center)
                         .size(width = HANDLE_TOUCH_HEIGHT, height = ROWS_HANDLE_HEIGHT),
                 )
+                if (rows > 0 && !fullScreen && onAdaptiveChordsChanged != null) {
+                    IconToggleButton(
+                        checked = adaptiveChords,
+                        onCheckedChange = onAdaptiveChordsChanged,
+                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(ROWS_HANDLE_HEIGHT),
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_adaptive_chords),
+                            contentDescription = stringResource(R.string.adaptive_chords),
+                            modifier = Modifier.size(20.dp),
+                            tint = if (adaptiveChords) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 val toggle = if (fullScreen) onFullScreenDismissed else onFullScreenRequested
-                if (toggle != null) {
+                if (rows > 0 && toggle != null) {
                     IconButton(
                         onClick = toggle,
                         modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(ROWS_HANDLE_HEIGHT),

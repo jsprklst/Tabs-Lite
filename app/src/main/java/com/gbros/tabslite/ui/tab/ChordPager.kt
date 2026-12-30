@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -30,6 +33,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -55,7 +61,7 @@ private fun TitledChordPager(
     shapeKey: Any? = null,
     initialPage: Int = 0,
     targetPage: Int? = null,
-    onPageSettled: ((Int) -> Unit)? = null,
+    actions: (@Composable (page: Int, scrollToPage: (Int) -> Unit) -> Unit)? = null,
     titleAction: (@Composable () -> Unit)? = null,
     page: @Composable (page: Int) -> Unit,
 ) {
@@ -100,7 +106,7 @@ private fun TitledChordPager(
                 pageCounter = { stringResource(R.string.chord_shape_counter, it + 1, pageCount) },
                 initialPage = initialPage,
                 targetPage = targetPage,
-                onPageSettled = onPageSettled,
+                actions = actions,
             ) { pageIndex ->
                 page(pageIndex)
             }
@@ -213,6 +219,7 @@ fun ChordPager(
     // would prevent browsing adjacent variants and make the counter jump back to 1.
     val preferredPage = chordVariations.indexOfFirst { it.varId == preferredShapeId }.coerceAtLeast(0)
     val baseline = resetShapeId ?: automaticallyOptimizedShapeId ?: chordVariations.firstOrNull()?.varId
+    val baselinePage = chordVariations.indexOfFirst { it.varId == baseline }.coerceAtLeast(0)
     TitledChordPager(
         title = title,
         pageCount = chordVariations.size,
@@ -226,9 +233,33 @@ fun ChordPager(
         titleAction = if (onChordShapeSelected != null || automaticallyOptimizedShapeId != null) {
             { ChordTitleShapeAction(manualShapeId, automaticallyOptimizedShapeId) }
         } else null,
-        onPageSettled = onChordShapeSelected?.let { save ->
-            { page: Int -> chordVariations.getOrNull(page)?.let { save(it.varId.takeUnless { id -> id == baseline }) } }
-        },
+        actions = if (onChordShapeSelected != null) {
+            { page, scrollToPage ->
+                val displayedId = chordVariations.getOrNull(page)?.varId
+                val saved = displayedId != null && displayedId == manualShapeId
+                IconButton(
+                    enabled = displayedId != null && !saved,
+                    onClick = { displayedId?.let(onChordShapeSelected) },
+                ) {
+                    Icon(
+                        imageVector = if (saved) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = stringResource(if (saved) R.string.chord_shape_saved else R.string.chord_save_shape),
+                        tint = if (saved) {
+                            if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFEAB54F) else Color(0xFF956000)
+                        } else LocalContentColor.current,
+                    )
+                }
+                IconButton(
+                    enabled = manualShapeId != null || page != baselinePage,
+                    onClick = {
+                        if (manualShapeId != null) onChordShapeSelected(null)
+                        scrollToPage(baselinePage)
+                    },
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.chord_reset_shape))
+                }
+            }
+        } else null,
     ) { page ->
         Box(Modifier.fillMaxWidth().height(diagramHeight)) {
             ChordDiagram(

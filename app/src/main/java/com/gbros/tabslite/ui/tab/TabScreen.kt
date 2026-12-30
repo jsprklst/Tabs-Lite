@@ -929,6 +929,8 @@ fun TabScreen(
                                 onDiagramScaleChange = chordActions.onPinnedChordScaleChanged,
                                 onRowsChange = { chordActions.onPinnedRowsChange(it, layout.landscape) },
                                 onFullScreenRequested = openChordOverview,
+                                adaptiveChords = state.chords.adaptiveChords,
+                                onAdaptiveChordsChanged = chordActions.onAdaptiveChordsChanged.takeUnless { isTv },
                                 resizable = true,
                                 sections = state.chordSequence.sectionOccurrences,
                                 onChordClick = { chordActions.onChordClick(it, null) }
@@ -976,8 +978,6 @@ fun TabScreen(
                         runningOpacity = state.autoscroll.buttonOpacity,
                         revealed = rememberRevealOnManualScroll(scrollState, enabled = !state.autoscroll.paused) or rememberRevealOnSpeedStep(volumeKeySteps),
                         atScreenEnd = !layout.panelAtEnd,
-                        adaptiveChords = state.chords.adaptiveChords,
-                        onAdaptiveChordsChanged = chordActions.onAdaptiveChordsChanged.takeIf { layout.chordsInHeader && !isTv },
                     )
                 }
             }

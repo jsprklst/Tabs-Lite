@@ -109,4 +109,14 @@ class AdaptiveChordsTest {
         assertEquals(0.5f, snapPinnedChordScale(0.1f, 0f, 90f, 8f), 0.001f)
     }
 
+    @Test
+    fun nearFitOnlyShrinksCardsByAFewPercent() {
+        assertEquals(88, nearFitChordCardWidth(377, 90, 8))
+        assertEquals(90, nearFitChordCardWidth(384, 90, 8))
+        assertEquals(90, nearFitChordCardWidth(355, 90, 8))
+        assertEquals(90, nearFitChordCardWidth(0, 90, 8))
+        // Device pixel rounding is included in the decision.
+        assertEquals(198, nearFitChordCardWidth(846, 203, 18))
+    }
+
 }

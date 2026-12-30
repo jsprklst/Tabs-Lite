@@ -1052,6 +1052,9 @@
     <string name="chord_manually_saved_marker">Manually saved shape</string>
     <string name="chord_automatically_optimized_marker">Automatically optimized shape</string>
     <string name="chord_simplified_marker">Simplified chord</string>
+    <string name="chord_save_shape">Save this shape</string>
+    <string name="chord_shape_saved">Shape saved</string>
+    <string name="chord_reset_shape">Reset saved shape</string>
     <string name="chord_reset_all_shapes">Reset all shapes</string>
     <string name="chord_reset_all_title">Reset saved chord shapes?</string>
     <string name="chord_reset_all_message">Reset all manually saved chord shapes for this song in the current tuning? Your optimization settings will be kept.</string>
