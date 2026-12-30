@@ -1075,5 +1075,6 @@
     <string name="pinned_chord_size">Chord diagram size</string>
     <string name="chord_optimization_result">Automatically changed chord shapes: %1$d</string>
     <string name="chord_simplification_result">Simplified chord names: %1$d</string>
+    <string name="chord_mode_settings">%1$s settings</string>
     <string name="chord_style_done">Done</string>
 </resources>

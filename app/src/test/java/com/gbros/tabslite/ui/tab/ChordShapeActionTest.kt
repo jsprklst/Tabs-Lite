@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -274,11 +275,10 @@ class ChordShapeActionTest {
         compose.onNodeWithText("Adaptive chords").assertDoesNotExist()
         compose.onNodeWithText("Choose shapes that fit the song").assertIsDisplayed()
         compose.onNodeWithText("Settings").assertDoesNotExist()
-        radio("Automatic").performClick()
-        modeButton("Automatic").assertIsDisplayed()
-        modeButton("Automatic").performClick()
-        radio("Automatic").assertIsSelected()
-        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithContentDescription("Original chords settings").assertDoesNotExist()
+        radio("Automatic").assertIsNotSelected()
+        compose.onNodeWithContentDescription("Automatic settings").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(ChordOptimizationMode.Automatic, prefs.value.mode); assertEquals(true, prefs.value.optimize) }
         compose.onNodeWithText("Optimization preferences (optional)").assertIsDisplayed()
         compose.onNodeWithText("Automatically changed chord shapes: 0").assertIsDisplayed()
         compose.onNodeWithText("Prefer lower frets").performClick()
@@ -296,7 +296,7 @@ class ChordShapeActionTest {
         }
         modeButton("Funk").performClick()
         radio("Funk (four strings)").assertIsSelected()
-        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithContentDescription("Funk (four strings) settings").performTouchInput { click() }
         compose.onNodeWithText("Prefer lower frets").assertIsOn()
         compose.onNodeWithText("Prefer lower frets").performClick()
         compose.onNodeWithText("Cancel").performClick()
@@ -307,6 +307,37 @@ class ChordShapeActionTest {
         compose.runOnIdle {
             assertEquals(false, prefs.value.optimize)
             assertEquals(mapOf("Am" to "my-am"), prefs.value.manual)
+        }
+    }
+
+    @Test
+    fun directSettingsWaitForTheNewModeBeforeEditing() {
+        val prefs = mutableStateOf(ChordShapePreferences())
+        var requested: ChordOptimizationMode? = null
+        compose.setContent {
+            AppTheme {
+                ChordPlayabilityButton(
+                    TabUiState(chords = TabChordsUiState(canOptimizeShapes = true, shapePreferences = prefs.value)),
+                    TabChordActions(onChordModeSelected = { mode, _ -> requested = mode },
+                        onChordPlayingStyleChanged = { prefs.value = it }),
+                    onSimplify = {},
+                )
+            }
+        }
+        modeButton("Original chords").performClick()
+        compose.onNodeWithContentDescription("Automatic settings").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(ChordOptimizationMode.Automatic, requested) }
+        compose.onNodeWithText("Optimization preferences (optional)").assertDoesNotExist()
+        // The persisted mode arrives after the menu has already closed.
+        compose.runOnIdle { prefs.value = prefs.value.copy(optimize = true, mode = requested!!) }
+        compose.onNodeWithText("Optimization preferences (optional)").assertIsDisplayed()
+        compose.onNodeWithText("Prefer lower frets").performClick()
+        compose.onNodeWithText("Done").performClick()
+        modeButton("Automatic").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(ChordOptimizationMode.Automatic, prefs.value.mode)
+            assertEquals(true, prefs.value.optimize)
+            assertEquals(true, prefs.value.preferLowerFrets)
         }
     }
 
@@ -337,7 +368,7 @@ class ChordShapeActionTest {
             assertEquals(1, level.value)
         }
         modeButton("Simplified").performClick()
-        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithContentDescription("Simplified settings").performTouchInput { click() }
         compose.runOnIdle { assertEquals(1, opened) }
         modeButton("Simplified").performClick()
         radio("Triads").performClick()
@@ -345,6 +376,15 @@ class ChordShapeActionTest {
         compose.runOnIdle {
             assertEquals(ChordOptimizationMode.Triads, prefs.value.mode)
             assertEquals(ChordProfile.ORIGINAL_LEVEL, level.value)
+        }
+        modeButton("Triads").performClick()
+        // The chevron of an inactive mode switches modes and opens its settings.
+        compose.onNodeWithContentDescription("Simplified settings").performTouchInput { click() }
+        modeButton("Simplified").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(2, opened)
+            assertEquals(false, prefs.value.optimize)
+            assertEquals(1, level.value)
         }
     }
 

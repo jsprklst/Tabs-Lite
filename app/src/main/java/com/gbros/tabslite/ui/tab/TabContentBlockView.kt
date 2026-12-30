@@ -297,7 +297,7 @@ private fun ChordAnnotatedText(
                 AdaptiveLine(
                     result.getLineTop(line) + adaptiveTopPadding,
                     result.getLineBottom(line) + adaptiveTopPadding,
-                    namesByLine[line].orEmpty().map { it.chord },
+                    namesByLine[line].orEmpty().sortedBy { it.start }.map { it.chord },
                 )
             })
         }

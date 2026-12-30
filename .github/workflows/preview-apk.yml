@@ -49,7 +49,7 @@ jobs:
                 :shared:testAndroidHostTest \
                 --tests '*ChordShapeOptimizerTest' --tests '*GuitarTriadsTest' --tests '*CapoToggleTest' \
                 :app:testFossDebugUnitTest \
-                --tests '*ChordShapePreferencesTest' --tests '*ChordShapeActionTest' \
+                --tests '*ChordShapePreferencesTest' --tests '*ChordShapeActionTest' --tests '*AdaptiveChordsTest' \
                 --console=plain --build-cache
               ;;
             full)
@@ -66,7 +66,7 @@ jobs:
           import json, os, pathlib, xml.etree.ElementTree as ET
           mode = os.environ["PREVIEW_TEST_MODE"]
           expected = {
-              "app": {"ChordShapePreferencesTest", "ChordShapeActionTest"},
+              "app": {"ChordShapePreferencesTest", "ChordShapeActionTest", "AdaptiveChordsTest"},
               "shared": {"ChordShapeOptimizerTest", "GuitarTriadsTest", "CapoToggleTest"},
           }
           summary = {}
@@ -122,3 +122,4 @@ jobs:
             shared/build/test-results/**/TEST-*.xml
           if-no-files-found: ignore
           retention-days: 7
+

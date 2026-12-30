@@ -14,18 +14,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,10 +79,20 @@ internal fun ChordPlayabilityButton(
     onSimplify: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
+    var pendingSettings by remember(state.tab?.tabId) { mutableStateOf<ShapeStyle?>(null) }
+    var editing by remember(state.tab?.tabId) { mutableStateOf<ShapeStyle?>(null) }
     val current = state.shapeStyle()
+    // Selecting a mode persists asynchronously. Only open its settings after the
+    // selected mode reaches the UI, so the dialog never edits the previous mode.
+    LaunchedEffect(current, pendingSettings) {
+        if (pendingSettings == current) {
+            pendingSettings = null
+            if (current == ShapeStyle.Simplified) onSimplify()
+            else if (current != ShapeStyle.Original) editing = current
+        }
+    }
     Box {
-        OutlinedButton(onClick = { expanded = true }, contentPadding = PaddingValues(start = 12.dp, end = 8.dp)) {
+        OutlinedButton(onClick = { pendingSettings = null; expanded = true }, contentPadding = PaddingValues(start = 12.dp, end = 8.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 // Reserve the widest label in the user's language and font size without exposing
                 // invisible alternatives to accessibility. Switching modes does not move controls.
@@ -116,32 +127,32 @@ internal fun ChordPlayabilityButton(
                     },
                     modifier = Modifier.semantics { selected = style == current },
                     leadingIcon = { if (style == current) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                    onClick = {
-                        expanded = false
-                        if (style != current) actions.onChordModeSelected(style.mode, style == ShapeStyle.Simplified)
+                    trailingIcon = if (style == ShapeStyle.Original) null else @Composable {
+                        IconButton(onClick = {
+                            expanded = false
+                            pendingSettings = style
+                            if (style != current) actions.onChordModeSelected(style.mode, style == ShapeStyle.Simplified)
+                        }) {
+                            Icon(Icons.Default.KeyboardArrowRight,
+                                contentDescription = stringResource(R.string.chord_mode_settings, stringResource(style.label)))
+                        }
                     },
-                )
-            }
-            if (current != ShapeStyle.Original) {
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.menu_section_settings)) },
-                    leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                     onClick = {
                         expanded = false
-                        if (current == ShapeStyle.Simplified) onSimplify() else editing = true
+                        pendingSettings = null
+                        if (style != current) actions.onChordModeSelected(style.mode, style == ShapeStyle.Simplified)
                     },
                 )
             }
         }
     }
-    if (!editing) return
+    if (editing != current) return
 
     val prefs = state.chords.shapePreferences
-    var lower by remember { mutableStateOf(prefs.preferLowerFrets) }
-    var movement by remember { mutableStateOf(prefs.minimizeMovement) }
+    var lower by remember(editing) { mutableStateOf(prefs.preferLowerFrets) }
+    var movement by remember(editing) { mutableStateOf(prefs.minimizeMovement) }
     AlertDialog(
-        onDismissRequest = { editing = false },
+        onDismissRequest = { editing = null },
         title = { Text(stringResource(current.buttonLabel)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -155,11 +166,11 @@ internal fun ChordPlayabilityButton(
         },
         confirmButton = {
             TextButton(onClick = {
-                editing = false
+                editing = null
                 actions.onChordPlayingStyleChanged(prefs.copy(preferLowerFrets = lower, minimizeMovement = movement))
             }) { Text(stringResource(R.string.chord_style_done)) }
         },
-        dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(android.R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(android.R.string.cancel)) } },
     )
 }
 

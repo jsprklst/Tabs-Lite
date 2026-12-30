@@ -5,32 +5,47 @@ data class AdaptiveLine(val top: Float, val bottom: Float, val chords: List<Stri
 
 internal data class AdaptiveWindow(val top: Float, val bottom: Float, val chords: List<String>, val upcoming: List<String> = emptyList())
 
-/** Four consecutive rendered lines, centered in the readable viewport, with a slight look-ahead. */
-internal fun adaptiveWindow(lines: List<AdaptiveLine>, top: Float, bottom: Float): AdaptiveWindow? {
-    if (bottom <= top) return null
-    val visible = lines.filter { it.bottom > top && it.top < bottom }.sortedBy { it.top }
+/** Fixed reading band, with continuous transitions as the header/footer enter or leave the viewport. */
+internal fun adaptiveWindow(
+    lines: List<AdaptiveLine>,
+    top: Float,
+    bottom: Float,
+    bandHeight: Float,
+    startWeight: Float = 0f,
+    endWeight: Float = 0f,
+): AdaptiveWindow? {
+    if (bottom <= top || bandHeight <= 0f) return null
+    val sorted = lines.sortedBy { it.top }
+    val visible = sorted.filter { it.bottom > top && it.top < bottom }
     if (visible.isEmpty()) return null
-    val center = (top + bottom) / 2
-    val count = minOf(4, visible.size)
-    val start = visible.indices.take(visible.size - count + 1).minBy { index ->
-        // Put the center between the second and third lines where possible.
-        kotlin.math.abs((visible[index].top + visible[index + count - 1].bottom) / 2 - center)
-    }
-    val selected = visible.subList(start, start + count)
-    // The first visible lyric may still be under the previous line's sustained chord.
-    val carry = if (selected.first().chords.isEmpty()) {
-        lines.filter { it.bottom <= selected.first().top && it.chords.isNotEmpty() }.maxByOrNull { it.bottom }?.chords?.lastOrNull()
+    val leading = visible.first().top.coerceAtLeast(top)
+    val trailing = visible.last().bottom.coerceAtMost(bottom)
+    val start = startWeight.coerceIn(0f, 1f)
+    val end = endWeight.coerceIn(0f, 1f)
+    // Only shrink the band if the entire viewport or the entire short song cannot fit it.
+    val height = minOf(bandHeight, bottom - top,
+        if (start == 1f && end == 1f) trailing - leading else bottom - top)
+    val centered = (top + bottom - height) / 2f
+    val first = leading.coerceIn(top, bottom - height)
+    val last = (trailing - height).coerceIn(top, bottom - height)
+    val bandTop = centered + (first - centered) * start + (last - centered) * end * (1f - start)
+    val bandBottom = bandTop + height
+    // Include any line that crosses the band, even if only partially visible.
+    val selected = visible.filter { it.bottom > bandTop && it.top < bandBottom }
+    val carry = if (selected.firstOrNull()?.chords.isNullOrEmpty()) {
+        val before = selected.firstOrNull()?.top ?: bandTop
+        sorted.lastOrNull { it.bottom <= before && it.chords.isNotEmpty() }?.chords?.lastOrNull()
     } else null
     val current = (listOfNotNull(carry) + selected.flatMap { it.chords }).distinct()
-    val next = lines.filter { it.top >= selected.last().bottom }.sortedBy { it.top }
+    val next = sorted.filter { it.top >= bandBottom }
         .take(2).flatMap { it.chords }.distinct().filterNot { it in current }
-    return AdaptiveWindow(
-        selected.first().top.coerceAtLeast(top),
-        selected.last().bottom.coerceAtMost(bottom),
-        current,
-        next,
-    )
+    return AdaptiveWindow(bandTop, bandBottom, current, next)
 }
+
+/** Progress in from either end: 1 at the limit, 0 once the header/footer has left the viewport. */
+internal fun adaptiveEdgeWeight(atLimit: Boolean, distance: Int?, extent: Int?): Float =
+    if (atLimit) 1f else if (distance == null || extent == null || extent <= 0) 0f
+    else (1f - distance.toFloat() / extent).coerceIn(0f, 1f)
 
 /** Keep other diagrams reachable, after the chords in the four-line window. */
 internal fun <T> prioritizeChords(chords: List<T>, priority: List<String>, name: (T) -> String): List<T> {
@@ -40,12 +55,9 @@ internal fun <T> prioritizeChords(chords: List<T>, priority: List<String>, name:
 }
 
 
-/** Preserve the order of continuing chords within each priority group; new chord names go after them. */
-internal fun stableAdaptivePriority(previous: List<String>, current: List<String>, upcoming: List<String>): List<String> {
-    fun stable(group: List<String>) = (previous.filter { it in group } + group).distinct()
-    val active = stable(current)
-    return active + stable(upcoming.filterNot { it in active })
-}
+/** Use first occurrence in the window, then first occurrence in the look-ahead. */
+internal fun adaptivePriority(current: List<String>, upcoming: List<String>): List<String> =
+    (current + upcoming).distinct()
 
 /** Snap only at the end of a resize, to the closest size that fits a whole number of diagrams. */
 internal fun snapPinnedChordScale(requested: Float, width: Float, cardWidth: Float, gap: Float): Float {

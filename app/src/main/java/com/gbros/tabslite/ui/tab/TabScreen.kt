@@ -10,8 +10,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.drawscope.Stroke
 import com.gbros.tabslite.ui.common.TabPlace
 import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Box
@@ -813,7 +811,12 @@ fun TabScreen(
         val blockTextMeasurer = rememberTabTextMeasurer()
         val adaptiveEnabled = state.chords.adaptiveChords && layout.chordsInHeader && !isTv
         val renderedLines = remember(state.tab?.tabId, adaptiveEnabled) { mutableStateMapOf<Int, List<AdaptiveLine>>() }
-        val adaptiveSelection = remember(scrollState, renderedLines, layout.firstBlockItemIndex, adaptiveEnabled) {
+        // Chord/lyric rows have 2.8 em of vertical space, plain text has 1.5 em.
+        // Set the size once for the song and font, not from whatever rows happen to be scrolling by.
+        val chordedSong = remember(state.content) { state.content.any { it.tab || it.content.chords.isNotEmpty() } }
+        val adaptiveBandHeight = with(LocalDensity.current) { state.fontSizeSp.sp.toPx() } *
+            (if (chordedSong) 2.8f else LINE_HEIGHT_FACTOR) * 4f
+        val adaptiveSelection = remember(scrollState, renderedLines, layout.firstBlockItemIndex, adaptiveEnabled, adaptiveBandHeight, state.content.size) {
             derivedStateOf {
                 if (!adaptiveEnabled) null else {
                     val info = scrollState.layoutInfo
@@ -827,28 +830,41 @@ fun TabScreen(
                             line.copy(top = line.top + item.offset, bottom = line.bottom + item.offset)
                         }
                     }
-                    adaptiveWindow(visible, readingTop, info.viewportEndOffset.toFloat())
+                    val header = info.visibleItemsInfo.firstOrNull { it.index == 0 }
+                    val footer = info.visibleItemsInfo.firstOrNull { it.index == layout.firstBlockItemIndex + state.content.size }
+                    adaptiveWindow(
+                        visible, readingTop, info.viewportEndOffset.toFloat(), adaptiveBandHeight,
+                        startWeight = adaptiveEdgeWeight(!scrollState.canScrollBackward,
+                            header?.let { info.viewportStartOffset - it.offset }, header?.size),
+                        endWeight = adaptiveEdgeWeight(!scrollState.canScrollForward,
+                            footer?.let { it.offset + it.size - info.viewportEndOffset }, footer?.size),
+                    )
                 }
             }
         }
-        val rawPriority by remember(adaptiveSelection) {
-            derivedStateOf { adaptiveSelection.value?.let { it.chords to it.upcoming } }
-        }
-        var priority by remember(state.tab?.tabId, adaptiveEnabled, state.content) { mutableStateOf(emptyList<String>()) }
-        LaunchedEffect(rawPriority, adaptiveEnabled, state.content) {
-            val groups = rawPriority
-            if (groups == null) {
-                priority = emptyList()
-            } else {
-                // Short debounce avoids reshuffling if the scroll position oscillates around a line boundary.
-                if (priority.isNotEmpty()) kotlinx.coroutines.delay(100)
-                priority = stableAdaptivePriority(priority, groups.first, groups.second)
+        // Use the very same window as the overlay, without retaining an earlier chord order.
+        val priority by remember(adaptiveSelection) {
+            derivedStateOf {
+                adaptiveSelection.value?.let { adaptivePriority(it.chords, it.upcoming) }.orEmpty()
             }
         }
-        val frameColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+        val adaptiveBackground = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
 
         Row(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                if (adaptiveEnabled) {
+                    // Draw behind the transparent text, not over the glyphs; no touch targets or layout changes.
+                    Canvas(Modifier.matchParentSize().windowInsetsPadding(sideMargins)) {
+                        adaptiveSelection.value?.let { window ->
+                            val top = window.top.coerceAtLeast(0f)
+                            val bottom = window.bottom.coerceAtMost(size.height)
+                            if (bottom > top) {
+                                drawRect(adaptiveBackground, topLeft = Offset(0f, top),
+                                    size = Size(size.width, bottom - top))
+                            }
+                        }
+                    }
+                }
                 LazyColumn(
                     state = scrollState,
                     modifier = Modifier
@@ -907,22 +923,6 @@ fun TabScreen(
                         item { TabEnd(state, showRating, navigation, actions.onRate, focus.endControls, bottomClearance) }
                     } else {
                         item { TabNotLoaded(state.loadingState, onReload = actions.onReload, onJoin = actions.onJoin) }
-                    }
-                }
-
-                if (adaptiveEnabled) {
-                    // Draw-only overlay: it never changes the scroll layout or intercepts touch.
-                    Canvas(Modifier.matchParentSize().windowInsetsPadding(sideMargins)) {
-                        adaptiveSelection.value?.let { window ->
-                            val left = 2.dp.toPx()
-                            val top = window.top.coerceAtLeast(0f)
-                            val bottom = window.bottom.coerceAtMost(size.height)
-                            if (bottom > top && size.width > left * 2) {
-                                drawRoundRect(frameColor, topLeft = Offset(left, top),
-                                    size = Size(size.width - 2 * left, bottom - top),
-                                    cornerRadius = CornerRadius(5.dp.toPx()), style = Stroke(1.dp.toPx()))
-                            }
-                        }
                     }
                 }
 
