@@ -105,15 +105,16 @@ fun TabSummary(
             }
         } else {
             Column {
-                details(Modifier)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING), modifier = Modifier.fillMaxWidth()) {
+                    Box(Modifier.weight(1f)) { details(Modifier) }
+                    versions()
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING),
                     itemVerticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     controls()
-                    // takes the rest of its row, so it's at the right edge on whichever row it lands
-                    Box(contentAlignment = Alignment.CenterEnd, modifier = Modifier.weight(1f)) { versions() }
                 }
             }
         }

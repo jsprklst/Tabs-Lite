@@ -31,7 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Settled manual swipes save grips, and an overlay reset never resizes the pager. */
+/** Settled manual swipes save grips, and a title reset never resizes the pager. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "en-w411dp-h891dp-xxhdpi")
@@ -67,6 +67,11 @@ class ChordShapeActionTest {
         val initialHeight = pager.fetchSemanticsNode().boundsInRoot.height
         pager.performTouchInput { swipeLeft() }
         reset.assertIsDisplayed()
+        val title = compose.onNodeWithText("Am").fetchSemanticsNode().boundsInRoot
+        val resetBounds = reset.fetchSemanticsNode().boundsInRoot
+        assertEquals(title.center.y, resetBounds.center.y, 1f)
+        org.junit.Assert.assertTrue(resetBounds.center.x > title.center.x)
+        compose.onAllNodesWithContentDescription("Manually saved shape", useUnmergedTree = true).assertCountEquals(0)
         compose.onNodeWithText("2 of 3").assertIsDisplayed()
         compose.runOnIdle { assertEquals(alternate.varId, selected.value) }
         assertEquals(initialHeight, pager.fetchSemanticsNode().boundsInRoot.height, 0.1f)
@@ -212,5 +217,51 @@ class ChordShapeActionTest {
         compose.runOnIdle { saved.value = emptySet(); optimized.value = emptySet() }
         gold.assertCountEquals(0)
         blue.assertCountEquals(0)
+    }
+
+    @Test
+    fun lowerFretsPreferenceIsIndependentOfSelectedMode() {
+        val mode = mutableStateOf(ChordOptimizationMode.Automatic)
+        val preferLowerFrets = mutableStateOf(false)
+        compose.setContent {
+            AppTheme {
+                ChordOptimizationControls(true, mode.value, {}, { mode.value = it },
+                    preferLowerFrets.value, { preferLowerFrets.value = it })
+            }
+        }
+        compose.onNodeWithText("Automatic").performClick()
+        compose.onNodeWithText("Prefer lower frets").performClick()
+        compose.runOnIdle {
+            assertEquals(true, preferLowerFrets.value)
+            assertEquals(ChordOptimizationMode.Automatic, mode.value)
+        }
+        compose.onNodeWithText("Funk (four strings)").performClick()
+        compose.onNodeWithText("Funk").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(true, preferLowerFrets.value) }
+    }
+
+    @Test
+    fun compactStyleCanIncludeTriadsAndFunkTogether() {
+        val prefs = mutableStateOf(com.gbros.tabslite.data.ChordShapePreferences())
+        compose.setContent {
+            AppTheme {
+                ChordPlayabilityButton(
+                    state = TabUiState(chords = TabChordsUiState(canOptimizeShapes = true, shapePreferences = prefs.value)),
+                    actions = TabChordActions(onChordPlayingStyleChanged = { prefs.value = it }),
+                    onSimplify = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Chords").performClick()
+        compose.onNodeWithText("Compact chords").performClick()
+        compose.onNodeWithText("Prefer lower frets").performClick()
+        compose.onNodeWithText("Minimize hand movement").performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.runOnIdle {
+            assertEquals(ChordOptimizationMode.CompactChords, prefs.value.mode)
+            assertEquals(true, prefs.value.optimize)
+            assertEquals(true, prefs.value.preferLowerFrets)
+            assertEquals(true, prefs.value.minimizeMovement)
+        }
     }
 }

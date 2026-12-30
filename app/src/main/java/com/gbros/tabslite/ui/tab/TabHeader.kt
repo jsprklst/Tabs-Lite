@@ -143,11 +143,8 @@ internal fun TabHeader(
                 onTransposeResetClick = chordActions.onTransposeReset,
                 onTransposeUpClick = chordActions.onTransposeUp,
                 onTransposeDownClick = chordActions.onTransposeDown,
-                noCapoSteps = tab?.capo?.takeIf { state.canToggleCapo },
-                noCapoSelected = state.capoRemoved,
-                onNoCapoClick = chordActions.onToggleCapo,
             )
-            SimplifyChordsButton(state = state.chords.simplify, onClick = { sheets.openSimplify(chordActions.simplify) })
+            ChordPlayabilityButton(state, chordActions, { sheets.openSimplify(chordActions.simplify) })
         }
     }
 

@@ -266,4 +266,35 @@ class ChordShapeOptimizerTest {
         val middleScore = ChordShapeOptimizer.playabilityScore(exercise, mapOf("C" to anchor, "Em" to otherGroup), mode)!!
         assertTrue(nearScore < middleScore)
     }
+    @Test fun lowerFretPreferenceFavorsLowerStandardBarreButRespectsContextAndManualChoice() {
+        val low = guitarShape("Bbm", "bbm-one", listOf(-1, 1, 3, 3, 2, 1))
+        val high = guitarShape("Bbm", "bbm-six", listOf(6, 8, 8, 6, 6, 6))
+        val middleAnchor = guitarShape("Abm", "abm-four", listOf(4, 6, 6, 4, 4, 4))
+        val middleOptions = mapOf("Abm" to listOf(middleAnchor), "Bbm" to listOf(low, high))
+        val exercise = listOf("Abm", "Bbm", "Abm")
+        assertEquals(high, ChordShapeOptimizer.choose(exercise, middleOptions)["Bbm"])
+        assertEquals(low, ChordShapeOptimizer.choose(exercise, middleOptions, preferLowerFrets = true)["Bbm"])
+        assertEquals(high, ChordShapeOptimizer.choose(exercise, middleOptions, mapOf("Bbm" to high),
+            preferLowerFrets = true)["Bbm"])
+
+        val highAnchor = guitarShape("Ebm", "ebm-six", listOf(-1, 6, 8, 8, 7, 6))
+        val highOptions = mapOf("Ebm" to listOf(highAnchor), "Bbm" to listOf(low, high))
+        assertEquals(high, ChordShapeOptimizer.choose(listOf("Ebm", "Bbm", "Ebm"), highOptions,
+            preferLowerFrets = true)["Bbm"])
+    }
+
+    @Test fun combinedStandardAndCompactModesAllowBothShapeFamilies() {
+        val open = guitarShape("Am", "am-open", listOf(-1, 0, 2, 2, 1, 0))
+        val barre = guitarShape("Am", "am-five", listOf(5, 7, 7, 5, 5, 5))
+        val triad = guitarShape("Am", "am-three", listOf(-1, -1, -1, 5, 5, 5))
+        val four = guitarShape("Am", "am-four", listOf(-1, -1, 7, 5, 5, 5))
+        val options = mapOf("Am" to listOf(open, barre, triad, four))
+        val standard = ChordShapeOptimizer.choose(listOf("Am"), options, mode = ChordOptimizationMode.StandardChords)["Am"]
+        assertTrue(standard == open || standard == barre)
+        val compact = ChordShapeOptimizer.choose(listOf("Am"), options, mode = ChordOptimizationMode.CompactChords)["Am"]
+        assertTrue(compact == triad || compact == four)
+        assertEquals(barre, ChordShapeOptimizer.choose(listOf("Am"), options,
+            manual = mapOf("Am" to barre), mode = ChordOptimizationMode.CompactChords,
+            preferLowerFrets = true, minimizeMovement = true, preferFamiliarShapes = true)["Am"])
+    }
 }

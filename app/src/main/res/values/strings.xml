@@ -1056,4 +1056,15 @@
     <string name="chord_reset_all_title">Reset saved chord shapes?</string>
     <string name="chord_reset_all_message">Reset all manually saved chord shapes for this song in the current tuning? Your optimization settings will be kept.</string>
     <string name="chord_reset_all_confirm">Reset</string>
+    <string name="chord_prefer_lower_frets">Prefer lower frets</string>
+    <string name="chord_playability">Chords</string>
+    <string name="chord_style_default">Default</string>
+    <string name="chord_style_simplified">Simplified</string>
+    <string name="chord_style_standard">Standard chords</string>
+    <string name="chord_style_compact">Compact chords</string>
+    <string name="chord_style_shapes">Chord shapes</string>
+    <string name="chord_style_preferences">Optimization preferences</string>
+    <string name="chord_style_min_movement">Minimize hand movement</string>
+    <string name="chord_style_familiar">Prefer familiar shapes</string>
+    <string name="chord_style_done">Done</string>
 </resources>

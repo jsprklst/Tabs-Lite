@@ -142,6 +142,8 @@ class ChordShapePreferencesTest {
         assertEquals(ChordOptimizationMode.Automatic, screen.state.shown().chordDetails!!.optimizationMode)
         screen.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.BarreChords)
         assertEquals(ChordOptimizationMode.BarreChords, screen.state.shown().chordDetails!!.optimizationMode)
+        screen.viewModel.onPreferLowerFretsChanged(true)
+        assertEquals(true, screen.state.shown().chordDetails!!.preferLowerFrets)
         assertEquals(false, screen.state.shown().chordDetails!!.optimizeShapes)
         screen.viewModel.onChordOptimizationChanged(true)
         val barre = screen.state.shown().chordDetails!!.variations.maxBy { it.fretRange().first }.varId
@@ -150,10 +152,12 @@ class ChordShapePreferencesTest {
         restart()
         val reopened = newTabScreen(first.tabId)
         reopened.tapChord("Am")
+        assertEquals(true, reopened.state.shown().chordDetails!!.preferLowerFrets)
         assertEquals(ChordOptimizationMode.BarreChords, reopened.state.shown().chordDetails!!.optimizationMode)
         assertEquals(true, reopened.state.shown().chordDetails!!.optimizeShapes)
         val other = newTabScreen(second.tabId)
         other.tapChord("Am")
+        assertEquals(false, other.state.shown().chordDetails!!.preferLowerFrets)
         assertEquals(ChordOptimizationMode.Automatic, other.state.shown().chordDetails!!.optimizationMode)
         assertEquals(false, other.state.shown().chordDetails!!.optimizeShapes)
         other.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.Funk)
@@ -164,6 +168,7 @@ class ChordShapePreferencesTest {
         restart()
         val secondReopened = newTabScreen(second.tabId)
         secondReopened.tapChord("Am")
+        assertEquals(false, secondReopened.state.shown().chordDetails!!.preferLowerFrets)
         assertEquals(ChordOptimizationMode.Funk, secondReopened.state.shown().chordDetails!!.optimizationMode)
         assertEquals(false, secondReopened.state.shown().chordDetails!!.optimizeShapes)
     }
@@ -232,5 +237,36 @@ class ChordShapePreferencesTest {
         screen.viewModel.onToggleCapo()
         assertEquals(0, screen.state.shown().transpose)
         assertEquals(false, screen.state.shown().chordDetails!!.optimizeShapes)
+    }
+
+    @Test
+    fun sharedPlayingStyleAndSimplificationAreSavedPerSong() = app.scenario {
+        backend.addChord("Am", listOf(0, 1, 2, 2, 0, -1))
+        val first = backend.addTab(songName = "Style one", content = "{ch:Am}Practice")
+        val second = backend.addTab(songName = "Style two", content = "{ch:Am}Practice")
+        val screen = newTabScreen(first.tabId)
+        screen.tapChord("Am")
+        val initial = screen.state.shown().chords
+        screen.viewModel.onChordPlayingStyleChanged(initial.shapePreferences.copy(
+            optimize = true, mode = ChordOptimizationMode.CompactChords,
+            preferLowerFrets = true, minimizeMovement = true, preferFamiliarShapes = true,
+        ))
+        val prefs = screen.state.shown().chords.shapePreferences
+        assertEquals(ChordOptimizationMode.CompactChords, prefs.mode)
+        assertEquals(true, prefs.minimizeMovement)
+        assertEquals(true, prefs.preferFamiliarShapes)
+        screen.viewModel.onSimplifyLevelChange(1)
+        assertEquals(1, screen.state.shown().chords.simplify.level)
+        close(screen)
+        restart()
+        val reopened = newTabScreen(first.tabId)
+        reopened.tapChord("Am")
+        assertEquals(ChordOptimizationMode.CompactChords, reopened.state.shown().chords.shapePreferences.mode)
+        assertEquals(true, reopened.state.shown().chords.shapePreferences.preferLowerFrets)
+        assertEquals(1, reopened.state.shown().chords.simplify.level)
+        val other = newTabScreen(second.tabId)
+        other.tapChord("Am")
+        assertEquals(false, other.state.shown().chords.shapePreferences.optimize)
+        assertEquals(false, other.state.shown().chords.simplify.active)
     }
 }

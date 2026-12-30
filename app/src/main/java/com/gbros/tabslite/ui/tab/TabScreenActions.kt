@@ -3,6 +3,7 @@ package com.gbros.tabslite.ui.tab
 import com.gbros.tabslite.audio.SeekPrecision
 import com.gbros.tabslite.data.AutoscrollMode
 import com.gbros.tabslite.data.FontStyle
+import com.gbros.tabslite.data.ChordShapePreferences
 import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordTuning
@@ -110,6 +111,8 @@ class TabChordActions(
     val onResetAllChordShapes: () -> Unit = {},
     val onChordOptimizationChanged: (Boolean) -> Unit = {},
     val onChordOptimizationModeChanged: (ChordOptimizationMode) -> Unit = {},
+    val onPreferLowerFretsChanged: (Boolean) -> Unit = {},
+    val onChordPlayingStyleChanged: (ChordShapePreferences) -> Unit = {},
     val onToggleCapo: () -> Unit = {},
 )
 

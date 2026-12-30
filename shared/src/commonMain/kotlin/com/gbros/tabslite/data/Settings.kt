@@ -257,11 +257,18 @@ data class ChordShapePreferences(
     val optimize: Boolean = false,
     val manual: Map<String, String> = emptyMap(),
     val mode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
+    val preferLowerFrets: Boolean = false,
+    val minimizeMovement: Boolean = false,
+    val preferFamiliarShapes: Boolean = false,
 )
 
 // Retain the old global value only as a migration fallback for songs not configured yet.
 private const val CHORD_OPTIMIZATION_MODE = "CHORD_OPTIMIZATION_MODE"
 private fun songOptimizationModeKey(tabId: String) = "$CHORD_OPTIMIZATION_MODE:" + Json.encodeToString(tabId)
+private fun songLowerFretsKey(tabId: String) = "CHORD_PREFER_LOWER_FRETS:" + Json.encodeToString(tabId)
+private fun songMovementKey(tabId: String) = "CHORD_MINIMIZE_MOVEMENT:" + Json.encodeToString(tabId)
+private fun songFamiliarKey(tabId: String) = "CHORD_PREFER_FAMILIAR:" + Json.encodeToString(tabId)
+private fun songSimplifyPrefix(tabId: String) = "CHORD_SIMPLIFY_SONG:" + Json.encodeToString(tabId) + ":"
 
 /** Reads and saves the user's [Settings] */
 class SettingsRepository(private val dataAccess: DataAccess) {
@@ -293,6 +300,10 @@ class SettingsRepository(private val dataAccess: DataAccess) {
                 mode = ChordOptimizationMode.entries.firstOrNull { mode ->
                     mode.name == (songMode ?: legacyMode)
                 } ?: ChordOptimizationMode.Automatic,
+                preferLowerFrets = rows.firstOrNull { it.name == songLowerFretsKey(tabId) }?.value == "true",
+                minimizeMovement = rows.firstOrNull { it.name == songMovementKey(tabId) }?.value?.toBooleanStrictOrNull()
+                    ?: ((songMode ?: legacyMode) == ChordOptimizationMode.MinimalMovement.name),
+                preferFamiliarShapes = rows.firstOrNull { it.name == songFamiliarKey(tabId) }?.value == "true",
             )
         }.distinctUntilChanged()
     }
@@ -313,6 +324,50 @@ class SettingsRepository(private val dataAccess: DataAccess) {
 
     suspend fun setChordOptimizationMode(tabId: String, mode: ChordOptimizationMode) =
         save(songOptimizationModeKey(tabId), mode.name)
+
+    suspend fun setPreferLowerFrets(tabId: String, enabled: Boolean) =
+        save(songLowerFretsKey(tabId), enabled.toString())
+
+    /** Apply a complete playing-style selection atomically, leaving manual overrides alone. */
+    suspend fun setChordPlayingStyle(tabId: String, tuning: ChordTuning, prefs: ChordShapePreferences) =
+        dataAccess.upsertPreferences(listOf(
+            Preference(shapePrefix(tabId, tuning) + "optimize", prefs.optimize.toString()),
+            Preference(songOptimizationModeKey(tabId), prefs.mode.name),
+            Preference(songLowerFretsKey(tabId), prefs.preferLowerFrets.toString()),
+            Preference(songMovementKey(tabId), prefs.minimizeMovement.toString()),
+            Preference(songFamiliarKey(tabId), prefs.preferFamiliarShapes.toString()),
+        ))
+
+    /** The legacy global simplify settings remain the fallback until a song is configured. */
+    fun observeSongSettings(tabId: String?): Flow<Settings> = dataAccess.observePreferences().map { rows ->
+        val values = rows.associate { it.name to it.value }
+        val global = Settings.fromPreferences(values)
+        if (tabId == null) global else {
+            val prefix = songSimplifyPrefix(tabId)
+            val level = values[prefix + "level"]?.toIntOrNull()?.takeIf { it in 0..ChordProfile.ORIGINAL_LEVEL }
+            if (level == null) global else global.copy(
+                chordSimplifyLevel = level,
+                chordSimplifyCustom = values[prefix + "custom"] == "true",
+                chordCustomization = values[prefix + "profile"]?.let {
+                    runCatching { Json.decodeFromString<ChordCustomization>(it) }.getOrNull()
+                } ?: ChordCustomization(),
+            )
+        }
+    }.distinctUntilChanged()
+
+    suspend fun setSongSimplify(tabId: String?, level: Int, customization: ChordCustomization, custom: Boolean) {
+        if (tabId == null) {
+            setChordSimplify(level, customization)
+            setChordSimplifyCustom(custom)
+        } else {
+            val prefix = songSimplifyPrefix(tabId)
+            dataAccess.upsertPreferences(listOf(
+                Preference(prefix + "level", level.coerceIn(0, ChordProfile.ORIGINAL_LEVEL).toString()),
+                Preference(prefix + "profile", Json.encodeToString(customization)),
+                Preference(prefix + "custom", custom.toString()),
+            ))
+        }
+    }
 
     /** Saves [Settings.favoritesSort] */
     suspend fun setFavoritesSort(sortBy: SortBy) = save(Preference.FAVORITES_SORT, sortBy.name)

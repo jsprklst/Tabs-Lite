@@ -114,6 +114,7 @@ object GuitarTriads {
         val generated = when (mode) {
             ChordOptimizationMode.Triads -> variations(chord, tuning)
             ChordOptimizationMode.Funk -> fourStringVariations(chord, tuning)
+            ChordOptimizationMode.CompactChords -> variations(chord, tuning) + fourStringVariations(chord, tuning)
             else -> emptyList()
         }
         val pinned = if (manualId != null && isGenerated(manualId) && generated.none { it.varId == manualId }) {

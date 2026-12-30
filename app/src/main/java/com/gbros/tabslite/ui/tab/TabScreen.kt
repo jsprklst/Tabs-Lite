@@ -580,6 +580,8 @@ private fun TabViewModel.chordActions(onNavigateToAccount: () -> Unit) = TabChor
     onResetAllChordShapes = ::onResetAllChordShapes,
     onChordOptimizationChanged = ::onChordOptimizationChanged,
     onChordOptimizationModeChanged = ::onChordOptimizationModeChanged,
+    onPreferLowerFretsChanged = ::onPreferLowerFretsChanged,
+    onChordPlayingStyleChanged = ::onChordPlayingStyleChanged,
     onInstrumentSelected = ::onInstrumentSelected,
     onTuningSelected = ::onTuningSelected,
     onUseFlatsToggled = ::onUseFlatsToggled,
@@ -756,6 +758,7 @@ fun TabScreen(
                 onResetAllChordShapes = chordActions.onResetAllChordShapes,
                 onChordOptimizationChanged = chordActions.onChordOptimizationChanged,
                 onChordOptimizationModeChanged = chordActions.onChordOptimizationModeChanged,
+                onPreferLowerFretsChanged = chordActions.onPreferLowerFretsChanged,
                 onSongChordSelected = { chordActions.onChordClick(it, null) },
                 onInstrumentSelected = chordActions.onInstrumentSelected,
                 onTuningSelected = chordActions.onTuningSelected,
@@ -763,7 +766,8 @@ fun TabScreen(
                 onUseFlatsToggled = { chordActions.onUseFlatsToggled(it, UseFlatsToggleLocation.ChordSheet) },
                 onNotationChange = chordActions.onNotationChange,
                 // opens on top of the chord sheet, so closing it comes back to the chord
-                onSimplifyClick = { sheets.openSimplify(chordActions.simplify) },
+                onSimplifyClick = null,
+                chordPlayability = { ChordPlayabilityButton(state, chordActions, { sheets.openSimplify(chordActions.simplify) }, showCurrent = true) },
                 docked = docked,
             )
         }

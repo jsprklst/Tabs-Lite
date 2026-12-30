@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
@@ -56,6 +58,7 @@ private fun TitledChordPager(
     initialPage: Int = 0,
     targetPage: Int? = null,
     onPageSettled: ((Int) -> Unit)? = null,
+    titleAction: (@Composable () -> Unit)? = null,
     page: @Composable (page: Int) -> Unit,
 ) {
     Column(
@@ -74,6 +77,7 @@ private fun TitledChordPager(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f, fill = false),
             )
+            titleAction?.invoke()
             if (info != null) InfoTooltipButton(info)
         }
 
@@ -125,6 +129,28 @@ internal fun InfoTooltipButton(text: String) {
                 contentDescription = stringResource(R.string.chord_missing_info_description),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/** A saved choice needs only a reset action; the blue marker identifies automatic optimization. */
+@Composable
+internal fun ChordTitleShapeAction(
+    manualShapeId: String?,
+    automaticallyOptimizedShapeId: String?,
+    onChordShapeSelected: ((String?) -> Unit)?,
+) {
+    // Keep the title row at the same height before and after a reset.
+    val canReset = manualShapeId != null && onChordShapeSelected != null
+    val showAutomatic = manualShapeId == null && automaticallyOptimizedShapeId != null
+    Box(Modifier.height(40.dp).width(if (canReset || showAutomatic) 40.dp else 0.dp),
+        contentAlignment = Alignment.Center) {
+        if (canReset && onChordShapeSelected != null) {
+            IconButton(onClick = { onChordShapeSelected(null) }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.chord_reset_shape))
+            }
+        } else if (showAutomatic) {
+            SavedShapeMarker(automaticallyOptimized = true)
         }
     }
 }
@@ -204,31 +230,18 @@ fun ChordPager(
         shapeKey = chordVariations.map { it.varId },
         initialPage = preferredPage,
         targetPage = preferredPage.takeIf { manualShapeId == null },
+        titleAction = if (onChordShapeSelected != null || automaticallyOptimizedShapeId != null) {
+            { ChordTitleShapeAction(manualShapeId, automaticallyOptimizedShapeId, onChordShapeSelected) }
+        } else null,
         onPageSettled = onChordShapeSelected?.let { save ->
             { page: Int -> chordVariations.getOrNull(page)?.let { save(it.varId) } }
         },
     ) { page ->
-        val variation = chordVariations[page]
-        val saved = variation.varId == manualShapeId
-        val optimized = variation.varId == automaticallyOptimizedShapeId
         Box(Modifier.fillMaxWidth().height(diagramHeight)) {
             ChordDiagram(
-                variation = variation,
-                modifier = Modifier.matchParentSize().padding(horizontal = if (onChordShapeSelected != null) 40.dp else 0.dp),
+                variation = chordVariations[page],
+                modifier = Modifier.matchParentSize(),
             )
-            if (saved || optimized) {
-                Box(Modifier.align(Alignment.TopStart).padding(12.dp)) {
-                    SavedShapeMarker(automaticallyOptimized = !saved && optimized)
-                }
-            }
-            if (saved && onChordShapeSelected != null) {
-                IconButton(
-                    onClick = { onChordShapeSelected(null) },
-                    modifier = Modifier.align(Alignment.TopEnd),
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.chord_reset_shape))
-                }
-            }
         }
     }
 }

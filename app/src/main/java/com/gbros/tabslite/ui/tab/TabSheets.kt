@@ -88,7 +88,10 @@ internal fun TabSheetsHost(
     chordActions: TabChordActions,
 ) {
     if (sheets.simplify) {
-        SimplifyChordsSheet(state = state.chords.simplify, actions = chordActions.simplify, onDismiss = { sheets.simplify = false })
+        SimplifyChordsSheet(state = state.chords.simplify, actions = chordActions.simplify, onDismiss = { sheets.simplify = false },
+            shapeControls = if (state.chords.canOptimizeShapes) {
+                { ChordPlayabilityButton(state, chordActions, onSimplify = null, shapesOnly = true) }
+            } else null)
     }
 
     val tab = state.tab

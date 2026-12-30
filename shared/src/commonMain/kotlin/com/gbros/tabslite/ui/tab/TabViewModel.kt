@@ -272,6 +272,8 @@ data class TabChordsUiState(
     val simplify: SimplifyChordsUiState = SimplifyChordsUiState(),
     val manuallySavedChords: Set<String> = emptySet(),
     val automaticallyOptimizedChords: Set<String> = emptySet(),
+    val shapePreferences: ChordShapePreferences = ChordShapePreferences(),
+    val canOptimizeShapes: Boolean = false,
 ) {
     /** The instruments offered: Pro ones are left out without Pro in this edition */
     val instrumentOptions: List<Instrument> get() = Instrument.entries.filter { proAvailable || !it.isPlus }
@@ -334,6 +336,7 @@ data class ChordDetailsUiState(
     val preferredShapeId: String? = null,
     val optimizeShapes: Boolean = false,
     val optimizationMode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
+    val preferLowerFrets: Boolean = false,
     val canChooseShape: Boolean = false,
     val savedShapeCount: Int? = null,
     val automaticallyOptimizedShapeId: String? = null,
@@ -870,8 +873,10 @@ class TabViewModel(
     /** How a phone simplifies chords on this TV, or null */
     private val phoneSimplify: Flow<PhoneSimplify?> = screen.map { it.phoneSimplify }.distinctUntilChanged()
 
+    private val songSettings: Flow<Settings> = shownTabId.flatMapLatest { settings.observeSongSettings(it) }
+
     /** How far chords are simplified, or null for every chord as written */
-    private val simplifyProfile: Flow<ChordProfile?> = combine(settings.settings, account.isPlus, phoneSimplify) { settings, isPlus, phone ->
+    private val simplifyProfile: Flow<ChordProfile?> = combine(songSettings, account.isPlus, phoneSimplify) { settings, isPlus, phone ->
         if (phone != null) phone.profile else settings.chordProfile(isPlus)
     }.distinctUntilChanged()
 
@@ -960,7 +965,7 @@ class TabViewModel(
                         }
                     }.toMap()
                     val chosen = if (prefs.optimize && tuning.instrument == Instrument.Guitar) {
-                        ChordShapeOptimizer.choose(sequence, options, manual, prefs.mode)
+                        ChordShapeOptimizer.choose(sequence, options, manual, prefs.mode, prefs.preferLowerFrets, prefs.minimizeMovement, prefs.preferFamiliarShapes)
                     } else options.mapNotNull { (chord, variants) ->
                         (manual[chord] ?: variants.firstOrNull())?.let { chord to it }
                     }.toMap()
@@ -1028,7 +1033,7 @@ class TabViewModel(
 
     /** How chords are shown: everything about them but the chords themselves */
     private val chordSettings: Flow<TabChordsUiState> = combine(
-        settings.settings,
+        songSettings,
         instrument,
         account.isPlus,
         phoneSimplify,
@@ -1072,6 +1077,7 @@ class TabViewModel(
                 preferredShapeId = selected?.takeIf { id -> variations.any { it.varId == id } },
                 optimizeShapes = pinned.preferences.optimize,
                 optimizationMode = pinned.preferences.mode,
+                preferLowerFrets = pinned.preferences.preferLowerFrets,
                 canChooseShape = pinned.editable && (detail.simplerChord == null || hasGenerated),
                 savedShapeCount = pinned.preferences.manual.size.takeIf { pinned.editable },
                 automaticallyOptimizedShapeId = selected?.takeIf { id ->
@@ -1087,6 +1093,8 @@ class TabViewModel(
             pinnedPianoChords = pinned.pianoVoicings,
             manuallySavedChords = manuallySaved,
             automaticallyOptimizedChords = pinned.automaticallyOptimizedChords - manuallySaved,
+            shapePreferences = pinned.preferences,
+            canOptimizeShapes = pinned.editable && chords.instrument == Instrument.Guitar,
         ), preferred)
     }
 
@@ -1885,6 +1893,22 @@ class TabViewModel(
         val id = ui.tab?.tabId ?: return
         if (ui.chordDetails?.canChooseShape != true || ui.chords.tuning?.instrument != Instrument.Guitar) return
         viewModelScope.launch { settings.setChordOptimizationMode(id, mode) }
+    }
+
+    fun onPreferLowerFretsChanged(enabled: Boolean) {
+        val ui = state.value
+        val id = ui.tab?.tabId ?: return
+        if (ui.chordDetails?.canChooseShape != true || ui.chords.tuning?.instrument != Instrument.Guitar) return
+        viewModelScope.launch { settings.setPreferLowerFrets(id, enabled) }
+    }
+
+    /** Shared header / chord-selector control; works even without a chord detail open. */
+    fun onChordPlayingStyleChanged(prefs: ChordShapePreferences) {
+        val ui = state.value
+        val id = ui.tab?.tabId ?: return
+        val tuning = ui.chords.tuning ?: return
+        if (!ui.chords.canOptimizeShapes || tuning.instrument != Instrument.Guitar) return
+        viewModelScope.launch { settings.setChordPlayingStyle(id, tuning, prefs) }
     }
 
     /** Closes the chord sheet */
@@ -2710,7 +2734,9 @@ class TabViewModel(
     /** Any custom changes are cleared, so the Customize section shows the level's chords. */
     fun onSimplifyLevelChange(level: Int) {
         viewModelScope.launch {
-            settings.setChordSimplify(level, ChordCustomization())
+            val id = shownTabId.value
+            val current = settings.observeSongSettings(id).first()
+            settings.setSongSimplify(id, level, ChordCustomization(), current.chordSimplifyCustom)
             screen.update { it.copy(phoneSimplify = null) }
             simplifyOnTv()
         }
@@ -2719,15 +2745,14 @@ class TabViewModel(
     /** Simplifies chords on the TV as the settings just saved here do, if it shows this tab */
     private suspend fun simplifyOnTv() {
         if (castTvShowingThisTab() == null) return
-        val simplify = simplifyUiState(settings.current(), account.isPlus.value, phone = null)
+        val simplify = simplifyUiState(settings.observeSongSettings(shownTabId.value).first(), account.isPlus.value, phone = null)
         sendToTv(castSimplify(simplify.active, simplify))
     }
 
     /** On a TV, makes how the phone simplifies chords the TV's own setting, which is about to be changed here */
     private suspend fun takeOverPhoneSimplify() {
         val phone = screen.value.phoneSimplify ?: return
-        settings.setChordSimplify(phone.level, phone.customization)
-        settings.setChordSimplifyCustom(phone.customization != ChordCustomization())
+        settings.setSongSimplify(shownTabId.value, phone.level, phone.customization, phone.customization != ChordCustomization())
         screen.update { it.copy(phoneSimplify = null) }
     }
 
@@ -2737,12 +2762,11 @@ class TabViewModel(
      */
     fun onSimplifyOpened() {
         viewModelScope.launch {
-            val current = settings.current()
+            val current = settings.observeSongSettings(shownTabId.value).first()
             if (!current.chordSimplifyCustom) return@launch
             val (level, customization) = current.chordCustomization.normalize(current.chordSimplifyLevel)
             if (customization.changes(level)) return@launch
-            settings.setChordSimplify(level, ChordCustomization())
-            settings.setChordSimplifyCustom(false)
+            settings.setSongSimplify(shownTabId.value, level, ChordCustomization(), false)
         }
     }
 
@@ -2750,7 +2774,9 @@ class TabViewModel(
     fun onSimplifyCustomizeToggled(customize: Boolean) {
         viewModelScope.launch {
             takeOverPhoneSimplify()
-            settings.setChordSimplifyCustom(customize)
+            val id = shownTabId.value
+            val current = settings.observeSongSettings(id).first()
+            settings.setSongSimplify(id, current.chordSimplifyLevel, current.chordCustomization, customize)
             simplifyOnTv()
         }
     }
@@ -2770,9 +2796,9 @@ class TabViewModel(
         account.onProFeatureUsed()
         viewModelScope.launch {
             takeOverPhoneSimplify()
-            val current = settings.current()
+            val current = settings.observeSongSettings(shownTabId.value).first()
             val (level, customization) = change(current.chordCustomization).normalize(current.chordSimplifyLevel)
-            settings.setChordSimplify(level, customization)
+            settings.setSongSimplify(shownTabId.value, level, customization, current.chordSimplifyCustom)
             simplifyOnTv()
         }
     }

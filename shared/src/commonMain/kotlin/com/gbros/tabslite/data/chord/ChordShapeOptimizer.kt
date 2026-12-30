@@ -2,7 +2,7 @@ package com.gbros.tabslite.data.chord
 
 import kotlin.math.abs
 
-enum class ChordOptimizationMode { Automatic, OpenChords, BarreChords, MinimalMovement, Triads, Funk }
+enum class ChordOptimizationMode { Automatic, OpenChords, BarreChords, MinimalMovement, Triads, Funk, StandardChords, CompactChords }
 
 /**
  * Selects one consistent cached grip per chord name for the entire song.
@@ -16,11 +16,11 @@ object ChordShapeOptimizer {
     // Prefer the usual lower-neck barre positions without imposing a hard fret limit.
     private const val PREFERRED_BARRE_MAX_FRET = 7
 
-    private fun movementWeight(mode: ChordOptimizationMode): Double =
-        if (mode == ChordOptimizationMode.MinimalMovement) 5.0 else 2.5
+    private fun movementWeight(mode: ChordOptimizationMode, minimizeMovement: Boolean = false): Double =
+        if (minimizeMovement || mode == ChordOptimizationMode.MinimalMovement) 5.0 else 2.5
 
     private fun usesBarreContext(mode: ChordOptimizationMode): Boolean =
-        mode == ChordOptimizationMode.Automatic || mode == ChordOptimizationMode.BarreChords
+        mode == ChordOptimizationMode.Automatic || mode == ChordOptimizationMode.BarreChords || mode == ChordOptimizationMode.StandardChords
 
     // Familiar movable guitar shapes. Relative frets are listed from the low E to high E;
     // a null means that string is muted. Match the sounding pattern, even when the database
@@ -82,13 +82,17 @@ object ChordShapeOptimizer {
             (if (family == null) lostOpenStrings * 0.4 else 0.0)
 
         // Higher and wider grips generally take more effort; bars are not penalized heavily on electric guitar.
-        fun difficulty(mode: ChordOptimizationMode): Double {
+        fun difficulty(mode: ChordOptimizationMode, preferLowerFrets: Boolean = false, preferFamiliarShapes: Boolean = false): Double {
             val basics = span * 0.6 + (span - 3).coerceAtLeast(0) * 3.0 + position * 0.10 + bars * 0.15
             // Muting extra strings is intentional for triads, not a loss of chord tones.
-            return when {
-                mode == ChordOptimizationMode.Triads && triad ->
+            val lowerFretCost = if (preferLowerFrets) {
+                (position - 1).coerceAtLeast(0) * 0.9 + (position - 5).coerceAtLeast(0) * 0.75
+            } else 0.0
+            val familiarCost = if (preferFamiliarShapes && variation.varId != default.varId && family == null && !familiarOpen) 1.5 else 0.0
+            return lowerFretCost + familiarCost + when {
+                (mode == ChordOptimizationMode.Triads || mode == ChordOptimizationMode.CompactChords) && triad ->
                     basics + (lowestString - 3).coerceAtLeast(0) * 0.25
-                mode == ChordOptimizationMode.Funk && funk ->
+                (mode == ChordOptimizationMode.Funk || mode == ChordOptimizationMode.CompactChords) && funk ->
                     basics + (lowestString - 4).coerceAtLeast(0) * 1.0 +
                         (position - 1).coerceAtLeast(0) * 0.15
                 else -> basics + defaultDeviation + lowerBarreCost(mode)
@@ -103,7 +107,7 @@ object ChordShapeOptimizer {
         }
 
         fun regionCost(mode: ChordOptimizationMode, center: Int): Double {
-            if (!(usesBarreContext(mode) && family != null) && !(mode == ChordOptimizationMode.Funk && funk)) return 0.0
+            if (!(usesBarreContext(mode) && family != null) && !((mode == ChordOptimizationMode.Funk || mode == ChordOptimizationMode.CompactChords) && (funk || triad))) return 0.0
             // Grips within two frets of a shared center belong to the same comfortable region.
             // Penalize outliers, not movement within that region.
             return (abs(position - center) - 2).coerceAtLeast(0) * 2.0
@@ -112,7 +116,7 @@ object ChordShapeOptimizer {
         // Same string group means the picking hand can keep its target. Common fretted notes
         // also reduce finger movement, even if a locally generated shape has no finger labels.
         fun funkTransitionCost(other: Grip): Double {
-            if (!funk || !other.funk) return 0.0
+            if (!(funk || triad) || !(other.funk || other.triad)) return 0.0
             val groupShift = abs(lowestString - other.lowestString) * 2.5
             val noteShift = fretsByString.entries.sumOf { (string, fret) ->
                 val next = other.fretsByString[string]
@@ -132,7 +136,7 @@ object ChordShapeOptimizer {
         // A familiar E- or A-family grip can be moved or adjusted with little finger rearrangement.
         val familiarTransition = if (a.family != null && a.family == b.family) 0.5 else 0.0
         return shift - anchors.coerceAtMost(3) * 0.2 - familiarTransition +
-            (if (mode == ChordOptimizationMode.Funk) a.funkTransitionCost(b) else 0.0)
+            (if (mode == ChordOptimizationMode.Funk || mode == ChordOptimizationMode.CompactChords) a.funkTransitionCost(b) else 0.0)
     }
 
     fun choose(
@@ -140,6 +144,9 @@ object ChordShapeOptimizer {
         options: Map<String, List<ChordVariation>>,
         manual: Map<String, ChordVariation> = emptyMap(),
         mode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
+        preferLowerFrets: Boolean = false,
+        minimizeMovement: Boolean = false,
+        preferFamiliarShapes: Boolean = false,
     ): Map<String, ChordVariation> {
         val candidates = options.mapValues { (chord, variants) ->
             val default = variants.firstOrNull() ?: return@mapValues emptyList()
@@ -170,10 +177,12 @@ object ChordShapeOptimizer {
                 ChordOptimizationMode.MinimalMovement -> grips
                 ChordOptimizationMode.Triads -> grips.filter { it.triad }.ifEmpty { listOf(grips.first()) }
                 ChordOptimizationMode.Funk -> grips.filter { it.funk }.ifEmpty { listOf(grips.first()) }
+                ChordOptimizationMode.StandardChords -> grips.filter { it.familiarOpen || it.family != null }.ifEmpty { listOf(grips.first()) }
+                ChordOptimizationMode.CompactChords -> grips.filter { it.triad || it.funk }.ifEmpty { listOf(grips.first()) }
             }
         }
 
-        val movementWeight = movementWeight(mode)
+        val movementWeight = movementWeight(mode, minimizeMovement)
         val counts = sequence.groupingBy { it }.eachCount()
         val edges = sequence.zipWithNext().filter { (a, b) -> a != b && a in choices && b in choices }
             .map { (a, b) -> if (a < b) a to b else b to a }
@@ -188,12 +197,12 @@ object ChordShapeOptimizer {
             }
         }
         fun localCost(chord: String, grip: Grip, current: Map<String, Grip>, center: Int): Double =
-            (grip.difficulty(mode) + grip.regionCost(mode, center)) * (counts[chord] ?: 1) +
+            (grip.difficulty(mode, preferLowerFrets, preferFamiliarShapes) + grip.regionCost(mode, center)) * (counts[chord] ?: 1) +
                 neighbors.getValue(chord).sumOf { (other, count) -> transition(grip, current.getValue(other), movementWeight, mode) * count }
 
         fun total(current: Map<String, Grip>, center: Int): Double =
             current.entries.sumOf { (chord, grip) ->
-                (grip.difficulty(mode) + grip.regionCost(mode, center)) * (counts[chord] ?: 1)
+                (grip.difficulty(mode, preferLowerFrets, preferFamiliarShapes) + grip.regionCost(mode, center)) * (counts[chord] ?: 1)
             } +
                 edges.entries.sumOf { (edge, count) ->
                     transition(current.getValue(edge.first), current.getValue(edge.second), movementWeight, mode) * count
@@ -206,7 +215,7 @@ object ChordShapeOptimizer {
         var bestCost = centers.minOf { total(best, it) }
         for (anchor in centers) {
             val current = choices.mapValues { (_, variants) ->
-                variants.minBy { it.difficulty(mode) + it.regionCost(mode, anchor) + abs(it.position - anchor) * movementWeight }
+                variants.minBy { it.difficulty(mode, preferLowerFrets, preferFamiliarShapes) + it.regionCost(mode, anchor) + abs(it.position - anchor) * movementWeight }
             }.toMutableMap()
             repeat(5) {
                 for ((chord, variants) in choices) {
@@ -227,6 +236,7 @@ object ChordShapeOptimizer {
         sequence: List<String>,
         chosen: Map<String, ChordVariation>,
         mode: ChordOptimizationMode,
+        preferLowerFrets: Boolean = false,
     ): Double? {
         if (sequence.isEmpty() || sequence.any { it !in chosen }) return null
         val grips = chosen.mapValues { (_, shape) -> Grip(shape, shape) }
@@ -240,15 +250,17 @@ object ChordShapeOptimizer {
                 ChordOptimizationMode.Funk -> if (grip.funk) 0.0 else 3.0
                 ChordOptimizationMode.Automatic -> if (grip.familiarOpen) 0.0 else if (grip.family != null) 1.0 else 1.5
                 ChordOptimizationMode.MinimalMovement -> 0.0
+                ChordOptimizationMode.StandardChords -> if (grip.family != null || grip.familiarOpen) 0.0 else 3.0
+                ChordOptimizationMode.CompactChords -> if (grip.triad || grip.funk) 0.0 else 3.0
             }
-            grip.difficulty(mode) + preferenceCost
+            grip.difficulty(mode, preferLowerFrets) + preferenceCost
         }
         val moves = sequence.zipWithNext().sumOf { (a, b) ->
             if (a == b) 0.0 else transition(grips.getValue(a), grips.getValue(b), weight, mode).coerceAtLeast(0.0)
         }
         // Use the same playing-region preference when comparing transpositions.
         val centers = 1..maxOf(12, grips.values.maxOf { it.position })
-        val region = if (usesBarreContext(mode) || mode == ChordOptimizationMode.Funk) centers.minOf { center ->
+        val region = if (usesBarreContext(mode) || mode == ChordOptimizationMode.Funk || mode == ChordOptimizationMode.CompactChords) centers.minOf { center ->
             sequence.sumOf { grips.getValue(it).regionCost(mode, center) }
         } else 0.0
         // Identical movable shapes count once, even at different frets.
