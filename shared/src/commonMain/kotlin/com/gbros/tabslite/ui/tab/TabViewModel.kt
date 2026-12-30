@@ -342,6 +342,8 @@ data class ChordDetailsUiState(
     val canChooseShape: Boolean = false,
     val savedShapeCount: Int? = null,
     val automaticallyOptimizedShapeId: String? = null,
+    /** The grip the current mode would choose without this chord’s manual override. */
+    val resetShapeId: String? = null,
 )
 
 /** A chord shown simplified in the tab: the [simpler] one, the [original] the tab has, and which of them the chord sheet shows */
@@ -925,6 +927,10 @@ class TabViewModel(
         val preferences: ChordShapePreferences = ChordShapePreferences(),
         val editable: Boolean = false,
         val automaticallyOptimizedChords: Set<String> = emptySet(),
+        val cached: Map<String, List<ChordVariation>> = emptyMap(),
+        val options: Map<String, List<ChordVariation>> = emptyMap(),
+        val manual: Map<String, ChordVariation> = emptyMap(),
+        val sequence: List<String> = emptyList(),
     )
 
     private data class ShapeRequest(
@@ -932,21 +938,17 @@ class TabViewModel(
         val sequence: List<String>, val remote: Boolean, val simplified: Boolean,
     )
 
-    /**
-     * The chords the pinned diagrams are for: while the phone controls a TV, the ones the TV shows, which may be
-     * in another key, or simplified or spelled differently, or be another tab's
+    /** The pinned chord diagrams for the chords shown, downloading shapes that aren't stored.
+     * Derive names and transitions together from the same transposed/simplified content,
+     * rather than combining two independently updated snapshots of that content.
      */
-    private val shownChords: Flow<List<String>> = combine(
-        transposed.map { it?.content?.chords?.toList().orEmpty() },
-        cast?.tvState ?: flowOf(null),
-    ) { own, tv -> tv?.chords ?: own }.distinctUntilChanged()
-
-    /** The pinned chord diagrams for the chords shown, downloading shapes that aren't stored */
     private val pinnedChords: Flow<PinnedChords> = combine(
-        shownChords, tuning, shownTabId, transposed, cast?.tvState ?: flowOf(null),
-    ) { chords, tuning, id, content, tv ->
+        tuning, shownTabId, transposed, cast?.tvState ?: flowOf(null),
+    ) { tuning, id, content, tv ->
+        val chords = tv?.chords ?: content?.content?.chords?.toList().orEmpty()
         ShapeRequest(chords, tuning, id,
-            ChordSequence.from(content?.content?.contentBlocks.orEmpty()).events.map { it.name }, tv != null, content?.simplified == true)
+            ChordSequence.from(content?.content?.contentBlocks.orEmpty()).events.map { it.name },
+            tv != null, content?.simplified == true)
     }.distinctUntilChanged().flatMapLatest { (chords, tuning, id, sequence, remote, simplified) ->
         if (tuning == null) {
             flowOf(PinnedChords(pianoVoicings = chords.mapNotNull { PianoChord.voicings(it)?.firstOrNull() }))
@@ -979,6 +981,7 @@ class TabViewModel(
                             chosen[chord]?.let { if (chord == it.chordId) it else it.copy(varId = "$chord:${it.varId}", chordId = chord) }
                         },
                         chosen = chosen, preferences = prefs, editable = true,
+                        cached = cached, options = options, manual = manual, sequence = sequence,
                         automaticallyOptimizedChords = if (prefs.optimize && tuning.instrument == Instrument.Guitar) {
                             chosen.filter { (name, shape) ->
                                 manual[name] == null && cached[name]?.firstOrNull()?.varId != shape.varId
@@ -1075,8 +1078,29 @@ class TabViewModel(
             } else exactCached
             val hasGenerated = exact.any { GuitarTriads.isGenerated(it.varId) }
             val variations = if (hasGenerated) exact else detail.variations
+            // Restore the choice the active mode would make for this chord, while leaving
+            // all other saved shapes in place. Drop manual-only generated candidates too.
+            val resetShapeId = if (pinned.preferences.optimize && chords.tuning?.instrument == Instrument.Guitar) {
+                val tuning = chords.tuning
+                if (manual != null && tuning != null) {
+                    withContext(ioDispatcher) {
+                        val options = pinned.options.mapValues { (chord, variants) ->
+                            if (ChordLookup.lookupName(chord) == name) {
+                                GuitarTriads.withVariations(chord, tuning, pinned.cached[chord].orEmpty(),
+                                    pinned.preferences.mode, null)
+                            } else variants
+                        }
+                        ChordShapeOptimizer.choose(pinned.sequence, options,
+                            pinned.manual.filterKeys { ChordLookup.lookupName(it) != name },
+                            pinned.preferences.mode, pinned.preferences.preferLowerFrets,
+                            pinned.preferences.minimizeMovement)[detail.chord]?.varId
+                    }
+                } else pinned.chosen[detail.chord]?.varId
+            } else pinned.cached[detail.chord]?.firstOrNull()?.varId
             detail.copy(
                 variations = variations,
+                resetShapeId = resetShapeId?.takeIf { id -> variations.any { it.varId == id } }
+                    ?: variations.firstOrNull()?.varId,
                 simplerChord = if (hasGenerated) null else detail.simplerChord,
                 missingReported = if (hasGenerated) false else detail.missingReported,
                 loadingState = if (hasGenerated) LoadingState.Success else detail.loadingState,
@@ -1875,7 +1899,8 @@ class TabViewModel(
         val id = ui.tab?.tabId ?: return
         val tuning = ui.chords.tuning ?: return
         if (!detail.canChooseShape || (variationId != null && detail.variations.none { it.varId == variationId })) return
-        viewModelScope.launch { settings.setChordShape(id, tuning, ChordLookup.lookupName(detail.chord), variationId) }
+        val savedId = variationId?.takeUnless { it == detail.resetShapeId }
+        viewModelScope.launch { settings.setChordShape(id, tuning, ChordLookup.lookupName(detail.chord), savedId) }
     }
 
     /** Reset every saved grip for this song and tuning without changing optimization settings. */

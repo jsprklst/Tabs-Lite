@@ -371,7 +371,7 @@ class SettingsRepository(private val dataAccess: DataAccess) {
         }
         val level = if (simplified) {
             if (active) current.chordSimplifyLevel else values[prefix + "lastLevel"]?.toIntOrNull()
-                ?.coerceIn(0, ChordProfile.ORIGINAL_LEVEL) ?: (ChordProfile.ORIGINAL_LEVEL - 1)
+                ?.coerceIn(0, ChordProfile.ORIGINAL_LEVEL) ?: 1 // Majors and minors: a meaningful default, rather than only removing rare chords.
         } else ChordProfile.ORIGINAL_LEVEL
         val profile = if (simplified) {
             if (active) current.chordCustomization else values[prefix + "lastProfile"]?.let {

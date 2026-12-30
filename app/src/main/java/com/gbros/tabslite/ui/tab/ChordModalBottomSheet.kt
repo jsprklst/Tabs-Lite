@@ -114,6 +114,7 @@ fun ChordModalBottomSheet(
     onChordShapeSelected: ((String?) -> Unit)? = null,
     savedShapeCount: Int = 0,
     automaticallyOptimizedShapeId: String? = null,
+    resetShapeId: String? = null,
     onResetAllChordShapes: (() -> Unit)? = null,
     songChords: List<String> = emptyList(),
     manuallySavedChords: Set<String> = emptySet(),
@@ -151,6 +152,7 @@ fun ChordModalBottomSheet(
             onChordShapeSelected = onChordShapeSelected,
             savedShapeCount = savedShapeCount,
             automaticallyOptimizedShapeId = automaticallyOptimizedShapeId,
+            resetShapeId = resetShapeId,
             onResetAllChordShapes = onResetAllChordShapes,
             songChords = songChords,
             manuallySavedChords = manuallySavedChords,
@@ -261,6 +263,7 @@ private fun ChordDetailsContent(
     onChordShapeSelected: ((String?) -> Unit)?,
     savedShapeCount: Int,
     automaticallyOptimizedShapeId: String?,
+    resetShapeId: String?,
     onResetAllChordShapes: (() -> Unit)?,
     songChords: List<String>,
     manuallySavedChords: Set<String>,
@@ -278,7 +281,7 @@ private fun ChordDetailsContent(
     val titleShown = if (headerEnd == null) simplified == null || shownSimplerChord != null else simplified != null && shownSimplerChord != null
     val titleShapeAction = @Composable {
         if (!titleShown && fretted && (onChordShapeSelected != null || automaticallyOptimizedShapeId != null)) {
-            ChordTitleShapeAction(manualShapeId, automaticallyOptimizedShapeId, onChordShapeSelected)
+            ChordTitleShapeAction(manualShapeId, automaticallyOptimizedShapeId)
         }
     }
     val settingsButton = @Composable {
@@ -375,6 +378,7 @@ private fun ChordDetailsContent(
                 preferredShapeId = preferredShapeId,
                 manualShapeId = manualShapeId,
                 automaticallyOptimizedShapeId = automaticallyOptimizedShapeId,
+                resetShapeId = resetShapeId,
                 onChordShapeSelected = onChordShapeSelected,
                 modifier = pagerModifier,
                 info = missingInfo,

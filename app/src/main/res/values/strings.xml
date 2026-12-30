@@ -1049,7 +1049,6 @@
     <string name="no_capo_transpose">No capo (+%1$d)</string>
     <string name="remove_capo">Remove capo</string>
     <string name="restore_capo">Restore capo</string>
-    <string name="chord_reset_shape">Reset saved shape</string>
     <string name="chord_manually_saved_marker">Manually saved shape</string>
     <string name="chord_automatically_optimized_marker">Automatically optimized shape</string>
     <string name="chord_reset_all_shapes">Reset all shapes</string>
@@ -1075,5 +1074,6 @@
     <string name="chord_mode_funk_description">Compact four-string voicings</string>
     <string name="pinned_chord_size">Chord diagram size</string>
     <string name="chord_optimization_result">Automatically changed chord shapes: %1$d</string>
+    <string name="chord_simplification_result">Simplified chord names: %1$d</string>
     <string name="chord_style_done">Done</string>
 </resources>

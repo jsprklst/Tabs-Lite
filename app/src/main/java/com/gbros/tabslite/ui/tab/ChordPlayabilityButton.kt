@@ -102,7 +102,15 @@ internal fun ChordPlayabilityButton(
                     text = {
                         Column {
                             Text(stringResource(style.label), color = if (style == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                            Text(stringResource(style.description), style = MaterialTheme.typography.bodySmall,
+                            val description = when {
+                                style == current && style == ShapeStyle.Automatic ->
+                                    stringResource(R.string.chord_optimization_result, state.chords.automaticallyOptimizedChords.size)
+                                style == current && style == ShapeStyle.Simplified ->
+                                    stringResource(R.string.chord_simplification_result,
+                                        state.content.flatMap { block -> block.content.chords.mapNotNull { it.original } }.distinct().size)
+                                else -> stringResource(style.description)
+                            }
+                            Text(description, style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },

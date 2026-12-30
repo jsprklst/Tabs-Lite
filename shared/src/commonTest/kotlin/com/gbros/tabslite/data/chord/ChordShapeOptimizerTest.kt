@@ -135,6 +135,24 @@ class ChordShapeOptimizerTest {
         assertEquals(open, ChordShapeOptimizer.choose(exercise, options, manual = mapOf("Am" to open))["Am"])
     }
 
+    @Test fun recurringBarrePassagesAreNotOutvotedByRareOpenChordNames() {
+        val aFlat = guitarShape("Ab", "ab-four", listOf(4, 6, 6, 5, 4, 4))
+        val cMinor = guitarShape("Cm", "cm-three", listOf(-1, 3, 5, 5, 4, 3))
+        val openDm = guitarShape("Dm", "dm-open", listOf(-1, -1, 0, 2, 3, 1))
+        val barreDm = guitarShape("Dm", "dm-five", listOf(-1, 5, 7, 7, 6, 5))
+        val options = linkedMapOf(
+            "Ab" to listOf(aFlat), "Cm" to listOf(cMinor), "Dm" to listOf(openDm, barreDm),
+            "G" to listOf(guitarShape("G", "g-open", listOf(3, 2, 0, 0, 0, 3))),
+            "A" to listOf(guitarShape("A", "a-open", listOf(-1, 0, 2, 2, 2, 0))),
+            "Em" to listOf(guitarShape("Em", "em-open", listOf(0, 2, 2, 0, 0, 0))),
+        )
+        val sequence = List(8) { listOf("Ab", "Dm", "Cm", "Ab", "Cm") }.flatten() +
+            listOf("G", "A", "Em")
+        val chosen = ChordShapeOptimizer.choose(sequence, options)
+        assertEquals(barreDm, chosen["Dm"])
+        assertEquals(openDm, ChordShapeOptimizer.choose(sequence, options, mapOf("Dm" to openDm))["Dm"])
+    }
+
     @Test fun oneBarreInAnOpenChordSongDoesNotForceEveryChordToBarre() {
         val fSharp = guitarShape("F#m", "f-sharp-two", listOf(2, 4, 4, 2, 2, 2))
         val openEm = guitarShape("Em", "em-open", listOf(0, 2, 2, 0, 0, 0))

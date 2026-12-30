@@ -43,9 +43,10 @@ class ChordShapePreferencesTest {
         assertNull(other.state.shown().chordDetails!!.manualShapeId)
         assertEquals(default, other.state.shown().chords.pinnedVariations.single().varId)
 
-        reopened.viewModel.onChordShapeSelected(null)
+        reopened.viewModel.onChordShapeSelected(default)
         assertNull(reopened.state.shown().chordDetails!!.manualShapeId)
         assertEquals(default, reopened.state.shown().chords.pinnedVariations.single().varId)
+        assertEquals(0, reopened.state.shown().chordDetails!!.savedShapeCount)
     }
 
     @Test
@@ -70,17 +71,29 @@ class ChordShapePreferencesTest {
         screen.viewModel.onChordOptimizationChanged(true)
         assertEquals(true, screen.state.shown().chordDetails!!.optimizeShapes)
         assertEquals(true, "Am" in screen.state.shown().chords.automaticallyOptimizedChords)
-        val am = screen.state.shown().chordDetails!!.variations.last().varId
+        val am = screen.state.shown().chordDetails!!.let { detail ->
+            detail.variations.first { it.varId != detail.resetShapeId }.varId
+        }
         screen.viewModel.onChordShapeSelected(am)
         assertEquals(1, screen.state.shown().chordDetails!!.savedShapeCount)
         assertEquals(setOf("Am"), screen.state.shown().chords.manuallySavedChords)
         assertEquals(false, "Am" in screen.state.shown().chords.automaticallyOptimizedChords)
 
         screen.tapChord("Bm")
-        val bm = screen.state.shown().chordDetails!!.variations.last().varId
+        val bm = screen.state.shown().chordDetails!!.let { detail ->
+            detail.variations.first { it.varId != detail.resetShapeId }.varId
+        }
         screen.viewModel.onChordShapeSelected(bm)
         assertEquals(2, screen.state.shown().chordDetails!!.savedShapeCount)
         assertEquals(setOf("Am", "Bm"), screen.state.shown().chords.manuallySavedChords)
+
+        // Returning just Am to its optimized baseline must not clear the saved Bm.
+        screen.tapChord("Am")
+        val amBaseline = screen.state.shown().chordDetails!!.resetShapeId!!
+        screen.viewModel.onChordShapeSelected(amBaseline)
+        assertEquals(setOf("Bm"), screen.state.shown().chords.manuallySavedChords)
+        assertEquals(1, screen.state.shown().chordDetails!!.savedShapeCount)
+        assertNull(screen.state.shown().chordDetails!!.manualShapeId)
 
         screen.viewModel.onResetAllChordShapes()
         val reset = screen.state.shown().chordDetails!!
@@ -111,8 +124,12 @@ class ChordShapePreferencesTest {
         assertEquals(nearer, screen.state.shown().chordDetails!!.preferredShapeId)
         screen.viewModel.onChordShapeSelected(farther)
         assertEquals(farther, screen.state.shown().chordDetails!!.preferredShapeId)
-        screen.viewModel.onChordShapeSelected(null)
+        assertEquals(nearer, screen.state.shown().chordDetails!!.resetShapeId)
+        screen.viewModel.onChordShapeSelected(nearer)
         assertEquals(nearer, screen.state.shown().chordDetails!!.preferredShapeId)
+        assertNull(screen.state.shown().chordDetails!!.manualShapeId)
+        assertEquals(0, screen.state.shown().chordDetails!!.savedShapeCount)
+        assertEquals(details.variations.first().varId != nearer, "Bm" in screen.state.shown().chords.automaticallyOptimizedChords)
     }
 
     @Test
@@ -183,7 +200,9 @@ class ChordShapePreferencesTest {
         assertEquals(ChordOptimizationMode.Triads, screen.state.shown().chordDetails!!.optimizationMode)
         screen.viewModel.onChordOptimizationChanged(true)
         assertEquals(true, screen.state.shown().chordDetails!!.optimizeShapes)
-        val generated = screen.state.shown().chordDetails!!.variations.first { GuitarTriads.isGenerated(it.varId) }
+        val generated = screen.state.shown().chordDetails!!.let { detail ->
+            detail.variations.first { GuitarTriads.isGenerated(it.varId) && it.varId != detail.resetShapeId }
+        }
         assertEquals(true, GuitarTriads.isCompleteTriad(screen.state.shown().chords.pinnedVariations.single()))
         screen.viewModel.onChordShapeSelected(generated.varId)
         assertEquals(generated.varId, screen.state.shown().chordDetails!!.manualShapeId)
@@ -214,7 +233,9 @@ class ChordShapePreferencesTest {
         screen.viewModel.onChordOptimizationChanged(true)
         assertEquals(true, screen.state.shown().chordDetails!!.optimizeShapes)
         assertEquals(true, GuitarTriads.isCompleteFourString(screen.state.shown().chords.pinnedVariations.single()))
-        val generated = screen.state.shown().chordDetails!!.variations.first { GuitarTriads.isGenerated(it.varId) }
+        val generated = screen.state.shown().chordDetails!!.let { detail ->
+            detail.variations.first { GuitarTriads.isGenerated(it.varId) && it.varId != detail.resetShapeId }
+        }
         screen.viewModel.onChordShapeSelected(generated.varId)
         assertEquals(generated.varId, screen.state.shown().chordDetails!!.manualShapeId)
         close(screen)
@@ -307,7 +328,12 @@ class ChordShapePreferencesTest {
         val screen = newTabScreen(tab.tabId)
         screen.tapChord("Dm")
         val before = screen.state.shown().chordDetails!!.preferredShapeId
+        screen.viewModel.onChordDetailsDismiss()
         screen.viewModel.onChordModeSelected(ChordOptimizationMode.Automatic, false)
+        assertEquals(3, screen.state.shown().displayedCapo)
+        assertEquals(true, screen.state.shown().chords.shapePreferences.optimize)
+        assertEquals(5, screen.state.shown().chords.pinnedVariations.first { it.chordId == "Dm" }.fretRange().first)
+        screen.tapChord("Dm")
         val optimized = screen.state.shown().chordDetails!!
         val expected = optimized.variations.maxBy { it.fretRange().first }.varId
         assertEquals(expected, optimized.preferredShapeId)
@@ -325,6 +351,47 @@ class ChordShapePreferencesTest {
         assertEquals(true, screen.state.shown().chords.shapePreferences.optimize)
         screen.tapChord("Dm")
         assertEquals(expected, screen.state.shown().chordDetails!!.preferredShapeId)
+    }
+
+    @Test
+    fun simplificationChangesChordNamesWithAndWithoutCapoAndRestoresOriginals() = app.scenario {
+        backend.addChord("C7", listOf(0, 1, 3, 2, 3, -1))
+        backend.addChord("Am7", listOf(0, 1, 0, 2, 0, -1))
+        backend.addChord("C", listOf(0, 1, 0, 2, 3, -1))
+        backend.addChord("Am", listOf(0, 1, 2, 2, 0, -1))
+        backend.addChord("Cm", listOf(3, 4, 5, 5, 3, -1))
+        backend.addChord("D#", listOf(6, 8, 8, 8, 6, -1))
+        backend.addChord("Eb", listOf(6, 8, 8, 8, 6, -1))
+        val screen = newTabScreen(backend.addTab(songName = "Simplification exercise", capo = 3,
+            content = "{ch:C7}One {ch:Am7}Two").tabId)
+        screen.tapChord("C7")
+        suspend fun names() = screen.state.shown().content.flatMap { it.content.chords }.map { it.chord }
+        assertEquals(listOf("C7", "Am7"), names())
+        screen.viewModel.onChordDetailsDismiss()
+
+        screen.viewModel.onChordModeSelected(null, true)
+        assertEquals(1, screen.state.shown().chords.simplify.level)
+        assertEquals(3, screen.state.shown().displayedCapo)
+        assertEquals(listOf("C", "Am"), names())
+        assertEquals(listOf("C", "Am"), screen.state.shown().chords.pinnedVariations.map { it.chordId })
+        assertEquals(false, screen.state.shown().chords.shapePreferences.optimize)
+
+        screen.viewModel.onToggleCapo()
+        assertEquals(0, screen.state.shown().displayedCapo)
+        val transposed = names()
+        assertEquals(2, transposed.size)
+        assertEquals(true, transposed[0] == "D#" || transposed[0] == "Eb")
+        assertEquals("Cm", transposed[1])
+        assertEquals(transposed, screen.state.shown().chords.pinnedVariations.map { it.chordId })
+
+        screen.viewModel.onToggleCapo()
+        assertEquals(3, screen.state.shown().displayedCapo)
+        assertEquals(listOf("C", "Am"), names())
+        screen.viewModel.onChordModeSelected(ChordOptimizationMode.Automatic, false)
+        assertEquals(listOf("C7", "Am7"), names())
+        assertEquals(false, screen.state.shown().chords.simplify.active)
+        assertEquals(true, screen.state.shown().chords.shapePreferences.optimize)
+        assertEquals(3, screen.state.shown().displayedCapo)
     }
 
 }

@@ -177,11 +177,18 @@ object ChordShapeOptimizer {
         if (candidates.isEmpty()) return emptyMap()
 
         // Recognize a barre-oriented song from the default (or explicitly selected) grips.
-        // Count distinct chord names, not repetitions of one frequent chord. Require at least
-        // two different standard barres and at least half the known chords to be barre shapes.
+        // Require at least two distinct barre grips, but also consider how often those
+        // chords are actually played. In a long mostly-barre passage, incidental open
+        // chords elsewhere must not obscure the playing context.
+        val counts = sequence.groupingBy { it }.eachCount()
         val initial = candidates.values.map { it.first() }.distinctBy { it.variation.chordId }
         val barreCount = initial.count { it.family != null }
-        val barreOriented = barreCount >= 2 && barreCount * 2 >= initial.size
+        val knownOccurrences = candidates.keys.sumOf { counts[it] ?: 0 }
+        val barreOccurrences = candidates.entries.sumOf { (chord, grips) ->
+            if (grips.first().family != null) counts[chord] ?: 0 else 0
+        }
+        val barreOriented = barreCount >= 2 && (barreCount * 2 >= initial.size ||
+            (knownOccurrences > 0 && barreOccurrences * 2 >= knownOccurrences))
         val choices = candidates.mapValues { (_, grips) ->
             // Keep conventional movable shapes in barre-oriented songs, but allow
             // common open grips when they make the surrounding transitions easier.
@@ -205,7 +212,6 @@ object ChordShapeOptimizer {
         }
 
         val movementWeight = movementWeight(mode, minimizeMovement)
-        val counts = sequence.groupingBy { it }.eachCount()
         val edges = sequence.zipWithNext().filter { (a, b) -> a != b && a in choices && b in choices }
             .map { (a, b) -> if (a < b) a to b else b to a }
             .groupingBy { it }.eachCount()

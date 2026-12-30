@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -133,25 +131,18 @@ internal fun InfoTooltipButton(text: String) {
     }
 }
 
-/** A saved choice needs only a reset action; the blue marker identifies automatic optimization. */
+/** Show a non-interactive marker beside the name, without changing the title height. */
 @Composable
 internal fun ChordTitleShapeAction(
     manualShapeId: String?,
     automaticallyOptimizedShapeId: String?,
-    onChordShapeSelected: ((String?) -> Unit)?,
 ) {
-    // Keep the title row at the same height before and after a reset.
-    val canReset = manualShapeId != null && onChordShapeSelected != null
-    val showAutomatic = manualShapeId == null && automaticallyOptimizedShapeId != null
-    Box(Modifier.height(40.dp).width(if (canReset || showAutomatic) 40.dp else 0.dp),
+    val showManual = manualShapeId != null
+    val showAutomatic = !showManual && automaticallyOptimizedShapeId != null
+    Box(Modifier.height(40.dp).width(if (showManual || showAutomatic) 24.dp else 0.dp),
         contentAlignment = Alignment.Center) {
-        if (canReset && onChordShapeSelected != null) {
-            IconButton(onClick = { onChordShapeSelected(null) }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.chord_reset_shape))
-            }
-        } else if (showAutomatic) {
-            SavedShapeMarker(automaticallyOptimized = true)
-        }
+        if (showManual) SavedShapeMarker()
+        else if (showAutomatic) SavedShapeMarker(automaticallyOptimized = true)
     }
 }
 
@@ -215,11 +206,13 @@ fun ChordPager(
     preferredShapeId: String? = null,
     manualShapeId: String? = null,
     automaticallyOptimizedShapeId: String? = null,
+    resetShapeId: String? = null,
     onChordShapeSelected: ((String?) -> Unit)? = null,
 ) {
     // Keep the database order stable. Moving the selected grip to the front after every swipe
     // would prevent browsing adjacent variants and make the counter jump back to 1.
     val preferredPage = chordVariations.indexOfFirst { it.varId == preferredShapeId }.coerceAtLeast(0)
+    val baseline = resetShapeId ?: automaticallyOptimizedShapeId ?: chordVariations.firstOrNull()?.varId
     TitledChordPager(
         title = title,
         pageCount = chordVariations.size,
@@ -231,10 +224,10 @@ fun ChordPager(
         initialPage = preferredPage,
         targetPage = preferredPage.takeIf { manualShapeId == null },
         titleAction = if (onChordShapeSelected != null || automaticallyOptimizedShapeId != null) {
-            { ChordTitleShapeAction(manualShapeId, automaticallyOptimizedShapeId, onChordShapeSelected) }
+            { ChordTitleShapeAction(manualShapeId, automaticallyOptimizedShapeId) }
         } else null,
         onPageSettled = onChordShapeSelected?.let { save ->
-            { page: Int -> chordVariations.getOrNull(page)?.let { save(it.varId) } }
+            { page: Int -> chordVariations.getOrNull(page)?.let { save(it.varId.takeUnless { id -> id == baseline }) } }
         },
     ) { page ->
         Box(Modifier.fillMaxWidth().height(diagramHeight)) {

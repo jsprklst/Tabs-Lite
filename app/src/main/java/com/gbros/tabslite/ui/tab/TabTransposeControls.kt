@@ -14,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -126,8 +125,8 @@ private fun CapoTransposeMenu(transpose: Int, capo: Int, noCapo: Boolean, onTogg
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.no_capo_transpose, capo)) },
-                leadingIcon = { Checkbox(checked = noCapo, onCheckedChange = null) },
+                text = { Text(if (noCapo) stringResource(R.string.restore_capo)
+                    else stringResource(R.string.no_capo_transpose, capo)) },
                 onClick = { expanded = false; onToggleCapo() },
             )
         }

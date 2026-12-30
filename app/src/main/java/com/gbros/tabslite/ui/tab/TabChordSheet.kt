@@ -46,6 +46,7 @@ internal fun TabChordSheet(
         onChordShapeSelected = onChordShapeSelected.takeIf { details.canChooseShape },
         savedShapeCount = details.savedShapeCount ?: 0,
         automaticallyOptimizedShapeId = details.automaticallyOptimizedShapeId,
+        resetShapeId = details.resetShapeId,
         onResetAllChordShapes = onResetAllChordShapes.takeIf { details.savedShapeCount != null },
         chordVariations = details.variations,
         pianoVoicings = details.pianoVoicings,
