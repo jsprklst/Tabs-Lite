@@ -104,7 +104,7 @@ class TabChordActions(
     /** The user dragged the pinned chords beside the tab to this many columns */
     val onPinnedColumnsChange: (columns: Int) -> Unit = {},
     /** The user dragged the pinned chords above the tab to this many rows */
-    val onPinnedRowsChange: (rows: Int) -> Unit = {},
+    val onPinnedRowsChange: (rows: Int, landscape: Boolean) -> Unit = { _, _ -> },
     val onAdaptiveChordsChanged: (Boolean) -> Unit = {},
     val onPinnedChordScaleChanged: (Float) -> Unit = {},
     /** What the simplify chords sheet does */

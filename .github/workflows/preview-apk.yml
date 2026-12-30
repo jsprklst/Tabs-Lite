@@ -49,7 +49,7 @@ jobs:
                 :shared:testAndroidHostTest \
                 --tests '*ChordShapeOptimizerTest' --tests '*GuitarTriadsTest' --tests '*CapoToggleTest' --tests '*ChordSectionsTest' \
                 :app:testFossDebugUnitTest \
-                --tests '*ChordShapePreferencesTest' --tests '*ChordShapeActionTest' --tests '*AdaptiveChordsTest' --tests '*PinnedChordsRowsTest' --tests '*TabScreenLayoutTest.versionStaysAtTop*' \
+                --tests '*ChordShapePreferencesTest' --tests '*ChordShapeActionTest' --tests '*AdaptiveChordsTest' --tests '*PinnedChordsRowsTest' --tests '*TabScreenLayoutTest.versionStaysAtTop*' --tests '*TabScreenLayoutTest.chordHandle*' --tests '*TabScreenLayoutTest.chordOverview*' --tests '*TabScreenLayoutTest.unpinningTheChordsKeepsTheSameLinesOnScreen' --tests '*TabScreenLayoutTest.aTabStartsAtItsPlaceOnceItHasLoaded' \
                 --console=plain --build-cache
               ;;
             full)

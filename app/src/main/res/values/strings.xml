@@ -1078,4 +1078,8 @@
     <string name="chord_simplification_result">Simplified chord names: %1$d</string>
     <string name="chord_mode_settings">%1$s settings</string>
     <string name="chord_style_done">Done</string>
+    <string name="pinned_chords_unique">Unique chords</string>
+    <string name="pinned_chords_ordered">Chord order</string>
+    <string name="pinned_chords_collapsed">Collapsed</string>
+    <string name="pinned_chords_fullscreen">Full screen</string>
 </resources>

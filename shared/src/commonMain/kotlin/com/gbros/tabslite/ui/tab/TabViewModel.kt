@@ -2775,8 +2775,15 @@ class TabViewModel(
     }
 
     /** Makes the pinned chords [rows] rows tall in portrait, in this tab and in other tabs */
-    fun onPinnedChordRowsChange(rows: Int) {
-        viewModelScope.launch { settings.setPinnedChordRows(rows) }
+    fun onPinnedChordRowsChange(rows: Int, landscape: Boolean) {
+        viewModelScope.launch {
+            if (landscape) {
+                settings.setPinChordsInLandscape(rows > 0)
+            } else {
+                if (rows > 0) settings.setPinnedChordRows(rows)
+                settings.setPinChords(rows > 0)
+            }
+        }
     }
 
     fun onAdaptiveChordsChanged(enabled: Boolean) {

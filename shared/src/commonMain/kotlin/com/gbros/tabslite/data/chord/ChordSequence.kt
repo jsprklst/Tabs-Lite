@@ -31,6 +31,22 @@ data class ChordEvent(
 /** One occurrence of a marked song section, with a chord's first appearance within that section. */
 data class ChordSection(val name: String?, val chords: List<String>)
 
+/** Removes duplicate sections in the chosen display mode, retaining song order.
+ * Numbered labels collapse only if all occurrences of that section type match.
+ */
+fun uniqueChordSections(sections: List<ChordSection>, inOrder: Boolean = false): List<ChordSection> {
+    val number = Regex("\\s+\\d+$")
+    fun family(section: ChordSection) = section.name?.trim()?.replace(number, "")?.lowercase()
+    val visible = sections.map { if (inOrder) it else it.copy(chords = it.chords.distinct()) }
+    val families = visible.groupBy(::family)
+    return visible.distinctBy { family(it) to it.chords }.map { section ->
+        val siblings = families.getValue(family(section))
+        if (siblings.size > 1 && siblings.map { it.chords }.distinct().size == 1) {
+            section.copy(name = section.name?.trim()?.replace(number, ""))
+        } else section
+    }
+}
+
 /**
  * Chords whose names can't be understood (e.g. N.C.) are left out. [sectionStarts] index [events]
  * at the first chord after each section header, where a player is likely to jump back to for a repeat.
@@ -42,18 +58,20 @@ class ChordSequence(
     val sectionStarts: List<Int>,
     sectionNames: List<String> = emptyList(),
 ) {
-    /** Each occurrence is separate: the same chord can be shown again in a later section.
-     * With no marked sections, keep the ordinary ungrouped chord overview.
+    /** Unique sections for the overview. The complete event sequence and section jump points
+     * remain unchanged for playback and following chords.
      */
-    val sections: List<ChordSection> =
+    val sectionOccurrences: List<ChordSection> =
         if (sectionNames.isEmpty() || sectionNames.size != sectionStarts.size) emptyList() else buildList {
-            fun names(from: Int, to: Int) = events.subList(from, to).map { it.name }.distinct()
+            fun names(from: Int, to: Int) = events.subList(from, to).map { it.name }
             if (sectionStarts.first() > 0) add(ChordSection(null, names(0, sectionStarts.first())))
             sectionStarts.forEachIndexed { index, start ->
                 val chords = names(start, sectionStarts.getOrElse(index + 1) { events.size })
                 if (chords.isNotEmpty()) add(ChordSection(sectionNames[index], chords))
             }
         }
+
+    val sections: List<ChordSection> = uniqueChordSections(sectionOccurrences)
 
     /** The first chord of each name, in order */
     val distinctChords: List<ChordEvent> = events.distinctBy { it.name }

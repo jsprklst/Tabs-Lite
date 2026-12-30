@@ -12,6 +12,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import com.gbros.tabslite.ui.common.TabPlace
 import android.annotation.SuppressLint
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -659,7 +661,7 @@ private fun TabViewModel.remoteMenuActions() = TabRemoteMenuActions(
 )
 
 /** Where things go on the tab screen at its size, which decides how the pinned chords and a tapped chord are shown */
-private class TabScreenLayout(state: TabUiState, widthDp: Float, heightDp: Float, val smallestScreenWidthDp: Float) {
+private class TabScreenLayout(state: TabUiState, widthDp: Float, heightDp: Float, val smallestScreenWidthDp: Float, isTv: Boolean) {
     /** Whether this is a tablet */
     val largeScreen = smallestScreenWidthDp >= TabPageLayout.LARGE_SCREEN_MIN_WIDTH_DP
 
@@ -673,7 +675,7 @@ private class TabScreenLayout(state: TabUiState, widthDp: Float, heightDp: Float
     val chordsInRail = chordsPinned && TabPageLayout.chordsInRail(widthDp, heightDp)
 
     /** Whether the pinned chords are in the list, below the header, sticking to the top */
-    val chordsInHeader = chordsPinned && !chordsInRail
+    val chordsInHeader = state.hasChords && !chordsInRail && (!isTv || chordsPinned)
 
     /**
      * Whether a tapped chord opens in a panel at the end, in place of the pinned chords, and the tab makes room for it:
@@ -752,11 +754,28 @@ fun TabScreen(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().then(tvFocus)) {
-        val layout = TabScreenLayout(state, maxWidth.value, maxHeight.value, LocalConfiguration.current.smallestScreenWidthDp.toFloat())
-        // however wide or tall the user makes the pinned chords, the tab keeps half the screen
+    var screenBottomY by remember { mutableStateOf<Float?>(null) }
+    var chordOverviewFullScreen by rememberSaveable(state.tab?.tabId) { mutableStateOf(false) }
+    val fullScreen = chordOverviewFullScreen && state.hasChords && !isTv
+    BackHandler(enabled = fullScreen) { chordOverviewFullScreen = false }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().then(tvFocus).onGloballyPositioned {
+        screenBottomY = it.positionInWindow().y + it.size.height
+    }) {
+        val layout = TabScreenLayout(state, maxWidth.value, maxHeight.value, LocalConfiguration.current.smallestScreenWidthDp.toFloat(), isTv)
         val maxChordRailWidth = maxWidth / 2
-        val maxPinnedChordsHeight = maxHeight / 2
+        val density = LocalDensity.current
+        val bottomInsetPx = WindowInsets.safeDrawing.getBottom(density)
+        val fullScreenAtY = screenBottomY?.minus(bottomInsetPx + with(density) { 40.dp.toPx() })
+        val pinnedOffset by remember(scrollState, layout.stickyHeaderItemIndex) {
+            derivedStateOf {
+                scrollState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == layout.stickyHeaderItemIndex }
+                    ?.offset?.coerceAtLeast(0) ?: 0
+            }
+        }
+        // Leave the handle above the navigation bar, even when the song header is still on screen.
+        val maxPinnedChordsHeight = if (isTv) maxHeight / 2 else
+            (maxHeight - with(density) { (pinnedOffset + bottomInsetPx).toDp() }).coerceAtLeast(25.dp)
+        val openChordOverview: (() -> Unit)? = if (isTv) null else ({ chordOverviewFullScreen = true })
         val chordSheet: @Composable (docked: Boolean) -> Unit = { docked ->
             TabChordSheet(
                 state = state,
@@ -809,7 +828,7 @@ fun TabScreen(
 
         val sideMargins = tabSideMargins(layout)
         val blockTextMeasurer = rememberTabTextMeasurer()
-        val adaptiveEnabled = state.chords.adaptiveChords && layout.chordsInHeader && !isTv && state.chords.pinnedRows != 0
+        val adaptiveEnabled = state.chords.adaptiveChords && layout.chordsPinned && layout.chordsInHeader && !isTv && !fullScreen && state.chords.pinnedRows != 0
         val renderedLines = remember(state.tab?.tabId, adaptiveEnabled) { mutableStateMapOf<Int, List<AdaptiveLine>>() }
         // Chord/lyric rows have 2.8 em of vertical space, plain text has 1.5 em.
         // Set the size once for the song and font, not from whatever rows happen to be scrolling by.
@@ -850,7 +869,7 @@ fun TabScreen(
         }
         val adaptiveBackground = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
 
-        Row(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxSize().then(if (fullScreen) Modifier.clearAndSetSemantics { } else Modifier)) {
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 if (adaptiveEnabled) {
                     // Draw behind the transparent text, not over the glyphs; no touch targets or layout changes.
@@ -900,13 +919,16 @@ fun TabScreen(
                                 instrument = state.chords.instrument,
                                 stuckFraction = pinnedChordsStuckFraction,
                                 notation = state.chords.chordNotation,
-                                chosenRows = state.chords.pinnedRows,
+                                chosenRows = if (layout.chordsPinned) state.chords.pinnedRows else 0,
+                                lastExpandedRows = state.chords.pinnedRows,
                                 maxHeight = maxPinnedChordsHeight,
                                 diagramScale = state.chords.pinnedChordScale,
                                 onDiagramScaleChange = chordActions.onPinnedChordScaleChanged,
-                                onRowsChange = chordActions.onPinnedRowsChange,
+                                onRowsChange = { chordActions.onPinnedRowsChange(it, layout.landscape) },
+                                fullScreenAtY = fullScreenAtY,
+                                onFullScreenRequested = openChordOverview,
                                 resizable = true,
-                                sections = state.chordSequence.sections,
+                                sections = state.chordSequence.sectionOccurrences,
                                 onChordClick = { chordActions.onChordClick(it, null) }
                             )
                         }
@@ -983,6 +1005,37 @@ fun TabScreen(
             }
         }
 
+        if (fullScreen) {
+            // Keep the song composed behind the overview so closing returns to the same position.
+            BoxWithConstraints(
+                Modifier.fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+            ) {
+                PinnedChords(
+                    chords = state.chords.pinnedVariations,
+                    pianoChords = state.chords.pinnedPianoChords,
+                    instrument = state.chords.instrument,
+                    manuallySavedChords = state.chords.manuallySavedChords,
+                    automaticallyOptimizedChords = state.chords.automaticallyOptimizedChords,
+                    notation = state.chords.chordNotation,
+                    stuckFraction = 0f,
+                    chosenRows = state.chords.pinnedRows,
+                    maxHeight = maxHeight,
+                    diagramScale = state.chords.pinnedChordScale,
+                    onDiagramScaleChange = chordActions.onPinnedChordScaleChanged,
+                    resizable = true,
+                    sections = state.chordSequence.sectionOccurrences,
+                    fullScreen = true,
+                    onRowsChange = { rows ->
+                        chordActions.onPinnedRowsChange(rows, layout.landscape)
+                        chordOverviewFullScreen = false
+                    },
+                    onChordClick = { chordActions.onChordClick(it, null) },
+                )
+            }
+        }
         if (isTv) {
             // on a TV the top bar's buttons are a press to the side of the tab, and the rest is in a settings panel
             TvTabTopBar(
@@ -1004,7 +1057,7 @@ fun TabScreen(
         }
         TvTabSheetsHost(sheets, state, navigation, actions, chordActions, autoscrollActions, onReportProblem, showRating = state.showRating && !phoneCasting)
         TabSheetsHost(sheets, state, navigation, actions, chordActions)
-        if (!layout.chordDetailsDocked) chordSheet(false)
+        if (!layout.chordDetailsDocked || fullScreen) chordSheet(false)
         state.calibration?.let { ChordCalibrationPanel(it, autoscrollActions.calibration, notation = state.chords.chordNotation) }
 
         // the tab stays readable while it's downloaded again
@@ -1026,7 +1079,7 @@ fun TabScreen(
 
         FollowChordsScroll(
             scrollState = scrollState,
-            following = state.wantsMicrophone,
+            following = state.wantsMicrophone && !fullScreen,
             currentChord = state.currentChord,
             sequence = state.chordSequence,
             firstBlockItemIndex = layout.firstBlockItemIndex,
@@ -1037,7 +1090,7 @@ fun TabScreen(
             scrolls = remember(castSync?.pages) { merge(followScrolls, castSync?.pages?.toScrolls(scrollState) ?: emptyFlow()) },
         )
 
-        if (!state.autoscroll.paused && state.autoscroll.mode == AutoscrollMode.Timed && castSync == null) {
+        if (!fullScreen && !state.autoscroll.paused && state.autoscroll.mode == AutoscrollMode.Timed && castSync == null) {
             TimedAutoscroll(scrollState, state.autoscroll.delayMs)
         }
     }

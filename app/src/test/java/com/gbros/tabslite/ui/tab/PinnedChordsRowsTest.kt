@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
@@ -14,6 +15,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.click
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.data.chord.Instrument
@@ -38,6 +41,7 @@ class PinnedChordsRowsTest {
     /** The saved height, as the settings would keep it */
     private var saved by mutableStateOf<Int?>(null)
     private var scale by mutableStateOf(1f)
+    private var fullScreen by mutableStateOf(false)
     private val savedScales = mutableListOf<Float>()
 
     /** Every height saved, in rows, oldest first */
@@ -47,7 +51,7 @@ class PinnedChordsRowsTest {
     private val nineChords = sixChords + listOf("B", "Am", "Em")
 
     /** Shows the pinned piano [chords] across the top, at most [maxHeight] tall */
-    private fun show(maxHeight: Dp = 445.dp, chords: List<String> = sixChords, sections: List<ChordSection> = emptyList()) {
+    private fun show(maxHeight: Dp = 445.dp, chords: List<String> = sixChords, sections: List<ChordSection> = emptyList(), allowFullScreen: Boolean = false) {
         compose.setContent {
             AppTheme {
                 PinnedChords(
@@ -61,9 +65,13 @@ class PinnedChordsRowsTest {
                     onRowsChange = {
                         saves += it
                         saved = it
+                        fullScreen = false
                     },
                     resizable = true,
                     sections = sections,
+                    fullScreen = fullScreen,
+                    fullScreenAtY = if (allowFullScreen) with(LocalDensity.current) { (maxHeight - 40.dp).toPx() } else null,
+                    onFullScreenRequested = if (allowFullScreen) ({ fullScreen = true }) else null,
                 )
             }
         }
@@ -165,16 +173,51 @@ class PinnedChordsRowsTest {
     }
 
     @Test
-    fun expandedOverviewGroupsChordsBySectionAndRepeatsSharedChords() {
-        show(chords = listOf("C", "D", "E"), sections = listOf(
-            ChordSection("Intro", listOf("C", "D")), ChordSection("Verse", listOf("C", "E")),
-        ))
+    fun tappingHandleRestoresLastNormalHeight() {
+        saved = 2
+        show(chords = nineChords, allowFullScreen = true)
+        handle().performTouchInput { click() }
+        compose.onNodeWithText("C").assertDoesNotExist()
+        handle().performTouchInput { click() }
+        assertEquals(2, rows(nineChords))
+        assertEquals(listOf(0, 2), saves)
+    }
+
+    @Test
+    fun draggingCollapsedHandleToBottomOpensFullScreenEvenWithOneChord() {
+        saved = 0
+        show(maxHeight = 700.dp, chords = listOf("C"), allowFullScreen = true)
+        drag(680.dp)
+        compose.runOnIdle { org.junit.Assert.assertTrue(fullScreen) }
+        handle().assertIsDisplayed()
+        compose.onNodeWithText("C").assertIsDisplayed()
+    }
+
+    @Test
+    fun onlyFullScreenGroupsUniqueSectionsAndRepeatsSharedChords() {
+        show(maxHeight = 700.dp, chords = listOf("C", "D", "E"), sections = listOf(
+            ChordSection("Intro", listOf("C", "D", "C")),
+            ChordSection("Verse 1", listOf("C", "E")),
+            ChordSection("Verse 2", listOf("C", "E")),
+            ChordSection("Intro", listOf("C", "D", "C")),
+        ), allowFullScreen = true)
         compose.onNodeWithText("Intro").assertDoesNotExist()
         compose.onAllNodesWithText("C").assertCountEquals(1)
         handle().performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        compose.onNodeWithText("Intro").assertDoesNotExist()
+        compose.onAllNodesWithText("C").assertCountEquals(1)
+        handle().performSemanticsAction(SemanticsActions.SetProgress) { it(100f) }
         compose.onNodeWithText("Intro").assertIsDisplayed()
         compose.onNodeWithText("Verse").assertExists()
+        compose.onNodeWithText("Verse 2").assertDoesNotExist()
+        compose.onAllNodesWithText("Intro").assertCountEquals(1)
         compose.onAllNodesWithText("C").assertCountEquals(2)
+        compose.onNodeWithText("Unique chords").performClick()
+        compose.onNodeWithText("Chord order").assertExists()
+        compose.onAllNodesWithText("C").assertCountEquals(3)
+        handle().performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        compose.onNodeWithText("Intro").assertDoesNotExist()
+        compose.onAllNodesWithText("C").assertCountEquals(1)
     }
 
     @Test

@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -123,8 +125,8 @@ class TabScreenLayoutTest {
         state = loaded
         compose.waitForIdle()
 
-        // no pinned chords in the list, so one item fewer comes before the music
-        assertEquals(11 to 5, scrollState.firstVisibleItemIndex to scrollState.firstVisibleItemScrollOffset)
+        // The collapsed handle stays in the list even when the chords are unpinned.
+        assertEquals(12 to 5, scrollState.firstVisibleItemIndex to scrollState.firstVisibleItemScrollOffset)
         assertEquals(1, continued)
     }
 
@@ -135,11 +137,37 @@ class TabScreenLayoutTest {
 
         state = loaded
         compose.waitForIdle()
-        assertEquals(11 to 5, scrollState.firstVisibleItemIndex to scrollState.firstVisibleItemScrollOffset)
+        assertEquals(12 to 5, scrollState.firstVisibleItemIndex to scrollState.firstVisibleItemScrollOffset)
 
         state = loaded.copy(chords = loaded.chords.copy(pinnedInPortrait = true))
         compose.waitForIdle()
         assertEquals(12 to 5, scrollState.firstVisibleItemIndex to scrollState.firstVisibleItemScrollOffset)
+    }
+
+    @Test
+    fun chordHandleRemainsAfterUnpinning() {
+        state = loaded.copy(chords = loaded.chords.copy(pinnedInPortrait = true))
+        open()
+        val handle = compose.onNodeWithContentDescription("Height of the pinned chords")
+        handle.assertIsDisplayed()
+        state = loaded
+        compose.waitForIdle()
+        handle.assertIsDisplayed()
+        compose.onNodeWithContentDescription("Chord diagram size").assertDoesNotExist()
+    }
+
+    @Test
+    fun chordOverviewFullScreenShowsOnlyDiagramsAndCanCollapse() {
+        open()
+        val handle = compose.onNodeWithContentDescription("Height of the pinned chords")
+        handle.assertIsDisplayed()
+        handle.performSemanticsAction(SemanticsActions.SetProgress) { it(100f) }
+        compose.onNodeWithText("Version 2").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Chord diagram size").assertIsDisplayed()
+        handle.assertIsDisplayed()
+        handle.performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        compose.onNodeWithText("Version 2").assertIsDisplayed()
+        handle.assertIsDisplayed()
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -34,6 +36,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.VerticalDragHandle
 import androidx.compose.runtime.Composable
@@ -45,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -72,6 +76,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -88,6 +93,7 @@ import com.gbros.tabslite.data.chord.ChordMarker
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordVariation
 import com.gbros.tabslite.data.chord.ChordSection
+import com.gbros.tabslite.data.chord.uniqueChordSections
 import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.chord.PianoChord
 import com.gbros.tabslite.data.chord.PianoChordVoicing
@@ -108,6 +114,7 @@ fun PinnedChords(
     pianoChords: List<PianoChordVoicing> = emptyList(),
     notation: ChordNotation = ChordNotation.English,
     chosenRows: Int? = null,
+    lastExpandedRows: Int? = chosenRows,
     maxHeight: Dp = Dp.Infinity,
     onRowsChange: (Int) -> Unit = {},
     resizable: Boolean = false,
@@ -117,6 +124,9 @@ fun PinnedChords(
     diagramScale: Float = 1f,
     onDiagramScaleChange: (Float) -> Unit = {},
     sections: List<ChordSection> = emptyList(),
+    fullScreen: Boolean = false,
+    fullScreenAtY: Float? = null,
+    onFullScreenRequested: (() -> Unit)? = null,
 ) {
     val fraction = stuckFraction.coerceIn(0f, 1f)
     val topPadding = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() * fraction
@@ -141,11 +151,12 @@ fun PinnedChords(
     }
     val chordNames = if (piano) pianoChords.map { it.chordId } else chords.map { it.chordId }
     val chordCount = chordNames.size
-    val groups = remember(sections, chordNames) {
+    var inOrder by rememberSaveable { mutableStateOf(false) }
+    val groups = remember(sections, chordNames, inOrder) {
         if (sections.isEmpty()) emptyList() else {
             val available = chordNames.toSet()
-            val found = sections.map { section -> section.copy(chords = section.chords.filter { it in available }) }
-                .filter { it.chords.isNotEmpty() }
+            val found = uniqueChordSections(sections.map { section -> section.copy(chords = section.chords.filter { it in available }) }
+                .filter { it.chords.isNotEmpty() }, inOrder = inOrder)
             val missing = chordNames.filterNot { name -> found.any { name in it.chords } }
             if (found.isEmpty()) emptyList()
             else found + listOfNotNull(missing.takeIf { it.isNotEmpty() }?.let { ChordSection(null, it) })
@@ -155,6 +166,10 @@ fun PinnedChords(
     // a TV has no touch screen to drag it on
     val showHandle = resizable && !LocalIsTv.current
     // the height while the handle is dragged, kept until the saved one catches up
+    var lastNormalRows by rememberSaveable { mutableIntStateOf((lastExpandedRows ?: 1).coerceAtLeast(1)) }
+    LaunchedEffect(chosenRows, fullScreen) {
+        if (!fullScreen && (chosenRows ?: 1) > 0) lastNormalRows = chosenRows ?: 1
+    }
     var draggedRows by remember(chosenRows) { mutableStateOf<Int?>(null) }
     // the chords' own height, which the title's font size changes, once they're laid out
     var measuredRowHeight by remember { mutableIntStateOf(0) }
@@ -166,23 +181,33 @@ fun PinnedChords(
         val available = (stripWidthPx - 2 * RAIL_START_PADDING.roundToPx()).coerceAtLeast(0)
         ((available + gap) / (cardWidth + gap).coerceAtLeast(1)).coerceAtLeast(1)
     }
-    val rowsNeeded = if (groups.isEmpty()) ((chordCount + cardsAcross - 1) / cardsAcross).coerceAtLeast(1)
-        else groups.sumOf { (it.chords.size + cardsAcross - 1) / cardsAcross }.coerceAtLeast(2)
-    val tallest = minOf(
+    val rowsNeeded = ((chordCount + cardsAcross - 1) / cardsAcross).coerceAtLeast(1)
+    val canExpand = showHandle && onFullScreenRequested != null
+    val availableContentHeight = if (maxHeight == Dp.Infinity) maxHeight else
+        (maxHeight - topPadding - (if (showHandle) ROWS_HANDLE_HEIGHT else 0.dp) - 1.dp).coerceAtLeast(1.dp)
+    val tallest = if (canExpand || fullScreen) {
+        // Even a song with only two chords can be expanded across the whole screen.
+        if (availableContentHeight == Dp.Infinity) rowsNeeded else
+            ((availableContentHeight.value + RAIL_GAP.value) / (rowHeight.value + RAIL_GAP.value)).toInt().coerceAtLeast(1)
+    } else minOf(
         TabPageLayout.tallestPinnedChords(
             availableHeight = maxHeight.value,
             rowHeight = rowHeight.value,
             gap = RAIL_GAP.value,
-            chordCount = maxOf(chordCount, rowsNeeded),
+            chordCount = chordCount,
         ),
         rowsNeeded,
     )
-    val rows = (draggedRows ?: chosenRows ?: 1).coerceIn(if (showHandle) 0 else 1, tallest)
-    // Fill each visible row before wrapping. If the rows can't fit everything, retain horizontal
-    // scrolling, so even a short strip still provides access to all the song's chords.
-    val perRow = maxOf(cardsAcross, TabPageLayout.pinnedChordsPerRow(rows, chordCount))
-    val grouped = rows > 1 && groups.isNotEmpty()
-    val shownRows = if (grouped || rows == 0) rows else ((chordCount + perRow - 1) / perRow).coerceAtLeast(1)
+    val fullCount = tallest + 1
+    val rows = (draggedRows ?: if (fullScreen) fullCount else chosenRows ?: 1)
+        .coerceIn(if (showHandle) 0 else 1, if (fullScreen) fullCount else tallest)
+    val expanded = fullScreen && rows == fullCount
+    val grouped = expanded && groups.isNotEmpty()
+    val perRow = if (expanded) cardsAcross else maxOf(cardsAcross, TabPageLayout.pinnedChordsPerRow(rows, chordCount))
+    val shownRows = if (canExpand || fullScreen || rows == 0) rows else ((chordCount + perRow - 1) / perRow).coerceAtLeast(1)
+    val panelHeight = if (expanded) availableContentHeight else if (canExpand || fullScreen)
+        minOf(availableContentHeight, rowHeight * rows + RAIL_GAP * (rows - 1).coerceAtLeast(0) + 8.dp)
+    else Dp.Infinity
 
     Column(
         modifier = modifier
@@ -193,7 +218,7 @@ fun PinnedChords(
         Spacer(Modifier.height(topPadding))
         if (rows > 0) Column(
             modifier = Modifier
-                .then(if (grouped) Modifier else Modifier.fadingEdges(scrollState))
+                .then(if (expanded) Modifier else Modifier.fadingEdges(scrollState))
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         var pinching = false
@@ -225,10 +250,12 @@ fun PinnedChords(
                         true
                     }
                 }
-                .then(if (grouped) Modifier
-                    .fillMaxWidth()
-                    .height(minOf(maxHeight, rowHeight * rows + RAIL_GAP * (rows - 1)))
-                    .verticalScroll(sectionScroll)
+                .then(when {
+                    expanded -> Modifier.height(panelHeight)
+                    panelHeight != Dp.Infinity -> Modifier.heightIn(min = panelHeight, max = availableContentHeight)
+                    else -> Modifier
+                })
+                .then(if (expanded) Modifier.fillMaxWidth().verticalScroll(sectionScroll)
                     else Modifier.horizontalScroll(scrollState))
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (showHandle) 0.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(RAIL_GAP),
@@ -250,6 +277,11 @@ fun PinnedChords(
                 }
             }
             if (grouped) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { inOrder = !inOrder }) {
+                        Text(stringResource(if (inOrder) R.string.pinned_chords_ordered else R.string.pinned_chords_unique))
+                    }
+                }
                 val byName = chordNames.zip(chips).toMap()
                 groups.forEachIndexed { groupIndex, group ->
                     Text(group.name ?: stringResource(R.string.pinned_other_chords),
@@ -276,10 +308,16 @@ fun PinnedChords(
             ChordsResizeHandle(
                 vertical = true,
                 count = shownRows,
-                most = tallest,
+                most = if (fullScreen) fullCount else tallest,
                 step = rowHeight + RAIL_GAP,
-                onDrag = { draggedRows = it },
-                onCountChange = onRowsChange,
+                onDrag = { draggedRows = it?.coerceAtMost(if (fullScreen) fullCount else tallest) },
+                onCountChange = { onRowsChange(it) },
+                onTap = {
+                    onRowsChange(if (fullScreen || rows == 0) lastNormalRows.coerceIn(1, tallest) else 0)
+                },
+                isFullScreen = fullScreen,
+                fullScreenAtY = fullScreenAtY.takeIf { canExpand },
+                onFullScreenRequested = onFullScreenRequested.takeIf { canExpand && !fullScreen },
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .size(width = HANDLE_TOUCH_HEIGHT, height = ROWS_HANDLE_HEIGHT),
@@ -414,9 +452,17 @@ private fun ChordsResizeHandle(
     onDrag: (Int?) -> Unit,
     onCountChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    fullScreenAtY: Float? = null,
+    onFullScreenRequested: (() -> Unit)? = null,
+    onTap: (() -> Unit)? = null,
+    isFullScreen: Boolean = false,
 ) {
     val currentCount by rememberUpdatedState(count)
     val currentMost by rememberUpdatedState(most)
+    val currentStep by rememberUpdatedState(step)
+    val currentFullScreenAtY by rememberUpdatedState(fullScreenAtY)
+    val currentOnFullScreenRequested by rememberUpdatedState(onFullScreenRequested)
+    val currentOnTap by rememberUpdatedState(onTap)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnCountChange by rememberUpdatedState(onCountChange)
     val haptics = LocalHapticFeedback.current
@@ -425,49 +471,69 @@ private fun ChordsResizeHandle(
     // the handle moves with the edge as it's dragged, so the drag is measured in the window
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val label = stringResource(if (vertical) R.string.pinned_chords_height_description else R.string.pinned_chords_width_description)
-    val value = pluralStringResource(if (vertical) R.plurals.pinned_chords_height_value else R.plurals.pinned_chords_width_value, count, count)
+    val value = if (vertical && onTap != null && count == 0) stringResource(R.string.pinned_chords_collapsed)
+        else if (isFullScreen && count == most)
+            stringResource(R.string.pinned_chords_fullscreen)
+        else pluralStringResource(if (vertical) R.plurals.pinned_chords_height_value else R.plurals.pinned_chords_width_value, count, count)
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .onGloballyPositioned { coordinates = it }
-            .pointerInput(step, rtl, vertical) {
+            .then(if (onTap != null) Modifier.pointerInput(Unit) {
+                detectTapGestures {
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    currentOnTap?.invoke()
+                }
+            } else Modifier)
+            .pointerInput(rtl, vertical) {
                 fun windowPosition(position: Offset): Offset = coordinates?.takeIf { it.isAttached }?.localToWindow(position) ?: position
                 fun along(position: Offset): Float = windowPosition(position).let { if (vertical) it.y else it.x }
                 var start = 0f
                 var startCount = 1
                 var dragged = 1
+                var requestFullScreen = false
                 var press: DragInteraction.Start? = null
                 fun finish() {
                     press?.let { interactionSource.tryEmit(DragInteraction.Stop(it)) }
                     press = null
-                    if (dragged != startCount) currentOnCountChange(dragged) else currentOnDrag(null)
+                    if (requestFullScreen && currentOnFullScreenRequested != null) {
+                        currentOnDrag(null)
+                        currentOnFullScreenRequested?.invoke()
+                    } else if (dragged != startCount) currentOnCountChange(dragged) else currentOnDrag(null)
+                    requestFullScreen = false
                 }
                 val onDragStart = { position: Offset ->
                     start = along(position)
                     startCount = currentCount
                     dragged = startCount
+                    requestFullScreen = false
                     press = DragInteraction.Start().also { interactionSource.tryEmit(it) }
                 }
                 val onDragCancel = {
                     dragged = startCount
+                    requestFullScreen = false
                     finish()
                 }
                 val onDragged = { change: PointerInputChange ->
                     change.consume()
-                    val moved = along(change.position) - start
-                    val snapped = if (vertical) {
-                        TabPageLayout.draggedPinnedChordRows(startRows = startCount, distance = moved, rowHeight = step.toPx(), tallest = currentMost)
+                    val position = along(change.position)
+                    val moved = position - start
+                    val expand = vertical && moved > 0f && currentOnFullScreenRequested != null &&
+                        currentFullScreenAtY?.let { position >= it } == true
+                    val snapped = if (expand) currentMost else if (vertical) {
+                        TabPageLayout.draggedPinnedChordRows(startRows = startCount, distance = moved, rowHeight = currentStep.toPx(), tallest = currentMost)
                     } else {
                         TabPageLayout.draggedChordRailColumns(
                             startColumns = startCount,
                             // the rail is at the end of the screen, so it grows towards the start
                             distance = if (rtl) moved else -moved,
-                            columnWidth = step.toPx(),
+                            columnWidth = currentStep.toPx(),
                             widest = currentMost,
                         )
                     }
-                    if (snapped != dragged) {
+                    if (snapped != dragged || expand != requestFullScreen) {
+                        requestFullScreen = expand
                         dragged = snapped
                         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         currentOnDrag(snapped)
@@ -482,11 +548,18 @@ private fun ChordsResizeHandle(
             .semantics {
                 contentDescription = label
                 stateDescription = value
+                if (onTap != null) onClick {
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    onTap()
+                    true
+                }
                 val minimum = if (vertical) 0 else 1
-                progressBarRangeInfo = ProgressBarRangeInfo(count.toFloat(), minimum.toFloat()..most.toFloat(), steps = (most - minimum - 1).coerceAtLeast(0))
+                val maximum = most + if (onFullScreenRequested != null) 1 else 0
+                progressBarRangeInfo = ProgressBarRangeInfo(count.toFloat(), minimum.toFloat()..maximum.toFloat(), steps = (maximum - minimum - 1).coerceAtLeast(0))
                 setProgress { target ->
-                    val chosen = target.roundToInt().coerceIn(minimum, most)
-                    if (chosen != count) onCountChange(chosen)
+                    val chosen = target.roundToInt().coerceIn(minimum, maximum)
+                    if (chosen > most && onFullScreenRequested != null) onFullScreenRequested()
+                    else if (chosen != count) onCountChange(chosen)
                     chosen != count
                 }
             },

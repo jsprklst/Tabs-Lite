@@ -25,6 +25,35 @@ class ChordSectionsTest {
         assertEquals(listOf(1, 4, 6, 8), sequence.sectionStarts)
     }
 
+    @Test fun repeatedSectionsAppearOnceWithoutChangingPlaybackJumpPoints() {
+        val sequence = ChordSequence.fromText(listOf(
+            TabText("[Verse 1]"), phrase("C", "G", "C"),
+            TabText("[Chorus]"), phrase("Am", "G"),
+            TabText("[Verse 2]"), phrase("C", "G"),
+            TabText("[Chorus]"), phrase("Am", "G"),
+            TabText("[Verse 3]"), phrase("G", "C"),
+        ))
+        assertEquals(listOf(
+            ChordSection("Verse 1", listOf("C", "G")),
+            ChordSection("Chorus", listOf("Am", "G")),
+            ChordSection("Verse 3", listOf("G", "C")),
+        ), sequence.sections)
+        assertEquals(listOf(0, 3, 5, 7, 9), sequence.sectionStarts)
+        assertEquals(11, sequence.events.size)
+    }
+
+    @Test fun identicalNumberedSectionsShareLabelButDifferentProgressionsStaySeparate() {
+        val sections = listOf(
+            ChordSection("Verse 1", listOf("C", "G", "C")),
+            ChordSection("Verse 2", listOf("C", "G", "C")),
+            ChordSection("Verse 3", listOf("C", "G")),
+        )
+        assertEquals(listOf(ChordSection("Verse", listOf("C", "G"))), uniqueChordSections(sections))
+        assertEquals(listOf(sections[0], sections[2]), uniqueChordSections(sections, inOrder = true))
+        assertEquals(listOf(ChordSection("Verse", listOf("C", "G", "C"))),
+            uniqueChordSections(sections.take(2), inOrder = true))
+    }
+
     @Test fun unlabelledTabsKeepTheUngroupedOverview() {
         val sequence = ChordSequence.fromText(listOf(phrase("G", "C", "G")))
         assertEquals(emptyList(), sequence.sections)
