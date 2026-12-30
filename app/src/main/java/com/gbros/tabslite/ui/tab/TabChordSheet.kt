@@ -2,10 +2,8 @@ package com.gbros.tabslite.ui.tab
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordTuning
-import com.gbros.tabslite.data.chord.Instrument
 
 /**
  * The sheet (or, if [docked], panel) for the chord the user tapped, if any ([TabUiState.chordDetails]), on the tab
@@ -27,9 +25,6 @@ internal fun TabChordSheet(
     modifier: Modifier = Modifier,
     onChordShapeSelected: ((String?) -> Unit)? = null,
     onResetAllChordShapes: (() -> Unit)? = null,
-    onChordOptimizationChanged: ((Boolean) -> Unit)? = null,
-    onChordOptimizationModeChanged: ((ChordOptimizationMode) -> Unit)? = null,
-    onPreferLowerFretsChanged: ((Boolean) -> Unit)? = null,
     onSongChordSelected: ((String) -> Unit)? = null,
     chordPlayability: (@Composable () -> Unit)? = null,
 ) {
@@ -53,12 +48,6 @@ internal fun TabChordSheet(
         savedShapeCount = details.savedShapeCount ?: 0,
         automaticallyOptimizedShapeId = details.automaticallyOptimizedShapeId,
         onResetAllChordShapes = onResetAllChordShapes.takeIf { details.savedShapeCount != null },
-        optimizeShapes = details.optimizeShapes,
-        optimizationMode = details.optimizationMode,
-        preferLowerFrets = details.preferLowerFrets,
-        onPreferLowerFretsChanged = onPreferLowerFretsChanged.takeIf { details.canChooseShape && state.chords.instrument == Instrument.Guitar },
-        onChordOptimizationModeChanged = onChordOptimizationModeChanged.takeIf { details.canChooseShape && state.chords.instrument == Instrument.Guitar },
-        onChordOptimizationChanged = onChordOptimizationChanged.takeIf { details.canChooseShape && state.chords.instrument == Instrument.Guitar },
         chordVariations = details.variations,
         pianoVoicings = details.pianoVoicings,
         instrument = state.chords.instrument,

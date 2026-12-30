@@ -249,12 +249,11 @@ class ChordShapePreferencesTest {
         val initial = screen.state.shown().chords
         screen.viewModel.onChordPlayingStyleChanged(initial.shapePreferences.copy(
             optimize = true, mode = ChordOptimizationMode.CompactChords,
-            preferLowerFrets = true, minimizeMovement = true, preferFamiliarShapes = true,
+            preferLowerFrets = true, minimizeMovement = true,
         ))
         val prefs = screen.state.shown().chords.shapePreferences
         assertEquals(ChordOptimizationMode.Triads, prefs.mode)
         assertEquals(true, prefs.minimizeMovement)
-        assertEquals(true, prefs.preferFamiliarShapes)
         screen.viewModel.onSimplifyLevelChange(1)
         assertEquals(1, screen.state.shown().chords.simplify.level)
         close(screen)

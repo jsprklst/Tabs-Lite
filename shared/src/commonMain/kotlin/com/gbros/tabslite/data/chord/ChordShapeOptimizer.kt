@@ -98,13 +98,18 @@ object ChordShapeOptimizer {
             (if (family == null) lostOpenStrings * 0.4 else 0.0)
 
         // Higher and wider grips generally take more effort; bars are not penalized heavily on electric guitar.
-        fun difficulty(mode: ChordOptimizationMode, preferLowerFrets: Boolean = false, preferFamiliarShapes: Boolean = false): Double {
+        fun difficulty(mode: ChordOptimizationMode, preferLowerFrets: Boolean = false): Double {
             val basics = span * 0.6 + (span - 3).coerceAtLeast(0) * 3.0 + position * 0.10 + bars * 0.15
             // Muting extra strings is intentional for triads, not a loss of chord tones.
             val lowerFretCost = if (preferLowerFrets) {
                 (position - 1).coerceAtLeast(0) * 0.9 + (position - 5).coerceAtLeast(0) * 0.75
             } else 0.0
-            val familiarCost = if (preferFamiliarShapes && variation.varId != default.varId && family == null && !familiarOpen) 1.5 else 0.0
+            // Familiar grips are a built-in soft preference in standard modes. Compact
+            // modes intentionally use different voicings and are not penalized for that.
+            val standardMode = mode == ChordOptimizationMode.Automatic || mode == ChordOptimizationMode.OpenChords ||
+                mode == ChordOptimizationMode.BarreChords || mode == ChordOptimizationMode.StandardChords
+            val familiarCost = if (standardMode && standardTuning && variation.varId != default.varId &&
+                family == null && !commonOpen) 1.5 else 0.0
             return lowerFretCost + familiarCost + when {
                 (mode == ChordOptimizationMode.Triads || mode == ChordOptimizationMode.CompactChords) && triad ->
                     basics + (lowestString - 3).coerceAtLeast(0) * 0.25
@@ -162,7 +167,6 @@ object ChordShapeOptimizer {
         mode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
         preferLowerFrets: Boolean = false,
         minimizeMovement: Boolean = false,
-        preferFamiliarShapes: Boolean = false,
     ): Map<String, ChordVariation> {
         val candidates = options.mapValues { (chord, variants) ->
             val default = variants.firstOrNull() ?: return@mapValues emptyList()
@@ -219,7 +223,7 @@ object ChordShapeOptimizer {
         }.toSet() else emptySet()
 
         fun gripCost(chord: String, grip: Grip, center: Int): Double =
-            grip.difficulty(mode, preferLowerFrets, preferFamiliarShapes) + grip.regionCost(mode, center) +
+            grip.difficulty(mode, preferLowerFrets) + grip.regionCost(mode, center) +
                 // A preference rather than a requirement: nearby open chords may still win.
                 (if (chord in preferBarreFor && grip.commonOpen) 2.5 else 0.0)
 

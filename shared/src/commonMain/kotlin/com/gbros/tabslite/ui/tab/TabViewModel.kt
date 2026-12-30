@@ -965,7 +965,7 @@ class TabViewModel(
                         }
                     }.toMap()
                     val chosen = if (prefs.optimize && tuning.instrument == Instrument.Guitar) {
-                        ChordShapeOptimizer.choose(sequence, options, manual, prefs.mode, prefs.preferLowerFrets, prefs.minimizeMovement, prefs.preferFamiliarShapes)
+                        ChordShapeOptimizer.choose(sequence, options, manual, prefs.mode, prefs.preferLowerFrets, prefs.minimizeMovement)
                     } else options.mapNotNull { (chord, variants) ->
                         (manual[chord] ?: variants.firstOrNull())?.let { chord to it }
                     }.toMap()

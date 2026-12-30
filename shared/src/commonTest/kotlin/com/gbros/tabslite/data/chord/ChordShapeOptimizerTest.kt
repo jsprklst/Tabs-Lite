@@ -307,6 +307,6 @@ class ChordShapeOptimizerTest {
         assertTrue(compact == triad || compact == four)
         assertEquals(barre, ChordShapeOptimizer.choose(listOf("Am"), options,
             manual = mapOf("Am" to barre), mode = ChordOptimizationMode.CompactChords,
-            preferLowerFrets = true, minimizeMovement = true, preferFamiliarShapes = true)["Am"])
+            preferLowerFrets = true, minimizeMovement = true)["Am"])
     }
 }

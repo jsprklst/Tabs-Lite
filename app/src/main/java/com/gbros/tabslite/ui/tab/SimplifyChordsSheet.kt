@@ -127,22 +127,17 @@ internal fun simplifyShortLabel(level: Int): Int = when (level) {
 /** A sheet to pick how far chords are simplified, from majors only to every chord as written, and (with Pro) which kinds of chord to keep */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SimplifyChordsSheet(state: SimplifyChordsUiState, actions: SimplifyChordsActions, onDismiss: () -> Unit) =
-    SimplifyChordsSheet(state, actions, onDismiss, null)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SimplifyChordsSheet(state: SimplifyChordsUiState, actions: SimplifyChordsActions, onDismiss: () -> Unit, shapeControls: (@Composable () -> Unit)?) {
+fun SimplifyChordsSheet(state: SimplifyChordsUiState, actions: SimplifyChordsActions, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        SimplifyChordsContent(state, actions, shapeControls)
+        SimplifyChordsContent(state, actions)
     }
 }
 
 /** The simplify sheet's content: the level slider and, if [SimplifyChordsUiState.showCustomize], the Customize section. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SimplifyChordsContent(state: SimplifyChordsUiState, actions: SimplifyChordsActions, shapeControls: (@Composable () -> Unit)? = null) {
+internal fun SimplifyChordsContent(state: SimplifyChordsUiState, actions: SimplifyChordsActions) {
     // the slider moves as it's dragged, and the level is saved when it's let go
     var sliderLevel by remember { mutableIntStateOf(state.level) }
     LaunchedEffect(state.level) { sliderLevel = state.level }
@@ -185,10 +180,6 @@ internal fun SimplifyChordsContent(state: SimplifyChordsUiState, actions: Simpli
         )
         Spacer(Modifier.height(8.dp))
         Text(styledStringResource(levelDescription(sliderLevel)), style = MaterialTheme.typography.bodyMedium)
-        if (shapeControls != null) {
-            Spacer(Modifier.height(8.dp))
-            shapeControls()
-        }
 
         // customizing is a Pro feature, left out without Pro in this edition
         if (state.showCustomize) {

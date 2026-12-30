@@ -165,7 +165,7 @@ class TabScreenLayoutTest {
         val up = compose.onNodeWithContentDescription("Transpose up", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(24.dp, up.right - up.left)
         // one line each
-        for (text in listOf("Chords", "Version 2")) {
+        for (text in listOf("Original chords", "Version 2")) {
             val bounds = compose.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
             assertTrue("$text is ${bounds.bottom - bounds.top} tall", bounds.bottom - bounds.top < 60.dp)
         }
@@ -179,7 +179,7 @@ class TabScreenLayoutTest {
         for (level in 0 until ChordProfile.ORIGINAL_LEVEL) {
             state = loaded.copy(chords = loaded.chords.copy(simplify = SimplifyChordsUiState(level = level)))
             if (level == 0) open() else compose.waitForIdle()
-            val chords = compose.onNodeWithText("Chords", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val chords = compose.onNodeWithText("Simplified", useUnmergedTree = true).getUnclippedBoundsInRoot()
             val version = compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot()
             val up = compose.onNodeWithContentDescription("Transpose up").getUnclippedBoundsInRoot()
             assertTrue("level $level: $chords, $version", version.bottom <= chords.top)
@@ -193,7 +193,7 @@ class TabScreenLayoutTest {
     fun theHeaderPutsVersionBesideDetailsAndChordsBesideTranspose() {
         open()
         val down = compose.onNodeWithContentDescription("Transpose down").getUnclippedBoundsInRoot()
-        val chords = compose.onNodeWithText("Chords", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val chords = compose.onNodeWithText("Original chords", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val version = compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot()
         assertTrue("$down beside $chords", down.right < chords.left && down.top < chords.bottom && chords.top < down.bottom)
         assertTrue("$version above $chords", version.bottom <= chords.top)

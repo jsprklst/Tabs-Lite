@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -23,15 +22,9 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
@@ -69,7 +62,6 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.LoadingState
 import com.gbros.tabslite.R
-import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordTuning
 import com.gbros.tabslite.data.chord.ChordVariation
@@ -123,12 +115,6 @@ fun ChordModalBottomSheet(
     savedShapeCount: Int = 0,
     automaticallyOptimizedShapeId: String? = null,
     onResetAllChordShapes: (() -> Unit)? = null,
-    optimizeShapes: Boolean = false,
-    onChordOptimizationChanged: ((Boolean) -> Unit)? = null,
-    optimizationMode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
-    onChordOptimizationModeChanged: ((ChordOptimizationMode) -> Unit)? = null,
-    preferLowerFrets: Boolean = false,
-    onPreferLowerFretsChanged: ((Boolean) -> Unit)? = null,
     songChords: List<String> = emptyList(),
     manuallySavedChords: Set<String> = emptySet(),
     automaticallyOptimizedChords: Set<String> = emptySet(),
@@ -167,12 +153,6 @@ fun ChordModalBottomSheet(
             savedShapeCount = savedShapeCount,
             automaticallyOptimizedShapeId = automaticallyOptimizedShapeId,
             onResetAllChordShapes = onResetAllChordShapes,
-            optimizeShapes = optimizeShapes,
-            onChordOptimizationChanged = onChordOptimizationChanged,
-            optimizationMode = optimizationMode,
-            onChordOptimizationModeChanged = onChordOptimizationModeChanged,
-            preferLowerFrets = preferLowerFrets,
-            onPreferLowerFretsChanged = onPreferLowerFretsChanged,
             songChords = songChords,
             manuallySavedChords = manuallySavedChords,
             automaticallyOptimizedChords = automaticallyOptimizedChords,
@@ -182,7 +162,7 @@ fun ChordModalBottomSheet(
     }
     if (docked) {
         val extraHeaderHeight = (if (onSongChordSelected != null && songChords.isNotEmpty()) 48.dp else 0.dp) +
-            (if (onChordOptimizationChanged != null) 48.dp else 0.dp) +
+            (if (chordPlayability != null) 48.dp else 0.dp) +
             (if (onResetAllChordShapes != null) 48.dp else 0.dp)
         ChordDetailsPanel(onDismiss = onDismiss, modifier = modifier, extraHeaderHeight = extraHeaderHeight, content = content)
         return
@@ -285,12 +265,6 @@ private fun ChordDetailsContent(
     savedShapeCount: Int,
     automaticallyOptimizedShapeId: String?,
     onResetAllChordShapes: (() -> Unit)?,
-    optimizeShapes: Boolean,
-    onChordOptimizationChanged: ((Boolean) -> Unit)?,
-    optimizationMode: ChordOptimizationMode,
-    onChordOptimizationModeChanged: ((ChordOptimizationMode) -> Unit)?,
-    preferLowerFrets: Boolean,
-    onPreferLowerFretsChanged: ((Boolean) -> Unit)?,
     songChords: List<String>,
     manuallySavedChords: Set<String>,
     automaticallyOptimizedChords: Set<String>,
@@ -334,15 +308,6 @@ private fun ChordDetailsContent(
         }
         if (chordPlayability != null) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterEnd) { chordPlayability() }
-        } else if (onChordOptimizationChanged != null) {
-            ChordOptimizationControls(
-                optimized = optimizeShapes,
-                mode = optimizationMode,
-                onOptimizedChanged = onChordOptimizationChanged,
-                onModeChanged = onChordOptimizationModeChanged,
-                preferLowerFrets = preferLowerFrets,
-                onPreferLowerFretsChanged = onPreferLowerFretsChanged,
-            )
         }
         FlowRow(
             modifier = Modifier
@@ -603,104 +568,6 @@ internal fun ChordQuickPicker(
                     }
                 },
             )
-        }
-    }
-}
-
-/** Keep the switch and its preference on one line, including in the narrow docked panel. */
-@Composable
-internal fun ChordOptimizationControls(
-    optimized: Boolean,
-    mode: ChordOptimizationMode,
-    onOptimizedChanged: (Boolean) -> Unit,
-    onModeChanged: ((ChordOptimizationMode) -> Unit)?,
-    preferLowerFrets: Boolean = false,
-    onPreferLowerFretsChanged: ((Boolean) -> Unit)? = null,
-) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        val compact = maxWidth < 320.dp
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                stringResource(if (compact && onModeChanged != null) R.string.chord_optimize_short else R.string.chord_optimize_shapes),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Switch(checked = optimized, onCheckedChange = onOptimizedChanged)
-            if (onModeChanged != null) {
-                ChordOptimizationModeSelector(mode, onModeChanged, Modifier.widthIn(max = 112.dp),
-                    preferLowerFrets, onPreferLowerFretsChanged)
-            }
-        }
-    }
-}
-
-@Composable
-private fun compactOptimizationModeLabel(mode: ChordOptimizationMode): String = stringResource(
-    when (mode) {
-        ChordOptimizationMode.Automatic -> R.string.chord_optimization_automatic
-        ChordOptimizationMode.OpenChords -> R.string.chord_optimization_open_short
-        ChordOptimizationMode.BarreChords -> R.string.chord_optimization_barre_short
-        ChordOptimizationMode.MinimalMovement -> R.string.chord_optimization_movement_short
-        ChordOptimizationMode.Triads -> R.string.chord_optimization_triads_short
-        ChordOptimizationMode.Funk -> R.string.chord_optimization_funk_short
-        ChordOptimizationMode.StandardChords -> R.string.chord_style_standard
-        ChordOptimizationMode.CompactChords -> R.string.chord_style_compact
-    }
-)
-
-@Composable
-private fun optimizationModeLabel(mode: ChordOptimizationMode): String = stringResource(
-    when (mode) {
-        ChordOptimizationMode.Automatic -> R.string.chord_optimization_automatic
-        ChordOptimizationMode.OpenChords -> R.string.chord_optimization_open
-        ChordOptimizationMode.BarreChords -> R.string.chord_optimization_barre
-        ChordOptimizationMode.MinimalMovement -> R.string.chord_optimization_movement
-        ChordOptimizationMode.Triads -> R.string.chord_optimization_triads
-        ChordOptimizationMode.Funk -> R.string.chord_optimization_funk
-        ChordOptimizationMode.StandardChords -> R.string.chord_style_standard
-        ChordOptimizationMode.CompactChords -> R.string.chord_style_compact
-    }
-)
-
-@Composable
-private fun ChordOptimizationModeSelector(
-    mode: ChordOptimizationMode,
-    onModeChanged: (ChordOptimizationMode) -> Unit,
-    modifier: Modifier = Modifier,
-    preferLowerFrets: Boolean = false,
-    onPreferLowerFretsChanged: ((Boolean) -> Unit)? = null,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(0.dp)) {
-            Text(compactOptimizationModeLabel(mode), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false))
-            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            ChordOptimizationMode.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(optimizationModeLabel(option)) },
-                    onClick = {
-                        expanded = false
-                        onModeChanged(option)
-                    },
-                )
-            }
-            if (onPreferLowerFretsChanged != null) {
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chord_prefer_lower_frets)) },
-                    leadingIcon = { Checkbox(checked = preferLowerFrets, onCheckedChange = null) },
-                    onClick = { onPreferLowerFretsChanged(!preferLowerFrets) },
-                )
-            }
         }
     }
 }

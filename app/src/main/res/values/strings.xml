@@ -1058,14 +1058,12 @@
     <string name="chord_reset_all_confirm">Reset</string>
     <string name="chord_prefer_lower_frets">Prefer lower frets</string>
     <string name="chord_playability">Chords</string>
-    <string name="chord_style_default">Original shapes</string>
+    <string name="chord_style_default">Original chords</string>
     <string name="chord_style_simplified">Simplified</string>
     <string name="chord_style_standard">Standard chords</string>
     <string name="chord_style_compact">Compact chords</string>
-    <string name="chord_style_automatic_description">Select the most comfortable chord shapes.</string>
     <string name="chord_style_shapes">Chord shapes</string>
     <string name="chord_style_preferences">Optimization preferences (optional)</string>
     <string name="chord_style_min_movement">Prioritize minimal movement</string>
-    <string name="chord_style_familiar">Prefer common chord shapes</string>
     <string name="chord_style_done">Done</string>
 </resources>

@@ -756,9 +756,6 @@ fun TabScreen(
                 onOriginalChange = chordActions.onDetailsOriginalChange,
                 onChordShapeSelected = chordActions.onChordShapeSelected,
                 onResetAllChordShapes = chordActions.onResetAllChordShapes,
-                onChordOptimizationChanged = chordActions.onChordOptimizationChanged,
-                onChordOptimizationModeChanged = chordActions.onChordOptimizationModeChanged,
-                onPreferLowerFretsChanged = chordActions.onPreferLowerFretsChanged,
                 onSongChordSelected = { chordActions.onChordClick(it, null) },
                 onInstrumentSelected = chordActions.onInstrumentSelected,
                 onTuningSelected = chordActions.onTuningSelected,
@@ -767,7 +764,7 @@ fun TabScreen(
                 onNotationChange = chordActions.onNotationChange,
                 // opens on top of the chord sheet, so closing it comes back to the chord
                 onSimplifyClick = null,
-                chordPlayability = { ChordPlayabilityButton(state, chordActions, { sheets.openSimplify(chordActions.simplify) }, showCurrent = true) },
+                chordPlayability = { ChordPlayabilityButton(state, chordActions, { sheets.openSimplify(chordActions.simplify) }) },
                 docked = docked,
             )
         }
