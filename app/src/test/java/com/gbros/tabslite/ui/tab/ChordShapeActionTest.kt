@@ -16,6 +16,8 @@ import com.gbros.tabslite.data.chord.ChordProfile
 import androidx.compose.ui.test.assertIsNotSelected
 import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordOptimizationMode
+import com.gbros.tabslite.data.tab.TabContentBlock
+import com.gbros.tabslite.data.tab.TabText
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -254,6 +256,40 @@ class ChordShapeActionTest {
     }
 
     @Test
+    fun onlyActuallySimplifiedChordsGetBlueMarkersInOverviewAndSelector() {
+        val content = TabContentBlock(TabText.build {
+            chord("Am", inline = true, original = "Am7") { append("Am") }
+            append(" ")
+            chord("Em", inline = true) { append("Em") }
+            append(" ")
+            chord("G", inline = true, original = "G") { append("G") }
+            append(" ")
+            chord("Am", inline = true) { append("Am") }
+        }, tab = false)
+        val state = mutableStateOf(TabUiState(content = listOf(content)))
+        assertEquals(setOf("Am"), state.value.simplifiedChordNames)
+        compose.setContent {
+            AppTheme {
+                androidx.compose.foundation.layout.Column {
+                    ChordQuickPicker(listOf("Am", "Em", "G"), "Am", ChordNotation.English,
+                        simplifiedChords = state.value.simplifiedChordNames) {}
+                    PinnedChords(
+                        chords = listOf(SampleAm, SampleAm.copy(chordId = "Em", varId = "em"),
+                            SampleAm.copy(chordId = "G", varId = "g")),
+                        instrument = Instrument.Guitar,
+                        simplifiedChords = state.value.simplifiedChordNames,
+                    )
+                }
+            }
+        }
+        val stars = compose.onAllNodesWithContentDescription("Simplified chord", useUnmergedTree = true)
+        stars.assertCountEquals(2)
+        compose.onAllNodesWithContentDescription("Automatically optimized shape", useUnmergedTree = true).assertCountEquals(0)
+        compose.runOnIdle { state.value = state.value.copy(content = emptyList()) }
+        stars.assertCountEquals(0)
+    }
+
+    @Test
     fun directModesAreExclusiveAndSettingsAreRetainedAcrossModes() {
         val prefs = mutableStateOf(ChordShapePreferences(manual = mapOf("Am" to "my-am")))
         compose.setContent {
@@ -276,15 +312,15 @@ class ChordShapeActionTest {
         compose.onNodeWithText("Choose shapes that fit the song").assertIsDisplayed()
         compose.onNodeWithText("Settings").assertDoesNotExist()
         compose.onNodeWithContentDescription("Original chords settings").assertDoesNotExist()
-        radio("Automatic").assertIsNotSelected()
-        compose.onNodeWithContentDescription("Automatic settings").performTouchInput { click() }
+        radio("Optimized").assertIsNotSelected()
+        compose.onNodeWithContentDescription("Optimized settings").performTouchInput { click() }
         compose.runOnIdle { assertEquals(ChordOptimizationMode.Automatic, prefs.value.mode); assertEquals(true, prefs.value.optimize) }
         compose.onNodeWithText("Optimization preferences (optional)").assertIsDisplayed()
         compose.onNodeWithText("Automatically changed chord shapes: 0").assertIsDisplayed()
         compose.onNodeWithText("Prefer lower frets").performClick()
         compose.onNodeWithText("Prioritize minimal movement").performClick()
         compose.onNodeWithText("Done").performClick()
-        modeButton("Automatic").performClick()
+        modeButton("Optimized").performClick()
         radio("Funk (four strings)").performClick()
         modeButton("Funk").assertIsDisplayed()
         compose.runOnIdle {
@@ -325,7 +361,7 @@ class ChordShapeActionTest {
             }
         }
         modeButton("Original chords").performClick()
-        compose.onNodeWithContentDescription("Automatic settings").performTouchInput { click() }
+        compose.onNodeWithContentDescription("Optimized settings").performTouchInput { click() }
         compose.runOnIdle { assertEquals(ChordOptimizationMode.Automatic, requested) }
         compose.onNodeWithText("Optimization preferences (optional)").assertDoesNotExist()
         // The persisted mode arrives after the menu has already closed.
@@ -333,7 +369,7 @@ class ChordShapeActionTest {
         compose.onNodeWithText("Optimization preferences (optional)").assertIsDisplayed()
         compose.onNodeWithText("Prefer lower frets").performClick()
         compose.onNodeWithText("Done").performClick()
-        modeButton("Automatic").assertIsDisplayed()
+        modeButton("Optimized").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(ChordOptimizationMode.Automatic, prefs.value.mode)
             assertEquals(true, prefs.value.optimize)

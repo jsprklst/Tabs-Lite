@@ -532,6 +532,14 @@ data class TabUiState(
     /** The signed-in account's email address, which the feedback form starts with, or null */
     val accountEmail: String? = null,
 ) {
+    /** Displayed chord names that actually changed during simplification, not merely all chords in that mode. */
+    val simplifiedChordNames: Set<String> by lazy {
+        content.flatMap { it.content.chords }
+            .filter { it.original != null && it.original != it.chord }
+            .map { it.chord.trim() }
+            .toSet()
+    }
+
     /** Original capo metadata is retained; the displayed capo follows the saved transposition. */
     val displayedCapo: Int get() = effectiveCapo(tab?.capo ?: 0, transpose)
     val canToggleCapo: Boolean get() = (tab?.capo ?: 0) in 1..11 && hasChords &&

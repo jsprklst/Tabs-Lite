@@ -32,11 +32,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.VerticalDragHandle
 import androidx.compose.runtime.Composable
@@ -121,12 +125,13 @@ fun PinnedChords(
     onChordClick: (String) -> Unit = {},
     manuallySavedChords: Set<String> = emptySet(),
     automaticallyOptimizedChords: Set<String> = emptySet(),
+    simplifiedChords: Set<String> = emptySet(),
     diagramScale: Float = 1f,
     onDiagramScaleChange: (Float) -> Unit = {},
     sections: List<ChordSection> = emptyList(),
     fullScreen: Boolean = false,
-    fullScreenAtY: Float? = null,
     onFullScreenRequested: (() -> Unit)? = null,
+    onFullScreenDismissed: (() -> Unit)? = null,
 ) {
     val fraction = stuckFraction.coerceIn(0f, 1f)
     val topPadding = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() * fraction
@@ -151,12 +156,11 @@ fun PinnedChords(
     }
     val chordNames = if (piano) pianoChords.map { it.chordId } else chords.map { it.chordId }
     val chordCount = chordNames.size
-    var inOrder by rememberSaveable { mutableStateOf(false) }
-    val groups = remember(sections, chordNames, inOrder) {
+    val groups = remember(sections, chordNames) {
         if (sections.isEmpty()) emptyList() else {
             val available = chordNames.toSet()
             val found = uniqueChordSections(sections.map { section -> section.copy(chords = section.chords.filter { it in available }) }
-                .filter { it.chords.isNotEmpty() }, inOrder = inOrder)
+                .filter { it.chords.isNotEmpty() })
             val missing = chordNames.filterNot { name -> found.any { name in it.chords } }
             if (found.isEmpty()) emptyList()
             else found + listOfNotNull(missing.takeIf { it.isNotEmpty() }?.let { ChordSection(null, it) })
@@ -170,7 +174,7 @@ fun PinnedChords(
     LaunchedEffect(chosenRows, fullScreen) {
         if (!fullScreen && (chosenRows ?: 1) > 0) lastNormalRows = chosenRows ?: 1
     }
-    var draggedRows by remember(chosenRows) { mutableStateOf<Int?>(null) }
+    var draggedRows by remember(chosenRows, fullScreen) { mutableStateOf<Int?>(null) }
     // the chords' own height, which the title's font size changes, once they're laid out
     var measuredRowHeight by remember { mutableIntStateOf(0) }
     val rowHeight = if (measuredRowHeight > 0) with(LocalDensity.current) { measuredRowHeight.toDp() }
@@ -186,9 +190,9 @@ fun PinnedChords(
     val availableContentHeight = if (maxHeight == Dp.Infinity) maxHeight else
         (maxHeight - topPadding - (if (showHandle) ROWS_HANDLE_HEIGHT else 0.dp) - 1.dp).coerceAtLeast(1.dp)
     val tallest = if (canExpand || fullScreen) {
-        // Even a song with only two chords can be expanded across the whole screen.
-        if (availableContentHeight == Dp.Infinity) rowsNeeded else
-            ((availableContentHeight.value + RAIL_GAP.value) / (rowHeight.value + RAIL_GAP.value)).toInt().coerceAtLeast(1)
+        // The normal strip stops when every diagram fits, regardless of the full-screen overview.
+        minOf(rowsNeeded, if (availableContentHeight == Dp.Infinity) rowsNeeded else
+            ((availableContentHeight.value - 8f + RAIL_GAP.value) / (rowHeight.value + RAIL_GAP.value)).toInt().coerceAtLeast(1))
     } else minOf(
         TabPageLayout.tallestPinnedChords(
             availableHeight = maxHeight.value,
@@ -204,10 +208,8 @@ fun PinnedChords(
     val expanded = fullScreen && rows == fullCount
     val grouped = expanded && groups.isNotEmpty()
     val perRow = if (expanded) cardsAcross else maxOf(cardsAcross, TabPageLayout.pinnedChordsPerRow(rows, chordCount))
-    val shownRows = if (canExpand || fullScreen || rows == 0) rows else ((chordCount + perRow - 1) / perRow).coerceAtLeast(1)
-    val panelHeight = if (expanded) availableContentHeight else if (canExpand || fullScreen)
-        minOf(availableContentHeight, rowHeight * rows + RAIL_GAP * (rows - 1).coerceAtLeast(0) + 8.dp)
-    else Dp.Infinity
+    val shownRows = if (expanded || rows == 0) rows else ((chordCount + perRow - 1) / perRow).coerceAtLeast(1)
+    val panelHeight = if (expanded || canExpand || fullScreen) availableContentHeight else Dp.Infinity
 
     Column(
         modifier = modifier
@@ -252,7 +254,7 @@ fun PinnedChords(
                 }
                 .then(when {
                     expanded -> Modifier.height(panelHeight)
-                    panelHeight != Dp.Infinity -> Modifier.heightIn(min = panelHeight, max = availableContentHeight)
+                    panelHeight != Dp.Infinity -> Modifier.heightIn(max = panelHeight)
                     else -> Modifier
                 })
                 .then(if (expanded) Modifier.fillMaxWidth().verticalScroll(sectionScroll)
@@ -262,7 +264,7 @@ fun PinnedChords(
         ) {
             val chips: List<@Composable () -> Unit> = if (piano) {
                 pianoChords.map { voicing ->
-                    { PianoChordChip(voicing = voicing, title = notation.display(voicing.chordId), notation = notation, scale = liveScale, onClick = { onChordClick(voicing.chordId) }) }
+                    { PianoChordChip(voicing = voicing, title = notation.display(voicing.chordId), notation = notation, scale = liveScale, simplified = voicing.chordId in simplifiedChords, onClick = { onChordClick(voicing.chordId) }) }
                 }
             } else {
                 chords.map { chord ->
@@ -272,16 +274,12 @@ fun PinnedChords(
                         scale = liveScale,
                         manuallySaved = chord.chordId in manuallySavedChords,
                         automaticallyOptimized = chord.chordId in automaticallyOptimizedChords,
+                        simplified = chord.chordId in simplifiedChords,
                         onClick = { onChordClick(chord.chordId) },
                     ) }
                 }
             }
             if (grouped) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { inOrder = !inOrder }) {
-                        Text(stringResource(if (inOrder) R.string.pinned_chords_ordered else R.string.pinned_chords_unique))
-                    }
-                }
                 val byName = chordNames.zip(chips).toMap()
                 groups.forEachIndexed { groupIndex, group ->
                     Text(group.name ?: stringResource(R.string.pinned_other_chords),
@@ -305,23 +303,38 @@ fun PinnedChords(
             }
         }
         if (showHandle) {
-            ChordsResizeHandle(
-                vertical = true,
-                count = shownRows,
-                most = if (fullScreen) fullCount else tallest,
-                step = rowHeight + RAIL_GAP,
-                onDrag = { draggedRows = it?.coerceAtMost(if (fullScreen) fullCount else tallest) },
-                onCountChange = { onRowsChange(it) },
-                onTap = {
-                    onRowsChange(if (fullScreen || rows == 0) lastNormalRows.coerceIn(1, tallest) else 0)
-                },
-                isFullScreen = fullScreen,
-                fullScreenAtY = fullScreenAtY.takeIf { canExpand },
-                onFullScreenRequested = onFullScreenRequested.takeIf { canExpand && !fullScreen },
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(width = HANDLE_TOUCH_HEIGHT, height = ROWS_HANDLE_HEIGHT),
-            )
+            Box(Modifier.fillMaxWidth().height(ROWS_HANDLE_HEIGHT)) {
+                ChordsResizeHandle(
+                    vertical = true,
+                    count = shownRows,
+                    most = if (fullScreen) fullCount else tallest,
+                    step = rowHeight + RAIL_GAP,
+                    onDrag = { draggedRows = it?.coerceAtMost(if (fullScreen) fullCount else tallest) },
+                    onCountChange = { onRowsChange(it) },
+                    onTap = {
+                        if (fullScreen && onFullScreenDismissed != null) onFullScreenDismissed()
+                        else onRowsChange(if (fullScreen || rows == 0) lastNormalRows.coerceIn(1, tallest) else 0)
+                    },
+                    isFullScreen = fullScreen,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(width = HANDLE_TOUCH_HEIGHT, height = ROWS_HANDLE_HEIGHT),
+                )
+                val toggle = if (fullScreen) onFullScreenDismissed else onFullScreenRequested
+                if (toggle != null) {
+                    IconButton(
+                        onClick = toggle,
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(ROWS_HANDLE_HEIGHT),
+                    ) {
+                        Icon(
+                            if (fullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            contentDescription = stringResource(if (fullScreen) R.string.pinned_chords_exit_fullscreen else R.string.pinned_chords_open_fullscreen),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = dividerAlpha))
     }
@@ -352,6 +365,7 @@ fun ChordRail(
     onChordClick: (String) -> Unit = {},
     manuallySavedChords: Set<String> = emptySet(),
     automaticallyOptimizedChords: Set<String> = emptySet(),
+    simplifiedChords: Set<String> = emptySet(),
 ) {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val endPadding = 8.dp + insets.calculateEndPadding(LocalLayoutDirection.current)
@@ -402,6 +416,7 @@ fun ChordRail(
                                     voicing = voicing,
                                     title = notation.display(voicing.chordId),
                                     notation = notation,
+                                    simplified = voicing.chordId in simplifiedChords,
                                     onClick = { onChordClick(voicing.chordId) }
                                 )
                             }
@@ -412,6 +427,7 @@ fun ChordRail(
                                     title = notation.display(chord.chordId),
                                     manuallySaved = chord.chordId in manuallySavedChords,
                                     automaticallyOptimized = chord.chordId in automaticallyOptimizedChords,
+                                    simplified = chord.chordId in simplifiedChords,
                                     onClick = { onChordClick(chord.chordId) }
                                 )
                             }
@@ -452,16 +468,12 @@ private fun ChordsResizeHandle(
     onDrag: (Int?) -> Unit,
     onCountChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    fullScreenAtY: Float? = null,
-    onFullScreenRequested: (() -> Unit)? = null,
     onTap: (() -> Unit)? = null,
     isFullScreen: Boolean = false,
 ) {
     val currentCount by rememberUpdatedState(count)
     val currentMost by rememberUpdatedState(most)
     val currentStep by rememberUpdatedState(step)
-    val currentFullScreenAtY by rememberUpdatedState(fullScreenAtY)
-    val currentOnFullScreenRequested by rememberUpdatedState(onFullScreenRequested)
     val currentOnTap by rememberUpdatedState(onTap)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnCountChange by rememberUpdatedState(onCountChange)
@@ -492,36 +504,27 @@ private fun ChordsResizeHandle(
                 var start = 0f
                 var startCount = 1
                 var dragged = 1
-                var requestFullScreen = false
                 var press: DragInteraction.Start? = null
                 fun finish() {
                     press?.let { interactionSource.tryEmit(DragInteraction.Stop(it)) }
                     press = null
-                    if (requestFullScreen && currentOnFullScreenRequested != null) {
-                        currentOnDrag(null)
-                        currentOnFullScreenRequested?.invoke()
-                    } else if (dragged != startCount) currentOnCountChange(dragged) else currentOnDrag(null)
-                    requestFullScreen = false
+                    if (dragged != startCount) currentOnCountChange(dragged) else currentOnDrag(null)
                 }
                 val onDragStart = { position: Offset ->
                     start = along(position)
                     startCount = currentCount
                     dragged = startCount
-                    requestFullScreen = false
                     press = DragInteraction.Start().also { interactionSource.tryEmit(it) }
                 }
                 val onDragCancel = {
                     dragged = startCount
-                    requestFullScreen = false
                     finish()
                 }
                 val onDragged = { change: PointerInputChange ->
                     change.consume()
                     val position = along(change.position)
                     val moved = position - start
-                    val expand = vertical && moved > 0f && currentOnFullScreenRequested != null &&
-                        currentFullScreenAtY?.let { position >= it } == true
-                    val snapped = if (expand) currentMost else if (vertical) {
+                    val snapped = if (vertical) {
                         TabPageLayout.draggedPinnedChordRows(startRows = startCount, distance = moved, rowHeight = currentStep.toPx(), tallest = currentMost)
                     } else {
                         TabPageLayout.draggedChordRailColumns(
@@ -532,8 +535,7 @@ private fun ChordsResizeHandle(
                             widest = currentMost,
                         )
                     }
-                    if (snapped != dragged || expand != requestFullScreen) {
-                        requestFullScreen = expand
+                    if (snapped != dragged) {
                         dragged = snapped
                         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         currentOnDrag(snapped)
@@ -554,12 +556,11 @@ private fun ChordsResizeHandle(
                     true
                 }
                 val minimum = if (vertical) 0 else 1
-                val maximum = most + if (onFullScreenRequested != null) 1 else 0
+                val maximum = most
                 progressBarRangeInfo = ProgressBarRangeInfo(count.toFloat(), minimum.toFloat()..maximum.toFloat(), steps = (maximum - minimum - 1).coerceAtLeast(0))
                 setProgress { target ->
                     val chosen = target.roundToInt().coerceIn(minimum, maximum)
-                    if (chosen > most && onFullScreenRequested != null) onFullScreenRequested()
-                    else if (chosen != count) onCountChange(chosen)
+                    if (chosen != count) onCountChange(chosen)
                     chosen != count
                 }
             },
@@ -629,9 +630,9 @@ private val CHORD_DIAGRAM_WIDTH = 90.dp
 /** The width of a pinned piano chord's card */
 private val PIANO_CHORD_WIDTH = 114.dp
 /** About the height of a pinned chord diagram's card, until one is laid out */
-private val CHORD_DIAGRAM_HEIGHT = 128.dp
+private val CHORD_DIAGRAM_HEIGHT = 122.dp
 /** About the height of a pinned piano chord's card, until one is laid out */
-private val PIANO_CHORD_HEIGHT = 88.dp
+private val PIANO_CHORD_HEIGHT = 84.dp
 
 /** The height of the drag handle under [PinnedChords], which is all it adds to their height */
 private val ROWS_HANDLE_HEIGHT = 24.dp
@@ -679,6 +680,7 @@ private fun ChordCard(
     modifier: Modifier = Modifier,
     manuallySaved: Boolean = false,
     automaticallyOptimized: Boolean = false,
+    simplified: Boolean = false,
     scale: Float = 1f,
     content: @Composable () -> Unit,
 ) {
@@ -689,13 +691,13 @@ private fun ChordCard(
         modifier = modifier.width(width),
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 4.dp * scale, horizontal = 4.dp * scale),
+            modifier = Modifier.padding(vertical = 3.dp * scale, horizontal = 4.dp * scale),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = title,
@@ -706,6 +708,7 @@ private fun ChordCard(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (manuallySaved) SavedShapeMarker()
+                else if (simplified) SavedShapeMarker(simplified = true)
                 else if (automaticallyOptimized) SavedShapeMarker(automaticallyOptimized = true)
             }
             content()
@@ -722,8 +725,9 @@ private fun PianoChordChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
     scale: Float = 1f,
+    simplified: Boolean = false,
 ) {
-    ChordCard(title = title, width = PIANO_CHORD_WIDTH * scale, onClick = onClick, modifier = modifier, scale = scale) {
+    ChordCard(title = title, width = PIANO_CHORD_WIDTH * scale, onClick = onClick, modifier = modifier, scale = scale, simplified = simplified) {
         PianoKeyboard(
             voicing = voicing,
             // the names are only read out, spelled as the chord's is
@@ -744,16 +748,17 @@ private fun ChordDiagramChip(
     modifier: Modifier = Modifier,
     manuallySaved: Boolean = false,
     automaticallyOptimized: Boolean = false,
+    simplified: Boolean = false,
     onClick: () -> Unit = {},
     scale: Float = 1f,
 ) {
     ChordCard(title = title, width = CHORD_DIAGRAM_WIDTH * scale, onClick = onClick, modifier = modifier, scale = scale,
-        manuallySaved = manuallySaved, automaticallyOptimized = automaticallyOptimized) {
+        manuallySaved = manuallySaved, automaticallyOptimized = automaticallyOptimized, simplified = simplified) {
         ChordDiagram(
             variation = chord,
             modifier = Modifier
                 .width(80.dp * scale)
-                .height(100.dp * scale),
+                .height(96.dp * scale),
             showFingerNumbers = false,
             showStringLabels = false,
             mutedStringText = "x",

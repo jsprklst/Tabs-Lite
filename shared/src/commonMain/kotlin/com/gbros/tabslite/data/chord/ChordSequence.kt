@@ -28,16 +28,16 @@ data class ChordEvent(
     val line: Int = blockIndex,
 )
 
-/** One occurrence of a marked song section, with a chord's first appearance within that section. */
+/** One occurrence of a marked song section, with its chord names in song order. */
 data class ChordSection(val name: String?, val chords: List<String>)
 
-/** Removes duplicate sections in the chosen display mode, retaining song order.
+/** Removes repeated chords and duplicate sections, retaining first appearance order.
  * Numbered labels collapse only if all occurrences of that section type match.
  */
-fun uniqueChordSections(sections: List<ChordSection>, inOrder: Boolean = false): List<ChordSection> {
+fun uniqueChordSections(sections: List<ChordSection>): List<ChordSection> {
     val number = Regex("\\s+\\d+$")
     fun family(section: ChordSection) = section.name?.trim()?.replace(number, "")?.lowercase()
-    val visible = sections.map { if (inOrder) it else it.copy(chords = it.chords.distinct()) }
+    val visible = sections.map { it.copy(chords = it.chords.distinct()) }
     val families = visible.groupBy(::family)
     return visible.distinctBy { family(it) to it.chords }.map { section ->
         val siblings = families.getValue(family(section))
@@ -58,8 +58,8 @@ class ChordSequence(
     val sectionStarts: List<Int>,
     sectionNames: List<String> = emptyList(),
 ) {
-    /** Unique sections for the overview. The complete event sequence and section jump points
-     * remain unchanged for playback and following chords.
+    /** Section occurrences before filtering available chord diagrams and removing duplicates.
+     * The complete event sequence and section jump points remain unchanged.
      */
     val sectionOccurrences: List<ChordSection> =
         if (sectionNames.isEmpty() || sectionNames.size != sectionStarts.size) emptyList() else buildList {
@@ -71,6 +71,7 @@ class ChordSequence(
             }
         }
 
+    /** Unique sections for the chord overview. */
     val sections: List<ChordSection> = uniqueChordSections(sectionOccurrences)
 
     /** The first chord of each name, in order */

@@ -119,6 +119,7 @@ fun ChordModalBottomSheet(
     songChords: List<String> = emptyList(),
     manuallySavedChords: Set<String> = emptySet(),
     automaticallyOptimizedChords: Set<String> = emptySet(),
+    simplifiedChords: Set<String> = emptySet(),
     onSongChordSelected: ((String) -> Unit)? = null,
 ){
     val content = @Composable { diagramHeight: Dp, headerEnd: (@Composable () -> Unit)? ->
@@ -157,6 +158,7 @@ fun ChordModalBottomSheet(
             songChords = songChords,
             manuallySavedChords = manuallySavedChords,
             automaticallyOptimizedChords = automaticallyOptimizedChords,
+            simplifiedChords = simplifiedChords,
             onSongChordSelected = onSongChordSelected,
         )
     }
@@ -268,6 +270,7 @@ private fun ChordDetailsContent(
     songChords: List<String>,
     manuallySavedChords: Set<String>,
     automaticallyOptimizedChords: Set<String>,
+    simplifiedChords: Set<String>,
     onSongChordSelected: ((String) -> Unit)?,
 ) {
     // the English chord name, written in the chosen notation
@@ -302,6 +305,7 @@ private fun ChordDetailsContent(
                 notation = notation,
                 manuallySavedChords = manuallySavedChords,
                 automaticallyOptimizedChords = automaticallyOptimizedChords,
+                simplifiedChords = simplifiedChords,
                 onSelected = onSongChordSelected,
             )
         }
@@ -329,7 +333,7 @@ private fun ChordDetailsContent(
             if (headerEnd == null) settingsButton()
         }
         if (headerEnd != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp)) {
                 settingsButton()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.weight(1f)) {
                     if (simplified != null) {
@@ -350,7 +354,7 @@ private fun ChordDetailsContent(
             }
         } else if (simplified != null) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -537,6 +541,7 @@ internal fun ChordQuickPicker(
     notation: ChordNotation,
     manuallySavedChords: Set<String> = emptySet(),
     automaticallyOptimizedChords: Set<String> = emptySet(),
+    simplifiedChords: Set<String> = emptySet(),
     onSelected: (String) -> Unit,
 ) {
     val names = chords.distinct()
@@ -561,6 +566,7 @@ internal fun ChordQuickPicker(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(notation.display(chord), maxLines = 1)
                         if (chord in manuallySavedChords) SavedShapeMarker()
+                        else if (chord in simplifiedChords) SavedShapeMarker(simplified = true)
                         else if (chord in automaticallyOptimizedChords) SavedShapeMarker(automaticallyOptimized = true)
                     }
                 },

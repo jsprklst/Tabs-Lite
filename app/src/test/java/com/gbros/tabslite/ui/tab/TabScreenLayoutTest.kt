@@ -8,8 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -95,12 +93,13 @@ class TabScreenLayoutTest {
     private val followPositions = mutableListOf<Int>()
 
     /** Shows the screen starting at [place], with text at [fontScale] */
-    private fun open(place: TabPlace = TabPlace(), fontScale: Float = 1f) {
+    private fun open(place: TabPlace = TabPlace(), fontScale: Float = 1f, chordActions: TabChordActions = TabChordActions()) {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 AppTheme {
                     TabScreen(
                         state = state,
+                        chordActions = chordActions,
                         scrollState = scrollState,
                         placeKeeper = rememberTabPlaceKeeper(scrollState, place),
                         autoscrollActions = TabAutoscrollActions(onContinue = { continued++ }, onFollowPositionSet = { followPositions += it }),
@@ -157,15 +156,36 @@ class TabScreenLayoutTest {
     }
 
     @Test
-    fun chordOverviewFullScreenShowsOnlyDiagramsAndCanCollapse() {
-        open()
+    fun chordOverviewFullScreenKeepsChordControlsAndCanCollapse() {
+        var transpositions = 0
+        var simplified = false
+        open(chordActions = TabChordActions(
+            onTransposeUp = { transpositions++; state = state.copy(transpose = state.transpose + 1) },
+            onChordModeSelected = { _, simplify ->
+                simplified = simplify
+                state = state.copy(chords = state.chords.copy(simplify = SimplifyChordsUiState(level = 0)))
+            },
+        ))
         val handle = compose.onNodeWithContentDescription("Height of the pinned chords")
         handle.assertIsDisplayed()
-        handle.performSemanticsAction(SemanticsActions.SetProgress) { it(100f) }
+        compose.onNodeWithContentDescription("Open full-screen chord overview").performClick()
         compose.onNodeWithText("Version 2").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Chord diagram size").assertIsDisplayed()
+        val sizeControl = compose.onNodeWithContentDescription("Chord diagram size")
+        sizeControl.assertIsDisplayed()
+        val up = compose.onNodeWithContentDescription("Transpose up")
+        val mode = compose.onNode(hasText("Original chords") and hasClickAction())
+        up.assertIsDisplayed()
+        mode.assertIsDisplayed()
+        assertTrue(up.getUnclippedBoundsInRoot().bottom <= sizeControl.getUnclippedBoundsInRoot().top)
+        up.performClick()
+        compose.runOnIdle { assertEquals(1, transpositions) }
+        mode.performClick()
+        compose.onNodeWithText("Simplified").performClick()
+        compose.runOnIdle { assertTrue(simplified) }
+        compose.onNode(hasText("Simplified") and hasClickAction()).assertIsDisplayed()
+        sizeControl.assertIsDisplayed()
         handle.assertIsDisplayed()
-        handle.performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        compose.onNodeWithContentDescription("Exit full-screen chord overview").performClick()
         compose.onNodeWithText("Version 2").assertIsDisplayed()
         handle.assertIsDisplayed()
     }

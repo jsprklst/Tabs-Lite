@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
@@ -70,7 +69,7 @@ class PinnedChordsRowsTest {
                     resizable = true,
                     sections = sections,
                     fullScreen = fullScreen,
-                    fullScreenAtY = if (allowFullScreen) with(LocalDensity.current) { (maxHeight - 40.dp).toPx() } else null,
+                    onFullScreenDismissed = if (allowFullScreen) ({ fullScreen = false }) else null,
                     onFullScreenRequested = if (allowFullScreen) ({ fullScreen = true }) else null,
                 )
             }
@@ -184,13 +183,31 @@ class PinnedChordsRowsTest {
     }
 
     @Test
-    fun draggingCollapsedHandleToBottomOpensFullScreenEvenWithOneChord() {
+    fun draggingStopsAtAllChordsAndFullScreenUsesSeparateButton() {
         saved = 0
         show(maxHeight = 700.dp, chords = listOf("C"), allowFullScreen = true)
         drag(680.dp)
-        compose.runOnIdle { org.junit.Assert.assertTrue(fullScreen) }
-        handle().assertIsDisplayed()
+        compose.runOnIdle {
+            org.junit.Assert.assertFalse(fullScreen)
+            assertEquals(listOf(1), saves)
+        }
         compose.onNodeWithText("C").assertIsDisplayed()
+        val open = compose.onNodeWithContentDescription("Open full-screen chord overview")
+        val exit = compose.onNodeWithContentDescription("Exit full-screen chord overview")
+        val normalBottom = handle().getUnclippedBoundsInRoot().bottom
+        open.performClick()
+        compose.runOnIdle { org.junit.Assert.assertTrue(fullScreen) }
+        org.junit.Assert.assertTrue(handle().getUnclippedBoundsInRoot().bottom > normalBottom)
+        exit.performClick()
+        assertEquals(normalBottom, handle().getUnclippedBoundsInRoot().bottom)
+        compose.runOnIdle { assertEquals(listOf(1), saves) }
+        handle().performTouchInput { click() }
+        compose.onNodeWithText("C").assertDoesNotExist()
+        open.performClick()
+        compose.onNodeWithText("C").assertIsDisplayed()
+        exit.performClick()
+        compose.onNodeWithText("C").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf(1, 0), saves) }
     }
 
     @Test
@@ -206,16 +223,15 @@ class PinnedChordsRowsTest {
         handle().performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
         compose.onNodeWithText("Intro").assertDoesNotExist()
         compose.onAllNodesWithText("C").assertCountEquals(1)
-        handle().performSemanticsAction(SemanticsActions.SetProgress) { it(100f) }
+        compose.onNodeWithContentDescription("Open full-screen chord overview").performClick()
         compose.onNodeWithText("Intro").assertIsDisplayed()
         compose.onNodeWithText("Verse").assertExists()
         compose.onNodeWithText("Verse 2").assertDoesNotExist()
         compose.onAllNodesWithText("Intro").assertCountEquals(1)
         compose.onAllNodesWithText("C").assertCountEquals(2)
-        compose.onNodeWithText("Unique chords").performClick()
-        compose.onNodeWithText("Chord order").assertExists()
-        compose.onAllNodesWithText("C").assertCountEquals(3)
-        handle().performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        compose.onNodeWithText("Unique chords").assertDoesNotExist()
+        compose.onNodeWithText("Chord order").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Exit full-screen chord overview").performClick()
         compose.onNodeWithText("Intro").assertDoesNotExist()
         compose.onAllNodesWithText("C").assertCountEquals(1)
     }

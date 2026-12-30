@@ -1040,7 +1040,7 @@
     <string name="chord_optimization_triads_short">Triads</string>
     <string name="chord_optimization_funk_short">Funk</string>
     <string name="chord_optimization_mode">Preference: %1$s</string>
-    <string name="chord_optimization_automatic">Automatic</string>
+    <string name="chord_optimization_automatic">Optimized</string>
     <string name="chord_optimization_open">Open chords</string>
     <string name="chord_optimization_barre">Barré chords</string>
     <string name="chord_optimization_movement">Minimal hand movement</string>
@@ -1051,6 +1051,7 @@
     <string name="restore_capo">Restore capo</string>
     <string name="chord_manually_saved_marker">Manually saved shape</string>
     <string name="chord_automatically_optimized_marker">Automatically optimized shape</string>
+    <string name="chord_simplified_marker">Simplified chord</string>
     <string name="chord_reset_all_shapes">Reset all shapes</string>
     <string name="chord_reset_all_title">Reset saved chord shapes?</string>
     <string name="chord_reset_all_message">Reset all manually saved chord shapes for this song in the current tuning? Your optimization settings will be kept.</string>
@@ -1078,8 +1079,8 @@
     <string name="chord_simplification_result">Simplified chord names: %1$d</string>
     <string name="chord_mode_settings">%1$s settings</string>
     <string name="chord_style_done">Done</string>
-    <string name="pinned_chords_unique">Unique chords</string>
-    <string name="pinned_chords_ordered">Chord order</string>
     <string name="pinned_chords_collapsed">Collapsed</string>
     <string name="pinned_chords_fullscreen">Full screen</string>
+    <string name="pinned_chords_open_fullscreen">Open full-screen chord overview</string>
+    <string name="pinned_chords_exit_fullscreen">Exit full-screen chord overview</string>
 </resources>

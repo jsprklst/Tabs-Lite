@@ -60,7 +60,7 @@ private fun TitledChordPager(
     page: @Composable (page: Int) -> Unit,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (titleShown) Row(

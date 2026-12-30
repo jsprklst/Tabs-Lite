@@ -42,16 +42,15 @@ class ChordSectionsTest {
         assertEquals(11, sequence.events.size)
     }
 
-    @Test fun identicalNumberedSectionsShareLabelButDifferentProgressionsStaySeparate() {
+    @Test fun numberedSectionsWithSameUniqueChordsShareLabel() {
         val sections = listOf(
             ChordSection("Verse 1", listOf("C", "G", "C")),
             ChordSection("Verse 2", listOf("C", "G", "C")),
             ChordSection("Verse 3", listOf("C", "G")),
         )
         assertEquals(listOf(ChordSection("Verse", listOf("C", "G"))), uniqueChordSections(sections))
-        assertEquals(listOf(sections[0], sections[2]), uniqueChordSections(sections, inOrder = true))
-        assertEquals(listOf(ChordSection("Verse", listOf("C", "G", "C"))),
-            uniqueChordSections(sections.take(2), inOrder = true))
+        assertEquals(listOf(ChordSection("Verse", listOf("C", "G"))),
+            uniqueChordSections(sections.take(2)))
     }
 
     @Test fun unlabelledTabsKeepTheUngroupedOverview() {

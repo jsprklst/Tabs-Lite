@@ -143,18 +143,7 @@ internal fun TabHeader(
         showVersions = !isTv,
         description = description.takeUnless { isTv }.orEmpty(),
     ) {
-        if (state.hasChords) {
-            TabTransposeControls(
-                currentTransposition = state.transpose,
-                onTransposeResetClick = chordActions.onTransposeReset,
-                onTransposeUpClick = chordActions.onTransposeUp,
-                onTransposeDownClick = chordActions.onTransposeDown,
-                noCapoSteps = tab?.capo?.takeIf { state.canToggleCapo },
-                noCapoSelected = state.capoRemoved,
-                onNoCapoClick = chordActions.onToggleCapo,
-            )
-            ChordPlayabilityButton(state, chordActions, { sheets.openSimplify(chordActions.simplify) })
-        }
+        TabChordControls(state, chordActions, sheets)
     }
 
     // notes need a keyboard, so the TV leaves them to the phone
@@ -171,6 +160,22 @@ internal fun TabHeader(
             )
         }
     }
+}
+
+/** Shared transpose and chord mode controls, used in the song header and full-screen overview. */
+@Composable
+internal fun TabChordControls(state: TabUiState, chordActions: TabChordActions, sheets: TabSheets) {
+    if (!state.hasChords) return
+    TabTransposeControls(
+        currentTransposition = state.transpose,
+        onTransposeResetClick = chordActions.onTransposeReset,
+        onTransposeUpClick = chordActions.onTransposeUp,
+        onTransposeDownClick = chordActions.onTransposeDown,
+        noCapoSteps = state.tab?.capo?.takeIf { state.canToggleCapo },
+        noCapoSelected = state.capoRemoved,
+        onNoCapoClick = chordActions.onToggleCapo,
+    )
+    ChordPlayabilityButton(state, chordActions, { sheets.openSimplify(chordActions.simplify) })
 }
 
 /** The previous and next buttons of the playlist the tab was opened from */

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -159,7 +160,11 @@ internal fun ChordPlayabilityButton(
                 if (current == ShapeStyle.Automatic) {
                     Text(stringResource(R.string.chord_optimization_result, state.chords.automaticallyOptimizedChords.size))
                 }
-                Text(stringResource(R.string.chord_style_preferences), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    stringResource(R.string.chord_style_preferences),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = if (current == ShapeStyle.Automatic) 12.dp else 0.dp),
+                )
                 StyleCheck(R.string.chord_prefer_lower_frets, lower) { lower = it }
                 StyleCheck(R.string.chord_style_min_movement, movement) { movement = it }
             }

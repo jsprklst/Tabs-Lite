@@ -16,6 +16,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -697,6 +702,7 @@ private class TabScreenLayout(state: TabUiState, widthDp: Float, heightDp: Float
 }
 
 /** The tab screen, drawn from [state]: the header, the tab's content, chords, autoscroll and the dialogs. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TabScreen(
     state: TabUiState,
@@ -754,18 +760,14 @@ fun TabScreen(
         }
     }
 
-    var screenBottomY by remember { mutableStateOf<Float?>(null) }
     var chordOverviewFullScreen by rememberSaveable(state.tab?.tabId) { mutableStateOf(false) }
     val fullScreen = chordOverviewFullScreen && state.hasChords && !isTv
     BackHandler(enabled = fullScreen) { chordOverviewFullScreen = false }
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().then(tvFocus).onGloballyPositioned {
-        screenBottomY = it.positionInWindow().y + it.size.height
-    }) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().then(tvFocus)) {
         val layout = TabScreenLayout(state, maxWidth.value, maxHeight.value, LocalConfiguration.current.smallestScreenWidthDp.toFloat(), isTv)
         val maxChordRailWidth = maxWidth / 2
         val density = LocalDensity.current
         val bottomInsetPx = WindowInsets.safeDrawing.getBottom(density)
-        val fullScreenAtY = screenBottomY?.minus(bottomInsetPx + with(density) { 40.dp.toPx() })
         val pinnedOffset by remember(scrollState, layout.stickyHeaderItemIndex) {
             derivedStateOf {
                 scrollState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == layout.stickyHeaderItemIndex }
@@ -915,6 +917,7 @@ fun TabScreen(
                                 chords = prioritizeChords(state.chords.pinnedVariations, priority) { it.chordId },
                                 manuallySavedChords = state.chords.manuallySavedChords,
                                 automaticallyOptimizedChords = state.chords.automaticallyOptimizedChords,
+                                simplifiedChords = state.simplifiedChordNames,
                                 pianoChords = prioritizeChords(state.chords.pinnedPianoChords, priority) { it.chordId },
                                 instrument = state.chords.instrument,
                                 stuckFraction = pinnedChordsStuckFraction,
@@ -925,7 +928,6 @@ fun TabScreen(
                                 diagramScale = state.chords.pinnedChordScale,
                                 onDiagramScaleChange = chordActions.onPinnedChordScaleChanged,
                                 onRowsChange = { chordActions.onPinnedRowsChange(it, layout.landscape) },
-                                fullScreenAtY = fullScreenAtY,
                                 onFullScreenRequested = openChordOverview,
                                 resizable = true,
                                 sections = state.chordSequence.sectionOccurrences,
@@ -989,6 +991,7 @@ fun TabScreen(
                     chords = state.chords.pinnedVariations,
                     manuallySavedChords = state.chords.manuallySavedChords,
                     automaticallyOptimizedChords = state.chords.automaticallyOptimizedChords,
+                    simplifiedChords = state.simplifiedChordNames,
                     pianoChords = state.chords.pinnedPianoChords,
                     instrument = state.chords.instrument,
                     notation = state.chords.chordNotation,
@@ -1007,33 +1010,45 @@ fun TabScreen(
 
         if (fullScreen) {
             // Keep the song composed behind the overview so closing returns to the same position.
-            BoxWithConstraints(
+            Column(
                 Modifier.fillMaxSize()
                     .background(MaterialTheme.colorScheme.surface)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
             ) {
-                PinnedChords(
-                    chords = state.chords.pinnedVariations,
-                    pianoChords = state.chords.pinnedPianoChords,
-                    instrument = state.chords.instrument,
-                    manuallySavedChords = state.chords.manuallySavedChords,
-                    automaticallyOptimizedChords = state.chords.automaticallyOptimizedChords,
-                    notation = state.chords.chordNotation,
-                    stuckFraction = 0f,
-                    chosenRows = state.chords.pinnedRows,
-                    maxHeight = maxHeight,
-                    diagramScale = state.chords.pinnedChordScale,
-                    onDiagramScaleChange = chordActions.onPinnedChordScaleChanged,
-                    resizable = true,
-                    sections = state.chordSequence.sectionOccurrences,
-                    fullScreen = true,
-                    onRowsChange = { rows ->
-                        chordActions.onPinnedRowsChange(rows, layout.landscape)
-                        chordOverviewFullScreen = false
-                    },
-                    onChordClick = { chordActions.onChordClick(it, null) },
-                )
+                // A fixed controls row, with the remaining screen reserved for chord diagrams.
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TabChordControls(state, chordActions, sheets)
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    PinnedChords(
+                        chords = state.chords.pinnedVariations,
+                        pianoChords = state.chords.pinnedPianoChords,
+                        instrument = state.chords.instrument,
+                        manuallySavedChords = state.chords.manuallySavedChords,
+                        automaticallyOptimizedChords = state.chords.automaticallyOptimizedChords,
+                        simplifiedChords = state.simplifiedChordNames,
+                        notation = state.chords.chordNotation,
+                        stuckFraction = 0f,
+                        chosenRows = state.chords.pinnedRows,
+                        maxHeight = maxHeight,
+                        diagramScale = state.chords.pinnedChordScale,
+                        onDiagramScaleChange = chordActions.onPinnedChordScaleChanged,
+                        resizable = true,
+                        sections = state.chordSequence.sectionOccurrences,
+                        fullScreen = true,
+                        onFullScreenDismissed = { chordOverviewFullScreen = false },
+                        onRowsChange = { rows ->
+                            chordActions.onPinnedRowsChange(rows, layout.landscape)
+                            chordOverviewFullScreen = false
+                        },
+                        onChordClick = { chordActions.onChordClick(it, null) },
+                    )
+                }
             }
         }
         if (isTv) {

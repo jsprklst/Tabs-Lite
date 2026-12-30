@@ -39,6 +39,7 @@ internal fun TabChordSheet(
         songChords = songChords,
         manuallySavedChords = state.chords.manuallySavedChords,
         automaticallyOptimizedChords = state.chords.automaticallyOptimizedChords,
+        simplifiedChords = state.simplifiedChordNames,
         onSongChordSelected = onSongChordSelected,
         title = details.chord,
         manualShapeId = details.manualShapeId,

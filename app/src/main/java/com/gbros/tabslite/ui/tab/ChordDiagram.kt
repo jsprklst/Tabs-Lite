@@ -76,7 +76,7 @@ fun ChordDiagram(
             height = size.height,
             stringCount = stringCount,
             fretCount = fretCount,
-            labelBand = paint.textSize * 1.8f,
+            labelBand = paint.textSize * 1.35f,
             sideBand = widestFretLabel + paint.textSize * 0.5f,
             showBottomLabels = stringLabels.isNotEmpty(),
             minLineWidth = 1.dp.toPx(),
