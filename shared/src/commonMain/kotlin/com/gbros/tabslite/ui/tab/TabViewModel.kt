@@ -2731,9 +2731,17 @@ class TabViewModel(
         viewModelScope.launch { settings.setPinnedChordRows(rows) }
     }
 
+    // Slider changes and customization both update the same per-song record. Serialize them
+    // so a quickly tapped checkbox cannot read and then overwrite an older slider level.
+    private val simplifyWrites = Mutex()
+
+    private fun launchSimplifyWrite(action: suspend () -> Unit) {
+        viewModelScope.launch { simplifyWrites.withLock { action() } }
+    }
+
     /** Any custom changes are cleared, so the Customize section shows the level's chords. */
     fun onSimplifyLevelChange(level: Int) {
-        viewModelScope.launch {
+        launchSimplifyWrite {
             val id = shownTabId.value
             val current = settings.observeSongSettings(id).first()
             settings.setSongSimplify(id, level, ChordCustomization(), current.chordSimplifyCustom)
@@ -2761,18 +2769,18 @@ class TabViewModel(
      * the slider's levels is turned off. It doesn't check Pro, which may not have loaded yet, so customized chords are never reset.
      */
     fun onSimplifyOpened() {
-        viewModelScope.launch {
+        launchSimplifyWrite {
             val current = settings.observeSongSettings(shownTabId.value).first()
-            if (!current.chordSimplifyCustom) return@launch
+            if (!current.chordSimplifyCustom) return@launchSimplifyWrite
             val (level, customization) = current.chordCustomization.normalize(current.chordSimplifyLevel)
-            if (customization.changes(level)) return@launch
+            if (customization.changes(level)) return@launchSimplifyWrite
             settings.setSongSimplify(shownTabId.value, level, ChordCustomization(), false)
         }
     }
 
     /** Anyone can open the user's changes to see what they'd do; they only apply with Tabs Lite Pro. */
     fun onSimplifyCustomizeToggled(customize: Boolean) {
-        viewModelScope.launch {
+        launchSimplifyWrite {
             takeOverPhoneSimplify()
             val id = shownTabId.value
             val current = settings.observeSongSettings(id).first()
@@ -2794,7 +2802,7 @@ class TabViewModel(
     private fun customize(change: (ChordCustomization) -> ChordCustomization) {
         if (!account.isPlus.value) return
         account.onProFeatureUsed()
-        viewModelScope.launch {
+        launchSimplifyWrite {
             takeOverPhoneSimplify()
             val current = settings.observeSongSettings(shownTabId.value).first()
             val (level, customization) = change(current.chordCustomization).normalize(current.chordSimplifyLevel)

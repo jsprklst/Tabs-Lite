@@ -165,7 +165,7 @@ class TabScreenLayoutTest {
         val up = compose.onNodeWithContentDescription("Transpose up", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(24.dp, up.right - up.left)
         // one line each
-        for (text in listOf("Simplify", "Version 2")) {
+        for (text in listOf("Chords", "Version 2")) {
             val bounds = compose.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
             assertTrue("$text is ${bounds.bottom - bounds.top} tall", bounds.bottom - bounds.top < 60.dp)
         }
@@ -175,25 +175,28 @@ class TabScreenLayoutTest {
     @Test
     @Config(qualifiers = "w384dp-h832dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun theHeadersControlsFitOnOneRowWhileChordsAreSimplified() {
+    fun theHeaderHasCompactChordControlAndVersionAboveWhileSimplified() {
         for (level in 0 until ChordProfile.ORIGINAL_LEVEL) {
             state = loaded.copy(chords = loaded.chords.copy(simplify = SimplifyChordsUiState(level = level)))
             if (level == 0) open() else compose.waitForIdle()
-            val simplify = compose.onNode(hasContentDescription("Simplify chords", substring = true), useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val chords = compose.onNodeWithText("Chords", useUnmergedTree = true).getUnclippedBoundsInRoot()
             val version = compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot()
-            assertTrue("level $level: $simplify, $version", simplify.right < version.left && version.top < simplify.bottom && simplify.top < version.bottom)
+            val up = compose.onNodeWithContentDescription("Transpose up").getUnclippedBoundsInRoot()
+            assertTrue("level $level: $chords, $version", version.bottom <= chords.top)
+            assertTrue("transpose and chords share the controls row: $up, $chords",
+                up.right < chords.left && up.top < chords.bottom && chords.top < up.bottom)
         }
     }
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun theHeadersControlsFitOnOneRow() {
+    fun theHeaderPutsVersionBesideDetailsAndChordsBesideTranspose() {
         open()
         val down = compose.onNodeWithContentDescription("Transpose down").getUnclippedBoundsInRoot()
-        val simplify = compose.onNodeWithText("Simplify", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val chords = compose.onNodeWithText("Chords", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val version = compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot()
-        assertTrue("$down, $simplify, $version", down.right < simplify.left && simplify.right < version.left)
-        assertTrue("$down beside $version", version.top < down.bottom && down.top < version.bottom)
+        assertTrue("$down beside $chords", down.right < chords.left && down.top < chords.bottom && chords.top < down.bottom)
+        assertTrue("$version above $chords", version.bottom <= chords.top)
         assertTrue("the version is at the right edge: $version", version.right > 330.dp)
     }
 
