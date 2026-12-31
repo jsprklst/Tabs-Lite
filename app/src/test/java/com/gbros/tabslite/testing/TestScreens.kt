@@ -19,6 +19,7 @@ import com.gbros.tabslite.data.PageTurnerMode
 import com.gbros.tabslite.data.PlaylistExportFormat
 import com.gbros.tabslite.data.ThemeSelection
 import com.gbros.tabslite.data.chord.ChordNotation
+import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.filter.FilterValue
 import com.gbros.tabslite.data.playlist.Playlist
 import com.gbros.tabslite.data.tab.TabFileFormat
@@ -959,6 +960,9 @@ class TestTabScreen internal constructor(
      */
     fun tapChord(chord: String) =
         viewModel.onChordClick(chord, state.value.content.flatMap { it.content.chords }.firstOrNull { it.chord == chord }?.original)
+
+    /** Pick which instrument chord diagrams are shown for. */
+    fun chooseInstrument(instrument: Instrument) = viewModel.onInstrumentSelected(instrument)
 
     /** Press a Bluetooth pedal without Pro */
     fun pressPageTurnerWithoutPro() {
