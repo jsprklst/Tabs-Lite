@@ -288,7 +288,7 @@ class TabScreenLayoutTest {
         val sizeControl = compose.onNodeWithContentDescription("Chord diagram size")
         sizeControl.assertIsDisplayed()
         val up = compose.onNodeWithContentDescription("Transpose up")
-        val mode = compose.onNode(hasText("Original chords") and hasClickAction())
+        val mode = compose.onNode(hasText("Original") and hasClickAction())
         up.assertIsDisplayed()
         mode.assertIsDisplayed()
         assertTrue(up.getUnclippedBoundsInRoot().bottom <= sizeControl.getUnclippedBoundsInRoot().top)
@@ -328,7 +328,7 @@ class TabScreenLayoutTest {
         val up = compose.onNodeWithContentDescription("Transpose up", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(24.dp, up.right - up.left)
         // one line each
-        for (text in listOf("Original chords", "Version 2")) {
+        for (text in listOf("Original", "Version 2")) {
             val bounds = compose.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
             assertTrue("$text is ${bounds.bottom - bounds.top} tall", bounds.bottom - bounds.top < 60.dp)
         }
@@ -338,14 +338,14 @@ class TabScreenLayoutTest {
     @Test
     @Config(qualifiers = "w384dp-h832dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun theHeaderHasCompactChordControlAndVersionAboveWhileSimplified() {
+    fun theHeaderHasCompactChordControlAndVersionBesideTransposeWhileSimplified() {
         for (level in 0 until ChordProfile.ORIGINAL_LEVEL) {
             state = loaded.copy(chords = loaded.chords.copy(simplify = SimplifyChordsUiState(level = level)))
             if (level == 0) open() else compose.waitForIdle()
             val chords = compose.onNodeWithText("Simplified", useUnmergedTree = true).getUnclippedBoundsInRoot()
             val version = compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot()
             val up = compose.onNodeWithContentDescription("Transpose up").getUnclippedBoundsInRoot()
-            assertTrue("level $level: $chords, $version", version.bottom <= chords.top)
+            assertTrue("level $level: $chords, $version", chords.right < version.left && chords.top < version.bottom && version.top < chords.bottom)
             assertTrue("transpose and chords share the controls row: $up, $chords",
                 up.right < chords.left && up.top < chords.bottom && chords.top < up.bottom)
         }
@@ -353,13 +353,13 @@ class TabScreenLayoutTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun theHeaderPutsVersionBesideDetailsAndChordsBesideTranspose() {
+    fun theHeaderPutsVersionAndChordsBesideTranspose() {
         open()
         val down = compose.onNodeWithContentDescription("Transpose down").getUnclippedBoundsInRoot()
-        val chords = compose.onNodeWithText("Original chords", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val chords = compose.onNodeWithText("Original", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val version = compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot()
         assertTrue("$down beside $chords", down.right < chords.left && down.top < chords.bottom && chords.top < down.bottom)
-        assertTrue("$version above $chords", version.bottom <= chords.top)
+        assertTrue("$version beside $chords", chords.right < version.left && chords.top < version.bottom && version.top < chords.bottom)
         assertTrue("the version is at the right edge: $version", version.right > 330.dp)
     }
 
@@ -414,7 +414,7 @@ class TabScreenLayoutTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun versionStaysAtTopBesideDescriptionAndMetadata() {
+    fun versionStaysBesideTransposeBelowDescriptionAndMetadata() {
         state = loaded.copy(tab = loaded.tab!!.copy(
             versionDescription = "No capo", capo = 0, tonalityName = "",
         ))
@@ -423,36 +423,44 @@ class TabScreenLayoutTest {
         val details = compose.onNodeWithText("Intermediate · E A D G B E", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val version = compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot()
         assertTrue("description $description above metadata $details", description.bottom <= details.top)
-        assertTrue("the two lines should stay close", details.top - description.bottom <= 4.dp)
-        assertTrue("version $version should be aligned to the top of $description",
-            kotlin.math.abs((version.top - description.top).value) <= 8f)
+        assertTrue("the two lines should stay close", details.top - description.bottom <= 12.dp)
+        val up = compose.onNodeWithContentDescription("Transpose up").getUnclippedBoundsInRoot()
+        assertTrue("version $version beside transpose $up", up.right < version.left && up.top < version.bottom && version.top < up.bottom)
+        assertTrue("version below details", details.bottom <= version.top)
         assertTrue("version remains at the right edge", version.right > 330.dp)
     }
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun versionStaysAtTopWhenDescriptionExpands() {
+    fun versionStaysBesideTransposeWhenDescriptionExpands() {
         state = loaded.copy(tab = loaded.tab!!.copy(versionDescription = ""))
         open()
         val version = compose.onNode(hasText("Version 2") and hasClickAction())
         val initial = version.getUnclippedBoundsInRoot()
+        fun assertAligned() {
+            val bounds = version.getUnclippedBoundsInRoot()
+            val up = compose.onNodeWithContentDescription("Transpose up").getUnclippedBoundsInRoot()
+            assertEquals(initial.left, bounds.left)
+            assertEquals(initial.right, bounds.right)
+            assertTrue("version $bounds beside transpose $up", up.right < bounds.left && up.top < bounds.bottom && bounds.top < up.bottom)
+        }
         state = state.copy(tab = state.tab!!.copy(versionDescription = "Short note"))
         compose.waitForIdle()
-        assertEquals(initial, version.getUnclippedBoundsInRoot())
+        assertAligned()
         val longDescription = "This is a longer description with multiple lines of information about the arrangement.\n" +
             "It includes additional details about tuning and playing style."
         state = state.copy(tab = state.tab!!.copy(versionDescription = longDescription))
         compose.waitForIdle()
-        assertEquals(initial, version.getUnclippedBoundsInRoot())
+        assertAligned()
         val description = compose.onNodeWithText(longDescription, useUnmergedTree = true)
         val collapsed = description.getUnclippedBoundsInRoot()
         description.performClick()
         compose.waitForIdle()
         assertTrue("the description expands", description.getUnclippedBoundsInRoot().bottom > collapsed.bottom)
-        assertEquals(initial, version.getUnclippedBoundsInRoot())
+        assertAligned()
         description.performClick()
         compose.waitForIdle()
-        assertEquals(initial, version.getUnclippedBoundsInRoot())
+        assertAligned()
     }
 
     @Test

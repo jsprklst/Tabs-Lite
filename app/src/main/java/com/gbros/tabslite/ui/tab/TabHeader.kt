@@ -143,16 +143,13 @@ internal fun TabHeader(
 
     if (tab != null && !isTv) TabReviewStatus(state, tab, navigation, ownTabActions)
 
-    // Keep every phone/tablet description in the details column beside the version
-    // selector. Expanding it must not push the selector down. TV keeps its own layout.
-    val description = tab?.versionDescription.orEmpty().trim()
-    if (isTv) {
-        TabDescription(
-            text = description,
-            key = tab?.tabId.orEmpty(),
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-    }
+    if (state.hasChords && !isTv) TabInstrumentButton(state, chordActions::onInstrumentSelected)
+
+    TabDescription(
+        text = tab?.versionDescription.orEmpty(),
+        key = tab?.tabId.orEmpty(),
+        modifier = Modifier.padding(bottom = 8.dp),
+    )
 
     TabSummary(
         difficulty = tab?.difficulty.orEmpty(),
@@ -169,8 +166,6 @@ internal fun TabHeader(
         onNavigateToDraft = navigation.toDraft,
         onVersionsOpened = actions::onVersionsOpened,
         showVersions = !isTv,
-        description = description.takeUnless { isTv }.orEmpty(),
-        instrumentControl = if (state.hasChords && !isTv) {{ TabInstrumentButton(state, chordActions::onInstrumentSelected) }} else null,
         chips = {
             if (tab != null) {
                 TagAndNoteChips(

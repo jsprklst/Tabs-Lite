@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -59,10 +60,10 @@ private enum class ShapeStyle(
     Open(R.string.chord_optimization_open, R.string.chord_mode_open_description, mode = ChordOptimizationMode.OpenChords),
     Barre(R.string.chord_optimization_barre, R.string.chord_mode_barre_description, mode = ChordOptimizationMode.BarreChords),
     Triads(R.string.chord_optimization_triads_short, R.string.chord_mode_triads_description, mode = ChordOptimizationMode.Triads),
-    Funk(R.string.chord_optimization_funk, R.string.chord_mode_funk_description, R.string.chord_optimization_funk_short, ChordOptimizationMode.Funk),
+    Funk(R.string.chord_optimization_funk, R.string.chord_mode_funk_description, mode = ChordOptimizationMode.Funk),
     Power(R.string.chord_optimization_power, R.string.chord_mode_power_description, mode = ChordOptimizationMode.PowerChords),
-    Root(R.string.piano_root_position, R.string.piano_mode_root_description, mode = ChordOptimizationMode.PianoRoot),
-    Compact(R.string.piano_compact_voicings, R.string.piano_mode_compact_description, mode = ChordOptimizationMode.PianoCompact),
+    Root(R.string.piano_root_position, R.string.piano_mode_root_description, R.string.piano_root_short, ChordOptimizationMode.PianoRoot),
+    Compact(R.string.piano_compact_voicings, R.string.piano_mode_compact_description, R.string.piano_compact_short, ChordOptimizationMode.PianoCompact),
 }
 
 private fun TabUiState.shapeStyle(): ShapeStyle = when {
@@ -107,7 +108,7 @@ internal fun ChordPlayabilityButton(
         }
     }
     Box {
-        OutlinedButton(onClick = { pendingSettings = null; expanded = true }, contentPadding = PaddingValues(start = 12.dp, end = 8.dp)) {
+        OutlinedButton(onClick = { pendingSettings = null; expanded = true }, contentPadding = PaddingValues(start = 7.dp, end = 4.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 // Reserve the widest label in the user's language and font size without exposing
                 // invisible alternatives to accessibility. Switching modes does not move controls.
@@ -119,7 +120,7 @@ internal fun ChordPlayabilityButton(
                     color = if (current == ShapeStyle.Original) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.primary)
             }
-            Icon(Icons.Default.ArrowDropDown, contentDescription = null,
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp),
                 tint = if (current == ShapeStyle.Original) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

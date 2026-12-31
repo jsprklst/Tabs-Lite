@@ -49,7 +49,7 @@ jobs:
                 :shared:testAndroidHostTest \
                 --tests '*ChordShapeOptimizerTest' --tests '*GuitarTriadsTest' --tests '*CapoTranspositionTest' --tests '*KeyChoicesTest' --tests '*KeyCalculatorTest' --tests '*ChordSectionsTest' \
                 :app:testFossDebugUnitTest \
-                --tests '*ChordShapePreferencesTest' --tests '*ChordShapeActionTest' --tests '*KeyPickerTest' --tests '*AdaptiveChordsTest' --tests '*AdaptiveAutoscrollTest' --tests '*PinnedChordsRowsTest' --tests '*TabScreenLayoutTest.versionStaysAtTop*' --tests '*TabScreenLayoutTest.chordHandle*' --tests '*TabScreenLayoutTest.chordOverview*' --tests '*TabScreenLayoutTest.unpinningTheChordsKeepsTheSameLinesOnScreen' --tests '*TabScreenLayoutTest.aTabStartsAtItsPlaceOnceItHasLoaded' \
+                --tests '*ChordShapePreferencesTest' --tests '*ChordShapeActionTest' --tests '*KeyPickerTest' --tests '*AdaptiveChordsTest' --tests '*AdaptiveAutoscrollTest' --tests '*PinnedChordsRowsTest' --tests '*TabScreenLayoutTest.versionStaysBesideTranspose*' --tests '*TabScreenLayoutTest.chordHandle*' --tests '*TabScreenLayoutTest.chordOverview*' --tests '*TabScreenLayoutTest.unpinningTheChordsKeepsTheSameLinesOnScreen' --tests '*TabScreenLayoutTest.aTabStartsAtItsPlaceOnceItHasLoaded' \
                 --console=plain --build-cache
               ;;
             full)

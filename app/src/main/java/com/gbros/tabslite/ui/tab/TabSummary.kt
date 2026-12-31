@@ -100,21 +100,12 @@ fun TabSummary(
     onVersionsOpened: () -> Unit = {},
     /** Whether to show the version picker and [controls]; a TV has them in its settings panel instead */
     showVersions: Boolean = true,
-    /** The expandable version description displayed directly above the metadata. */
-    description: String = "",
-    instrumentControl: (@Composable () -> Unit)? = null,
-    /** Shown below the details on narrow screens and beside them on wide screens. */
+    /** Shown before the version picker (transposing and simplifying the chords) */
     controls: @Composable () -> Unit = {},
     /** The user's tags on the tab, and the chips to add a tag and a note; each is an item of its own */
     chips: @Composable () -> Unit = {},
 ) {
-    val details = @Composable { modifier: Modifier ->
-        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (description.isNotBlank()) TabDescription(text = description, key = tabId)
-            TabDetails(difficulty, tuning, capo, key, keyPicker, Modifier)
-            if (showVersions) instrumentControl?.invoke()
-        }
-    }
+    val details = @Composable { modifier: Modifier -> TabDetails(difficulty, tuning, capo, key, keyPicker, modifier) }
     if (!showVersions) return details(Modifier)
 
     val versions = @Composable {
@@ -123,7 +114,7 @@ fun TabSummary(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (maxWidth >= ONE_ROW_WIDTH * LocalDensity.current.fontScale) {
             Column {
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING)) {
                     Box(Modifier.weight(1f)) { details(Modifier) }
                     controls()
                     versions()
@@ -132,11 +123,8 @@ fun TabSummary(
             }
         } else {
             Column {
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING), modifier = Modifier.fillMaxWidth()) {
-                    Box(Modifier.weight(1f)) { details(Modifier) }
-                    versions()
-                }
-                HeaderControls(controls, {}, chips)
+                details(Modifier)
+                HeaderControls(controls, versions, chips)
             }
         }
     }

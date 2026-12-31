@@ -153,10 +153,10 @@ class ChordShapeActionTest {
                 }
             }
         }
-        val original = modeButton("Original chords")
+        val original = modeButton("Original")
         val before = original.fetchSemanticsNode().boundsInRoot
         original.performClick()
-        radio("Funk (four strings)").performClick()
+        radio("Funk").performClick()
         val funk = modeButton("Funk")
         funk.assertIsDisplayed()
         assertEquals(before, funk.fetchSemanticsNode().boundsInRoot)
@@ -307,13 +307,13 @@ class ChordShapeActionTest {
                 )
             }
         }
-        modeButton("Original chords").performClick()
-        radio("Original chords").assertIsSelected()
+        modeButton("Original").performClick()
+        radio("Original").assertIsSelected()
         compose.onNodeWithText("Prefer lower frets").assertDoesNotExist()
         compose.onNodeWithText("Adaptive chords").assertDoesNotExist()
         compose.onNodeWithText("Choose shapes that fit the song").assertIsDisplayed()
         compose.onNodeWithText("Settings").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Original chords settings").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Original settings").assertDoesNotExist()
         radio("Optimized").assertIsNotSelected()
         compose.onNodeWithContentDescription("Optimized settings").performTouchInput { click() }
         compose.runOnIdle { assertEquals(ChordOptimizationMode.Automatic, prefs.value.mode); assertEquals(true, prefs.value.optimize) }
@@ -323,7 +323,7 @@ class ChordShapeActionTest {
         compose.onNodeWithText("Prioritize minimal movement").performClick()
         compose.onNodeWithText("Done").performClick()
         modeButton("Optimized").performClick()
-        radio("Funk (four strings)").performClick()
+        radio("Funk").performClick()
         modeButton("Funk").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(ChordOptimizationMode.Funk, prefs.value.mode)
@@ -333,23 +333,23 @@ class ChordShapeActionTest {
             assertEquals(mapOf("Am" to "my-am"), prefs.value.manual)
         }
         modeButton("Funk").performClick()
-        radio("Funk (four strings)").assertIsSelected()
-        compose.onNodeWithContentDescription("Funk (four strings) settings").performTouchInput { click() }
+        radio("Funk").assertIsSelected()
+        compose.onNodeWithContentDescription("Funk settings").performTouchInput { click() }
         compose.onNodeWithText("Prefer lower frets").assertIsOn()
         compose.onNodeWithText("Prefer lower frets").performClick()
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertEquals(true, prefs.value.preferLowerFrets) }
         modeButton("Funk").performClick()
-        radio("Power chords").performClick()
-        modeButton("Power chords").assertIsDisplayed()
+        radio("Power").performClick()
+        modeButton("Power").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(ChordOptimizationMode.PowerChords, prefs.value.mode)
             assertEquals(true, prefs.value.optimize)
             assertEquals(mapOf("Am" to "my-am"), prefs.value.manual)
         }
-        modeButton("Power chords").performClick()
-        radio("Original chords").performClick()
-        modeButton("Original chords").assertIsDisplayed()
+        modeButton("Power").performClick()
+        radio("Original").performClick()
+        modeButton("Original").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(false, prefs.value.optimize)
             assertEquals(mapOf("Am" to "my-am"), prefs.value.manual)
@@ -372,13 +372,13 @@ class ChordShapeActionTest {
                 )
             }
         }
-        modeButton("Original chords").performClick()
+        modeButton("Original").performClick()
         radio("Root position").assertIsDisplayed()
         radio("Compact voicings").assertIsDisplayed()
-        radio("Power chords").assertDoesNotExist()
-        radio("Funk (four strings)").assertDoesNotExist()
+        radio("Power").assertDoesNotExist()
+        radio("Funk").assertDoesNotExist()
         radio("Compact voicings").performClick()
-        modeButton("Compact voicings").performClick()
+        modeButton("Compact").performClick()
         compose.onNodeWithContentDescription("Compact voicings settings").performTouchInput { click() }
         compose.onNodeWithText("Prefer lower frets").assertDoesNotExist()
         compose.onNodeWithText("Show left-hand bass").performClick()
@@ -405,7 +405,7 @@ class ChordShapeActionTest {
                 )
             }
         }
-        modeButton("Original chords").performClick()
+        modeButton("Original").performClick()
         compose.onNodeWithContentDescription("Optimized settings").performTouchInput { click() }
         compose.runOnIdle { assertEquals(ChordOptimizationMode.Automatic, requested) }
         compose.onNodeWithText("Optimization preferences (optional)").assertDoesNotExist()
