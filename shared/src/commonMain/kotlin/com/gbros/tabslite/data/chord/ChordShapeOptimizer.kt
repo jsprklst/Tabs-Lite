@@ -2,7 +2,7 @@ package com.gbros.tabslite.data.chord
 
 import kotlin.math.abs
 
-enum class ChordOptimizationMode { Automatic, OpenChords, BarreChords, MinimalMovement, Triads, Funk, StandardChords, CompactChords, PowerChords }
+enum class ChordOptimizationMode { Automatic, OpenChords, BarreChords, MinimalMovement, Triads, Funk, StandardChords, CompactChords, PowerChords, PianoRoot, PianoCompact }
 
 /**
  * Selects one consistent cached grip per chord name for the entire song.
@@ -241,7 +241,7 @@ object ChordShapeOptimizer {
                 ChordOptimizationMode.OpenChords -> grips.filter { it.familiarOpen }.ifEmpty {
                     if (grips.first().family != null) barres.ifEmpty { listOf(grips.first()) } else listOf(grips.first())
                 }
-                ChordOptimizationMode.MinimalMovement -> grips
+                ChordOptimizationMode.MinimalMovement, ChordOptimizationMode.PianoRoot, ChordOptimizationMode.PianoCompact -> grips
                 ChordOptimizationMode.Triads -> grips.filter { it.triad }.ifEmpty { listOf(grips.first()) }
                 ChordOptimizationMode.Funk -> grips.filter { it.funk }.ifEmpty { listOf(grips.first()) }
                 ChordOptimizationMode.PowerChords -> grips.filter { it.power }.ifEmpty { listOf(grips.first()) }
@@ -340,7 +340,7 @@ object ChordShapeOptimizer {
                 ChordOptimizationMode.Funk -> if (grip.funk) 0.0 else 3.0
                 ChordOptimizationMode.PowerChords -> if (grip.power) 0.0 else 3.0
                 ChordOptimizationMode.Automatic -> if (grip.familiarOpen) 0.0 else if (grip.family != null) 1.0 else 1.5
-                ChordOptimizationMode.MinimalMovement -> 0.0
+                ChordOptimizationMode.MinimalMovement, ChordOptimizationMode.PianoRoot, ChordOptimizationMode.PianoCompact -> 0.0
                 ChordOptimizationMode.StandardChords -> if (grip.family != null || grip.familiarOpen) 0.0 else 3.0
                 ChordOptimizationMode.CompactChords -> if (grip.triad || grip.funk) 0.0 else 3.0
             }

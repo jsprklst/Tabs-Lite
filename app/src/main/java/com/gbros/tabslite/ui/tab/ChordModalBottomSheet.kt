@@ -283,7 +283,7 @@ private fun ChordDetailsContent(
     // the switch already names the chord, unless the diagrams are of another one
     val titleShown = if (headerEnd == null) simplified == null || shownSimplerChord != null else simplified != null && shownSimplerChord != null
     val titleShapeAction = @Composable {
-        if (!titleShown && fretted && (onChordShapeSelected != null || automaticallyOptimizedShapeId != null)) {
+        if (!titleShown && (fretted || instrument == Instrument.Piano) && (onChordShapeSelected != null || automaticallyOptimizedShapeId != null)) {
             ChordTitleShapeAction(manualShapeId, automaticallyOptimizedShapeId)
         }
     }
@@ -372,6 +372,11 @@ private fun ChordDetailsContent(
                 modifier = pagerModifier,
                 diagramHeight = diagramHeight,
                 titleShown = simplified == null && headerEnd == null,
+                preferredShapeId = preferredShapeId,
+                manualShapeId = manualShapeId,
+                automaticallyOptimizedShapeId = automaticallyOptimizedShapeId,
+                resetShapeId = resetShapeId,
+                onChordShapeSelected = onChordShapeSelected,
             )
         } else if (fretted) {
             ChordPager(

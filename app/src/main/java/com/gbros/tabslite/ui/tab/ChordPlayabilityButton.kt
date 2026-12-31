@@ -44,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.R
 import com.gbros.tabslite.data.chord.ChordOptimizationMode
+import com.gbros.tabslite.data.chord.Instrument
+import com.gbros.tabslite.data.chord.PianoVoicingOptimizer
 
 private enum class ShapeStyle(
     @StringRes val label: Int,
@@ -59,6 +61,8 @@ private enum class ShapeStyle(
     Triads(R.string.chord_optimization_triads_short, R.string.chord_mode_triads_description, mode = ChordOptimizationMode.Triads),
     Funk(R.string.chord_optimization_funk, R.string.chord_mode_funk_description, R.string.chord_optimization_funk_short, ChordOptimizationMode.Funk),
     Power(R.string.chord_optimization_power, R.string.chord_mode_power_description, mode = ChordOptimizationMode.PowerChords),
+    Root(R.string.piano_root_position, R.string.piano_mode_root_description, mode = ChordOptimizationMode.PianoRoot),
+    Compact(R.string.piano_compact_voicings, R.string.piano_mode_compact_description, mode = ChordOptimizationMode.PianoCompact),
 }
 
 private fun TabUiState.shapeStyle(): ShapeStyle = when {
@@ -71,6 +75,8 @@ private fun TabUiState.shapeStyle(): ShapeStyle = when {
         ChordOptimizationMode.Triads, ChordOptimizationMode.CompactChords -> ShapeStyle.Triads
         ChordOptimizationMode.Funk -> ShapeStyle.Funk
         ChordOptimizationMode.PowerChords -> ShapeStyle.Power
+        ChordOptimizationMode.PianoRoot -> ShapeStyle.Root
+        ChordOptimizationMode.PianoCompact -> ShapeStyle.Compact
     }
 }
 
@@ -81,10 +87,16 @@ internal fun ChordPlayabilityButton(
     actions: TabChordActions,
     onSimplify: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var pendingSettings by remember(state.tab?.tabId) { mutableStateOf<ShapeStyle?>(null) }
-    var editing by remember(state.tab?.tabId) { mutableStateOf<ShapeStyle?>(null) }
-    val current = state.shapeStyle()
+    val piano = state.chords.instrument == Instrument.Piano
+    val offered = ShapeStyle.entries.filter { style ->
+        style.mode == null || (state.chords.canOptimizeShapes &&
+            if (piano) style.mode in PianoVoicingOptimizer.modes
+            else style.mode !in setOf(ChordOptimizationMode.PianoRoot, ChordOptimizationMode.PianoCompact))
+    }
+    var expanded by remember(piano) { mutableStateOf(false) }
+    var pendingSettings by remember(state.tab?.tabId, piano) { mutableStateOf<ShapeStyle?>(null) }
+    var editing by remember(state.tab?.tabId, piano) { mutableStateOf<ShapeStyle?>(null) }
+    val current = state.shapeStyle().takeIf { it in offered } ?: ShapeStyle.Original
     // Selecting a mode persists asynchronously. Only open its settings after the
     // selected mode reaches the UI, so the dialog never edits the previous mode.
     LaunchedEffect(current, pendingSettings) {
@@ -99,7 +111,7 @@ internal fun ChordPlayabilityButton(
             Box(contentAlignment = Alignment.Center) {
                 // Reserve the widest label in the user's language and font size without exposing
                 // invisible alternatives to accessibility. Switching modes does not move controls.
-                ShapeStyle.entries.filter { it != current }.forEach { style ->
+                offered.filter { it != current }.forEach { style ->
                     Text(stringResource(style.buttonLabel), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.alpha(0f).clearAndSetSemantics { })
                 }
@@ -111,7 +123,7 @@ internal fun ChordPlayabilityButton(
                 tint = if (current == ShapeStyle.Original) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            ShapeStyle.entries.filter { it.mode == null || state.chords.canOptimizeShapes }.forEach { style ->
+            offered.forEach { style ->
                 DropdownMenuItem(
                     text = {
                         Column {
@@ -154,6 +166,7 @@ internal fun ChordPlayabilityButton(
     val prefs = state.chords.shapePreferences
     var lower by remember(editing) { mutableStateOf(prefs.preferLowerFrets) }
     var movement by remember(editing) { mutableStateOf(prefs.minimizeMovement) }
+    var leftBass by remember(editing) { mutableStateOf(prefs.pianoLeftBass) }
     AlertDialog(
         onDismissRequest = { editing = null },
         title = { Text(stringResource(current.buttonLabel)) },
@@ -167,14 +180,15 @@ internal fun ChordPlayabilityButton(
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.padding(top = if (current == ShapeStyle.Automatic) 12.dp else 0.dp),
                 )
-                StyleCheck(R.string.chord_prefer_lower_frets, lower) { lower = it }
+                if (piano) StyleCheck(R.string.piano_left_hand_bass, leftBass) { leftBass = it }
+                else StyleCheck(R.string.chord_prefer_lower_frets, lower) { lower = it }
                 StyleCheck(R.string.chord_style_min_movement, movement) { movement = it }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 editing = null
-                actions.onChordPlayingStyleChanged(prefs.copy(preferLowerFrets = lower, minimizeMovement = movement))
+                actions.onChordPlayingStyleChanged(prefs.copy(preferLowerFrets = lower, minimizeMovement = movement, pianoLeftBass = leftBass))
             }) { Text(stringResource(R.string.chord_style_done)) }
         },
         dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(android.R.string.cancel)) } },
@@ -191,5 +205,36 @@ private fun StyleCheck(@StringRes label: Int, checked: Boolean, onChange: (Boole
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
         Text(stringResource(label))
+    }
+}
+
+/** Direct instrument choice in the song header without opening the chord sheet. */
+@Composable
+internal fun TabInstrumentButton(state: TabUiState, onSelected: (Instrument) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    fun label(instrument: Instrument): Int = when (instrument) {
+        Instrument.Guitar -> R.string.instrument_title_guitar
+        Instrument.SevenStringGuitar -> R.string.instrument_title_guitar_7
+        Instrument.Bass -> R.string.instrument_title_bass
+        Instrument.Ukulele -> R.string.instrument_title_ukulele
+        Instrument.Banjo -> R.string.instrument_title_banjo
+        Instrument.TenorBanjo -> R.string.instrument_title_tenor_banjo
+        Instrument.Piano -> R.string.instrument_title_piano
+    }
+    Box {
+        TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+            Text(stringResource(label(state.chords.instrument)), maxLines = 1)
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            state.chords.instrumentOptions.filter { !it.isPlus || state.chords.isPlus }.forEach { instrument ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label(instrument))) },
+                    leadingIcon = if (instrument == state.chords.instrument) {{ Icon(Icons.Default.Check, contentDescription = null) }} else null,
+                    modifier = Modifier.semantics { selected = instrument == state.chords.instrument },
+                    onClick = { expanded = false; if (instrument != state.chords.instrument) onSelected(instrument) },
+                )
+            }
+        }
     }
 }

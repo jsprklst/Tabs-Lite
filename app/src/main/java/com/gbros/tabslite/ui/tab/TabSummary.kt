@@ -84,6 +84,7 @@ fun TabSummary(
     showVersions: Boolean = true,
     /** The expandable version description displayed directly above the metadata. */
     description: String = "",
+    instrumentControl: (@Composable () -> Unit)? = null,
     /** Shown below the details on narrow screens and beside them on wide screens. */
     controls: @Composable () -> Unit = {},
 ) {
@@ -96,6 +97,7 @@ fun TabSummary(
             if (text.isNotEmpty()) {
                 Text(text = text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (showVersions) instrumentControl?.invoke()
         }
     }
     if (!showVersions) return details(Modifier)

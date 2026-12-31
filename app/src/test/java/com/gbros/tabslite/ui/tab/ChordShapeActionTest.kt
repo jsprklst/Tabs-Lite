@@ -358,6 +358,41 @@ class ChordShapeActionTest {
     }
 
     @Test
+    fun pianoSelectorShowsOnlyKeyboardModesAndPreferences() {
+        val prefs = mutableStateOf(ChordShapePreferences())
+        compose.setContent {
+            AppTheme {
+                ChordPlayabilityButton(
+                    state = TabUiState(chords = TabChordsUiState(instrument = Instrument.Piano, tuning = null,
+                        canOptimizeShapes = true, shapePreferences = prefs.value)),
+                    actions = TabChordActions(
+                        onChordModeSelected = { mode, _ -> prefs.value = prefs.value.copy(optimize = mode != null, mode = mode ?: prefs.value.mode) },
+                        onChordPlayingStyleChanged = { prefs.value = it },
+                    ),
+                    onSimplify = {},
+                )
+            }
+        }
+        modeButton("Original chords").performClick()
+        radio("Root position").assertIsDisplayed()
+        radio("Compact voicings").assertIsDisplayed()
+        radio("Power chords").assertDoesNotExist()
+        radio("Funk (four strings)").assertDoesNotExist()
+        radio("Compact voicings").performClick()
+        modeButton("Compact voicings").performClick()
+        compose.onNodeWithContentDescription("Compact voicings settings").performTouchInput { click() }
+        compose.onNodeWithText("Prefer lower frets").assertDoesNotExist()
+        compose.onNodeWithText("Show left-hand bass").performClick()
+        compose.onNodeWithText("Prioritize minimal movement").performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.runOnIdle {
+            assertEquals(ChordOptimizationMode.PianoCompact, prefs.value.mode)
+            assertEquals(true, prefs.value.pianoLeftBass)
+            assertEquals(true, prefs.value.minimizeMovement)
+        }
+    }
+
+    @Test
     fun directSettingsWaitForTheNewModeBeforeEditing() {
         val prefs = mutableStateOf(ChordShapePreferences())
         var requested: ChordOptimizationMode? = null

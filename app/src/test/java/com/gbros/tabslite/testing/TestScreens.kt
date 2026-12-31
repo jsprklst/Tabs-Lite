@@ -135,6 +135,9 @@ class TestHomeScreen internal constructor(
      */
     fun dontShowImportTabFormatsAgain() = viewModel.dismissImportTabFormats()
 
+    /** Pick the instrument for every song from the main menu. */
+    fun selectInstrument(instrument: Instrument) = viewModel.setInstrument(instrument)
+
     /**
      * Write [message] (and [email]) in the main menu's Send feedback form and tap Send
      */

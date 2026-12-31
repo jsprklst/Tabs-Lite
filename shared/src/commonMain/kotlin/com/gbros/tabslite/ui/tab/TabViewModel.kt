@@ -56,6 +56,7 @@ import com.gbros.tabslite.data.chord.ChordVariation
 import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.chord.PianoChord
 import com.gbros.tabslite.data.chord.PianoChordVoicing
+import com.gbros.tabslite.data.chord.PianoVoicingOptimizer
 import com.gbros.tabslite.data.playlist.Playlist
 import com.gbros.tabslite.data.playlist.SavedTab
 import com.gbros.tabslite.data.playlist.lastChangedFirst
@@ -164,6 +165,10 @@ internal fun effectiveCapo(writtenCapo: Int, transpose: Int): Int =
 /** Toggle between the written arrangement and the same sounding key without capo. */
 internal fun capoToggleTranspose(writtenCapo: Int, transpose: Int): Int? =
     if (writtenCapo !in 1..11) null else if (effectiveCapo(writtenCapo, transpose) == 0) 0 else writtenCapo
+
+/** Piano starts at the guitar's sounding key, without applying an already removed capo twice. */
+internal fun initialPianoTranspose(writtenCapo: Int, guitarTranspose: Int): Int =
+    (guitarTranspose + effectiveCapo(writtenCapo, guitarTranspose) - writtenCapo) % 12
 
 
 /** Whether the tab is one people rate: not one only its author, or the people it's shared with, can read */
@@ -542,7 +547,7 @@ data class TabUiState(
     }
 
     /** Original capo metadata is retained; the displayed capo follows the saved transposition. */
-    val displayedCapo: Int get() = effectiveCapo(tab?.capo ?: 0, transpose)
+    val displayedCapo: Int get() = if (chords.instrument == Instrument.Piano) 0 else effectiveCapo(tab?.capo ?: 0, transpose)
     val canToggleCapo: Boolean get() = (tab?.capo ?: 0) in 1..11 && hasChords &&
         chords.instrument == Instrument.Guitar && chordNames.isNotEmpty() && !isCopyFromPhone && cast.remote == null
     val capoRemoved: Boolean get() = (tab?.capo ?: 0) > 0 && displayedCapo == 0
@@ -643,6 +648,7 @@ class TabViewModel(
          * would build on a stale value)
          */
         val localTranspose: Int? = null,
+        val localPianoTranspose: Int? = null,
 
 
         /** Set when the user toggles it until the stored value catches up, so the button responds at once */
@@ -655,8 +661,6 @@ class TabViewModel(
         val autoscroll: AutoscrollUiState = AutoscrollUiState(),
         /** The chord the chord sheet is open for, or null if it's closed */
         val tappedChord: TappedChord? = null,
-        /** The instrument the user picked while viewing this tab, if they did */
-        val instrumentChosenHere: Instrument? = null,
         /** The playlist the user picked in the add to playlist dialog, or null */
         val selectedPlaylist: Playlist? = null,
         /** How many stars the signed-in user rated this tab with, if they have */
@@ -867,6 +871,7 @@ class TabViewModel(
         val transpose: Int,
         /** Whether its chords were simplified */
         val simplified: Boolean,
+        val displayTranspose: Int,
     )
 
     /** What the content shown is worked out from */
@@ -881,35 +886,11 @@ class TabViewModel(
         val simplify: ChordProfile?,
         /** How chord names are written */
         val notation: ChordNotation,
+        val displayTranspose: Int,
     )
 
     /** How a phone simplifies chords on this TV, or null */
     private val phoneSimplify: Flow<PhoneSimplify?> = screen.map { it.phoneSimplify }.distinctUntilChanged()
-
-    private val songSettings: Flow<Settings> = shownTabId.flatMapLatest { settings.observeSongSettings(it) }
-
-    /** How far chords are simplified, or null for every chord as written */
-    private val simplifyProfile: Flow<ChordProfile?> = combine(songSettings, account.isPlus, phoneSimplify) { settings, isPlus, phone ->
-        if (phone != null) phone.profile else settings.chordProfile(isPlus)
-    }.distinctUntilChanged()
-
-    /** The tab's content as shown, or null until it's worked out */
-    private val transposed: StateFlow<TransposedContent?> = combine(
-        source,
-        screen.map { it.localTranspose }.distinctUntilChanged(),
-        settings.observe { it.useFlats },
-        simplifyProfile,
-        settings.observe { it.chordNotation },
-    ) { source, localTranspose, useFlats, simplify, notation ->
-        ContentOptions(source?.tab?.content.orEmpty(), shownTranspose(localTranspose, source?.savedTranspose), useFlats, simplify, notation)
-    }.distinctUntilChanged().mapLatest { (content, transpose, useFlats, simplify, notation) ->
-        // mapLatest, so quick taps on transpose drop the work for values they've already passed
-        // transposing first, so a simplified chord is spelled like the transposed one
-        val transposedText = TabContent.transpose(content, transpose, useFlats)
-        val simplified = simplify?.let { TabContent.simplify(transposedText, it) }
-        val text = simplified?.text ?: transposedText
-        TransposedContent(text, TabContent(text, notation, simplified?.originals.orEmpty()), notation, transpose, simplify != null)
-    }.flowOn(ioDispatcher).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** The instrument chords are shown for, with the tuning chosen for it (null for piano) */
     private data class InstrumentChoice(val instrument: Instrument, val tuning: ChordTuning?)
@@ -918,9 +899,8 @@ class TabViewModel(
     private val instrument: Flow<InstrumentChoice> = combine(
         settings.settings,
         account.isPlus,
-        screen.map { it.instrumentChosenHere }.distinctUntilChanged(),
-    ) { settings, isPlus, chosenHere ->
-        val preferred = chosenHere ?: settings.instrument
+    ) { settings, isPlus ->
+        val preferred = settings.instrument
         val instrument = if (preferred.isPlus && !isPlus) Instrument.Guitar else preferred
         InstrumentChoice(instrument, settings.chordTuning(instrument, isPlus))
     }.distinctUntilChanged()
@@ -928,10 +908,52 @@ class TabViewModel(
     /** The tuning chords are shown in, or null for piano */
     private val tuning: Flow<ChordTuning?> = instrument.map { it.tuning }.distinctUntilChanged()
 
+    private val songSettings: Flow<Settings> = combine(shownTabId, instrument) { id, choice -> id to (choice.instrument == Instrument.Piano) }
+        .flatMapLatest { (id, piano) -> settings.observeSongSettings(id, piano) }
+
+    /** How far chords are simplified, or null for every chord as written */
+    private val simplifyProfile: Flow<ChordProfile?> = combine(songSettings, account.isPlus, phoneSimplify) { settings, isPlus, phone ->
+        if (phone != null) phone.profile else settings.chordProfile(isPlus)
+    }.distinctUntilChanged()
+
+    /** Piano uses concert pitch, with its own transposition kept apart from guitar's capo setting. */
+    private val pianoTranspose = shownTabId.flatMapLatest { settings.observePianoTranspose(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val contentPitch = combine(
+        source, screen.map { it.localTranspose to it.localPianoTranspose }.distinctUntilChanged(),
+        instrument, pianoTranspose,
+    ) { source, local, choice, savedPiano ->
+        val raw = shownTranspose(local.first, source?.savedTranspose)
+        val capo = source?.tab?.capo ?: 0
+        val delta = if (choice.instrument == Instrument.Piano) {
+            local.second ?: savedPiano ?: initialPianoTranspose(capo, raw)
+        } else raw
+        val effective = if (choice.instrument == Instrument.Piano) delta + capo else raw
+        Triple(source?.tab?.content.orEmpty(), effective, delta)
+    }.distinctUntilChanged()
+
+    /** The tab's content as shown, or null until it's worked out */
+    private val transposed: StateFlow<TransposedContent?> = combine(
+        contentPitch,
+        settings.observe { it.useFlats },
+        simplifyProfile,
+        settings.observe { it.chordNotation },
+    ) { pitch, useFlats, simplify, notation ->
+        ContentOptions(pitch.first, pitch.second, useFlats, simplify, notation, pitch.third)
+    }.distinctUntilChanged().mapLatest { (content, transpose, useFlats, simplify, notation, displayTranspose) ->
+        val transposedText = TabContent.transpose(content, transpose, useFlats)
+        val simplified = simplify?.let { TabContent.simplify(transposedText, it) }
+        val text = simplified?.text ?: transposedText
+        TransposedContent(text, TabContent(text, notation, simplified?.originals.orEmpty()), notation, transpose, simplify != null, displayTranspose)
+    }.flowOn(ioDispatcher).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     /** The pinned chord diagrams: shapes for a stringed instrument, voicings for piano */
     private data class PinnedChords(
         val variations: List<ChordVariation> = emptyList(),
         val pianoVoicings: List<PianoChordVoicing> = emptyList(),
+        val pianoOptions: Map<String, List<PianoChordVoicing>> = emptyMap(),
+        val pianoChosen: Map<String, PianoChordVoicing> = emptyMap(),
         val chosen: Map<String, ChordVariation> = emptyMap(),
         val preferences: ChordShapePreferences = ChordShapePreferences(),
         val editable: Boolean = false,
@@ -960,7 +982,28 @@ class TabViewModel(
             tv != null, content?.simplified == true)
     }.distinctUntilChanged().flatMapLatest { (chords, tuning, id, sequence, remote, simplified) ->
         if (tuning == null) {
-            flowOf(PinnedChords(pianoVoicings = chords.mapNotNull { PianoChord.voicings(it)?.firstOrNull() }))
+            if (id == null || remote) {
+                flowOf(PinnedChords(pianoVoicings = chords.mapNotNull { PianoChord.voicings(it)?.firstOrNull() }))
+            } else settings.observeChordShapes(id, null).map { stored ->
+                val prefs = if (simplified) stored.copy(optimize = false) else stored
+                val mode = prefs.mode.takeIf { prefs.optimize && it in PianoVoicingOptimizer.modes }
+                val manual = chords.mapNotNull { name ->
+                    prefs.manual[ChordLookup.lookupName(name)]?.let { name to it }
+                }.toMap()
+                val options = chords.associateWith { name ->
+                    PianoVoicingOptimizer.options(name, mode, prefs.pianoLeftBass, manual[name])
+                }
+                val chosen = PianoVoicingOptimizer.choose(sequence, options, manual,
+                    optimize = mode != null, minimizeMovement = prefs.minimizeMovement)
+                PinnedChords(
+                    pianoVoicings = chords.mapNotNull { chosen[it] }, pianoOptions = options, pianoChosen = chosen,
+                    preferences = prefs, editable = true, sequence = sequence,
+                    automaticallyOptimizedChords = if (mode != null) chosen.filter { (name, shape) ->
+                        manual[name] != PianoVoicingOptimizer.id(shape) &&
+                            PianoChord.voicings(name)?.firstOrNull()?.let(PianoVoicingOptimizer::id) != PianoVoicingOptimizer.id(shape)
+                    }.keys else emptySet(),
+                )
+            }
         } else {
             downloadChords(chords, tuning)
             if (id == null || remote) {
@@ -1080,6 +1123,33 @@ class TabViewModel(
         val preferred = details?.let { detail ->
             val name = ChordLookup.lookupName(detail.chord)
             val manual = pinned.preferences.manual[name]
+            if (chords.instrument == Instrument.Piano) {
+                val prefs = pinned.preferences
+                val mode = prefs.mode.takeIf { prefs.optimize && it in PianoVoicingOptimizer.modes }
+                val variations = PianoVoicingOptimizer.selectorOptions(detail.chord, mode, prefs.pianoLeftBass, manual)
+                val selected = pinned.pianoChosen[detail.chord]?.let(PianoVoicingOptimizer::id)
+                    ?: variations.firstOrNull { PianoVoicingOptimizer.id(it) == manual }?.let(PianoVoicingOptimizer::id)
+                val baseline = if (manual != null && mode != null && detail.chord in pinned.pianoOptions) {
+                    val options = pinned.pianoOptions + (detail.chord to PianoVoicingOptimizer.variations(detail.chord, mode, prefs.pianoLeftBass))
+                    val remaining = prefs.manual.filterKeys { it != name }
+                    val resolved = options.keys.mapNotNull { chord ->
+                        remaining[ChordLookup.lookupName(chord)]?.let { chord to it }
+                    }.toMap()
+                    withContext(ioDispatcher) {
+                        PianoVoicingOptimizer.choose(pinned.sequence, options, resolved, minimizeMovement = prefs.minimizeMovement)[detail.chord]
+                    }
+                } else if (manual == null) pinned.pianoChosen[detail.chord] else null
+                return@let detail.copy(
+                    pianoVoicings = variations,
+                    manualShapeId = manual?.takeIf { id -> variations.any { PianoVoicingOptimizer.id(it) == id } },
+                    preferredShapeId = selected,
+                    resetShapeId = (baseline ?: variations.firstOrNull())?.let(PianoVoicingOptimizer::id),
+                    optimizeShapes = prefs.optimize, optimizationMode = prefs.mode,
+                    canChooseShape = pinned.editable && variations.isNotEmpty(),
+                    savedShapeCount = prefs.manual.size.takeIf { pinned.editable },
+                    automaticallyOptimizedShapeId = selected?.takeIf { detail.chord in pinned.automaticallyOptimizedChords },
+                )
+            }
             val selected = manual ?: pinned.chosen[detail.chord]?.varId
             val exactCached = if (detail.simplerChord == null) detail.variations else emptyList()
             val exact = if (pinned.editable && chords.tuning != null) {
@@ -1127,14 +1197,16 @@ class TabViewModel(
         }
         val manuallySaved = pinned.chosen.filter { (name, shape) ->
             pinned.preferences.manual[ChordLookup.lookupName(name)] == shape.varId
-        }.keys.toSet()
+        }.keys.toSet() + pinned.pianoChosen.filter { (name, shape) ->
+            pinned.preferences.manual[ChordLookup.lookupName(name)] == PianoVoicingOptimizer.id(shape)
+        }.keys
         ChordsPart(chords.copy(
             pinnedVariations = pinned.variations,
             pinnedPianoChords = pinned.pianoVoicings,
             manuallySavedChords = manuallySaved,
             automaticallyOptimizedChords = pinned.automaticallyOptimizedChords - manuallySaved,
             shapePreferences = pinned.preferences,
-            canOptimizeShapes = pinned.editable && chords.instrument == Instrument.Guitar,
+            canOptimizeShapes = pinned.editable && chords.instrument in setOf(Instrument.Guitar, Instrument.Piano),
         ), preferred)
     }
 
@@ -1248,6 +1320,7 @@ class TabViewModel(
         TabPart(
             TabUiState(
                 tab = source?.tab,
+                transpose = transposed?.displayTranspose ?: 0,
                 content = content?.contentBlocks.orEmpty(),
                 // until the content is stored, assume there are chords so the transpose controls don't flicker
                 hasChords = content == null || content.contentBlocks.isEmpty() || content.chords.isNotEmpty(),
@@ -1376,7 +1449,7 @@ class TabViewModel(
             // content means the tab loaded, even if a reload is in progress or failed
             loadingState = if (tabPart.state.content.isNotEmpty()) LoadingState.Success else screen.loadingState,
             isReloading = screen.reloading,
-            transpose = shownTranspose(screen.localTranspose, tabPart.savedTranspose),
+            transpose = if (chordsPart.chords.instrument == Instrument.Piano) tabPart.state.transpose else shownTranspose(screen.localTranspose, tabPart.savedTranspose),
 
             isFavorite = screen.localFavorite ?: tabPart.state.isFavorite,
             myRating = screen.myRating,
@@ -1534,7 +1607,7 @@ class TabViewModel(
     /** Puts the zoom, autoscroll speed and transposition back to their defaults, and returns what they were; null if all were already */
     private fun resetView(): ReloadReset? {
         val shown = screen.value
-        val transpose = currentTranspose()
+        val transpose = if (state.value.chords.instrument == Instrument.Piano) state.value.transpose else currentTranspose()
         val reset = ReloadReset(
             fontSizeSp = shown.fontSizeSp.takeIf { it != defaultFontSize },
             sliderPosition = shown.autoscroll.sliderPosition.takeIf { it != DEFAULT_AUTOSCROLL_SLIDER_POSITION },
@@ -1754,7 +1827,7 @@ class TabViewModel(
         val tab = source.value?.tab
         val songName = tab?.songName.orEmpty()
         val artistName = tab?.artistName.orEmpty()
-        val capo = effectiveCapo(tab?.capo ?: 0, currentTranspose())
+        val capo = if (state.value.chords.instrument == Instrument.Piano) 0 else effectiveCapo(tab?.capo ?: 0, currentTranspose())
         val content = transposed.value?.text.orEmpty()
         val notation = transposed.value?.notation ?: ChordNotation.English
         val isPdf = format == TabFileFormat.Pdf
@@ -1865,6 +1938,14 @@ class TabViewModel(
 
     /** Transposes the tab to [steps] from how it's written, here and on the TV if that shows it */
     private fun transposeTo(steps: Int) {
+        if (state.value.chords.instrument == Instrument.Piano && castTvShowingThisTab() == null) {
+            val id = source.value?.tab?.tabId ?: return
+            val delta = steps % 12
+            userTransposed = true
+            screen.update { it.copy(localPianoTranspose = delta, tappedChord = null) }
+            viewModelScope.launch { transposeWrites.withLock { settings.setPianoTranspose(id, screen.value.localPianoTranspose ?: delta) } }
+            return
+        }
         if (castTvShowingThisTab() != null) castTransposeTo(steps) else transpose(steps - currentTranspose())
     }
 
@@ -1873,12 +1954,12 @@ class TabViewModel(
 
     /** Transposes the tab up a half step */
     fun onTransposeUpClick() {
-        if (castTvShowingThisTab() != null) onCastTranspose(1) else transpose(1)
+        if (castTvShowingThisTab() != null) onCastTranspose(1) else if (state.value.chords.instrument == Instrument.Piano) transposeTo((screen.value.localPianoTranspose ?: state.value.transpose) + 1) else transpose(1)
     }
 
     /** Transposes the tab down a half step */
     fun onTransposeDownClick() {
-        if (castTvShowingThisTab() != null) onCastTranspose(-1) else transpose(-1)
+        if (castTvShowingThisTab() != null) onCastTranspose(-1) else if (state.value.chords.instrument == Instrument.Piano) transposeTo((screen.value.localPianoTranspose ?: state.value.transpose) - 1) else transpose(-1)
     }
 
     /** Cancel the source capo (or restore the written arrangement), without enabling shape optimization. */
@@ -1909,8 +1990,10 @@ class TabViewModel(
         val ui = state.value
         val detail = ui.chordDetails ?: return
         val id = ui.tab?.tabId ?: return
-        val tuning = ui.chords.tuning ?: return
-        if (!detail.canChooseShape || (variationId != null && detail.variations.none { it.varId == variationId })) return
+        val tuning = ui.chords.tuning
+        if (tuning == null && ui.chords.instrument != Instrument.Piano) return
+        val available = if (tuning == null) detail.pianoVoicings.map(PianoVoicingOptimizer::id) else detail.variations.map { it.varId }
+        if (!detail.canChooseShape || (variationId != null && variationId !in available)) return
         viewModelScope.launch { settings.setChordShape(id, tuning, ChordLookup.lookupName(detail.chord), variationId) }
     }
 
@@ -1918,7 +2001,8 @@ class TabViewModel(
     fun onResetAllChordShapes() {
         val ui = state.value
         val id = ui.tab?.tabId ?: return
-        val tuning = ui.chords.tuning ?: return
+        val tuning = ui.chords.tuning
+        if (tuning == null && ui.chords.instrument != Instrument.Piano) return
         if ((ui.chordDetails?.savedShapeCount ?: 0) <= 0) return
         viewModelScope.launch { settings.resetAllChordShapes(id, tuning) }
     }
@@ -1949,8 +2033,10 @@ class TabViewModel(
     fun onChordPlayingStyleChanged(prefs: ChordShapePreferences) {
         val ui = state.value
         val id = ui.tab?.tabId ?: return
-        val tuning = ui.chords.tuning ?: return
-        if (!ui.chords.canOptimizeShapes || tuning.instrument != Instrument.Guitar) return
+        val tuning = ui.chords.tuning
+        if (!ui.chords.canOptimizeShapes || ui.chords.instrument !in setOf(Instrument.Guitar, Instrument.Piano)) return
+        if (ui.chords.instrument == Instrument.Guitar && tuning == null) return
+        if (ui.chords.instrument == Instrument.Piano && prefs.mode !in PianoVoicingOptimizer.modes) return
         viewModelScope.launch { settings.setChordPlayingStyle(id, tuning, prefs) }
     }
 
@@ -1959,9 +2045,10 @@ class TabViewModel(
         val ui = state.value
         val id = ui.tab?.tabId ?: return
         val tuning = ui.chords.tuning?.takeIf { ui.chords.canOptimizeShapes && it.instrument == Instrument.Guitar }
-        if (mode != null && tuning == null) return
+        val piano = ui.chords.instrument == Instrument.Piano
+        if (mode != null && (if (piano) !ui.chords.canOptimizeShapes || mode !in PianoVoicingOptimizer.modes else tuning == null || mode in setOf(ChordOptimizationMode.PianoRoot, ChordOptimizationMode.PianoCompact))) return
         launchSimplifyWrite {
-            settings.selectSongChordMode(id, tuning, mode, simplified)
+            settings.selectSongChordMode(id, tuning, mode, simplified, piano)
             screen.update { it.copy(phoneSimplify = null) }
             simplifyOnTv()
         }
@@ -2118,7 +2205,7 @@ class TabViewModel(
             cancelCalibration(restartListening = false)
         }
 
-        val capo = effectiveCapo(source.value?.tab?.capo ?: 0, currentTranspose())
+        val capo = if (state.value.chords.instrument == Instrument.Piano) 0 else effectiveCapo(source.value?.tab?.capo ?: 0, currentTranspose())
         // drop the position from the last time it listened: it's where the player was then, and
         // showing it first would scroll the tab there before the new one is known
         screen.update { it.copy(listening = true, followState = null) }
@@ -2348,7 +2435,7 @@ class TabViewModel(
         val recordingJob = listenJob
         stopMicrophone()
         screen.update { it.copy(calibration = it.calibration?.copy(fitting = true)) }
-        val capo = effectiveCapo(source.value?.tab?.capo ?: 0, currentTranspose())
+        val capo = if (state.value.chords.instrument == Instrument.Piano) 0 else effectiveCapo(source.value?.tab?.capo ?: 0, currentTranspose())
         viewModelScope.launch(ioDispatcher) {
             // the recording mustn't change while it's fitted to
             recordingJob?.join()
@@ -2746,14 +2833,13 @@ class TabViewModel(
 
     /** Shows chords for [instrument], here and (as the new setting) in other tabs */
     fun onInstrumentSelected(instrument: Instrument) {
-        screen.update { it.copy(instrumentChosenHere = instrument) }
+        screen.update { it.copy(tappedChord = if (instrument == Instrument.Piano || state.value.chords.instrument == Instrument.Piano) null else it.tappedChord) }
         viewModelScope.launch { settings.setInstrument(instrument) }
         if (instrument.isPlus) account.onProFeatureUsed()
     }
 
     /** Shows chords for [tuning]'s instrument in [tuning], here and (as the new setting) in other tabs */
     fun onTuningSelected(tuning: ChordTuning) {
-        screen.update { it.copy(instrumentChosenHere = tuning.instrument) }
         if (tuning.isPlus) account.onProFeatureUsed()
         viewModelScope.launch {
             settings.setInstrument(tuning.instrument)
@@ -2827,8 +2913,8 @@ class TabViewModel(
     fun onSimplifyLevelChange(level: Int) {
         launchSimplifyWrite {
             val id = shownTabId.value
-            val current = settings.observeSongSettings(id).first()
-            settings.setSongSimplify(id, level, ChordCustomization(), current.chordSimplifyCustom)
+            val current = settings.observeSongSettings(id, state.value.chords.instrument == Instrument.Piano).first()
+            settings.setSongSimplify(id, level, ChordCustomization(), current.chordSimplifyCustom, state.value.chords.instrument == Instrument.Piano)
             screen.update { it.copy(phoneSimplify = null) }
             simplifyOnTv()
         }
@@ -2837,14 +2923,14 @@ class TabViewModel(
     /** Simplifies chords on the TV as the settings just saved here do, if it shows this tab */
     private suspend fun simplifyOnTv() {
         if (castTvShowingThisTab() == null) return
-        val simplify = simplifyUiState(settings.observeSongSettings(shownTabId.value).first(), account.isPlus.value, phone = null)
+        val simplify = simplifyUiState(settings.observeSongSettings(shownTabId.value, state.value.chords.instrument == Instrument.Piano).first(), account.isPlus.value, phone = null)
         sendToTv(castSimplify(simplify.active, simplify))
     }
 
     /** On a TV, makes how the phone simplifies chords the TV's own setting, which is about to be changed here */
     private suspend fun takeOverPhoneSimplify() {
         val phone = screen.value.phoneSimplify ?: return
-        settings.setSongSimplify(shownTabId.value, phone.level, phone.customization, phone.customization != ChordCustomization())
+        settings.setSongSimplify(shownTabId.value, phone.level, phone.customization, phone.customization != ChordCustomization(), state.value.chords.instrument == Instrument.Piano)
         screen.update { it.copy(phoneSimplify = null) }
     }
 
@@ -2854,11 +2940,11 @@ class TabViewModel(
      */
     fun onSimplifyOpened() {
         launchSimplifyWrite {
-            val current = settings.observeSongSettings(shownTabId.value).first()
+            val current = settings.observeSongSettings(shownTabId.value, state.value.chords.instrument == Instrument.Piano).first()
             if (!current.chordSimplifyCustom) return@launchSimplifyWrite
             val (level, customization) = current.chordCustomization.normalize(current.chordSimplifyLevel)
             if (customization.changes(level)) return@launchSimplifyWrite
-            settings.setSongSimplify(shownTabId.value, level, ChordCustomization(), false)
+            settings.setSongSimplify(shownTabId.value, level, ChordCustomization(), false, state.value.chords.instrument == Instrument.Piano)
         }
     }
 
@@ -2867,8 +2953,8 @@ class TabViewModel(
         launchSimplifyWrite {
             takeOverPhoneSimplify()
             val id = shownTabId.value
-            val current = settings.observeSongSettings(id).first()
-            settings.setSongSimplify(id, current.chordSimplifyLevel, current.chordCustomization, customize)
+            val current = settings.observeSongSettings(id, state.value.chords.instrument == Instrument.Piano).first()
+            settings.setSongSimplify(id, current.chordSimplifyLevel, current.chordCustomization, customize, state.value.chords.instrument == Instrument.Piano)
             simplifyOnTv()
         }
     }
@@ -2888,9 +2974,9 @@ class TabViewModel(
         account.onProFeatureUsed()
         launchSimplifyWrite {
             takeOverPhoneSimplify()
-            val current = settings.observeSongSettings(shownTabId.value).first()
+            val current = settings.observeSongSettings(shownTabId.value, state.value.chords.instrument == Instrument.Piano).first()
             val (level, customization) = change(current.chordCustomization).normalize(current.chordSimplifyLevel)
-            settings.setSongSimplify(shownTabId.value, level, customization, current.chordSimplifyCustom)
+            settings.setSongSimplify(shownTabId.value, level, customization, current.chordSimplifyCustom, state.value.chords.instrument == Instrument.Piano)
             simplifyOnTv()
         }
     }

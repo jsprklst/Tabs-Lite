@@ -1046,6 +1046,7 @@ fun TabScreen(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     TabChordControls(state, chordActions, sheets)
+                    TabInstrumentButton(state, chordActions.onInstrumentSelected)
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     PinnedChords(

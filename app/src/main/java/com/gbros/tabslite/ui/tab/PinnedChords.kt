@@ -280,7 +280,7 @@ fun PinnedChords(
         ) {
             val chips: List<@Composable () -> Unit> = if (piano) {
                 pianoChords.map { voicing ->
-                    { PianoChordChip(voicing = voicing, title = notation.display(voicing.chordId), notation = notation, scale = displayScale, simplified = voicing.chordId in simplifiedChords, onClick = { onChordClick(voicing.chordId) }) }
+                    { PianoChordChip(voicing = voicing, title = notation.display(voicing.chordId), notation = notation, scale = displayScale, manuallySaved = voicing.chordId in manuallySavedChords, automaticallyOptimized = voicing.chordId in automaticallyOptimizedChords, simplified = voicing.chordId in simplifiedChords, onClick = { onChordClick(voicing.chordId) }) }
                 }
             } else {
                 chords.map { chord ->
@@ -446,6 +446,8 @@ fun ChordRail(
                                     voicing = voicing,
                                     title = notation.display(voicing.chordId),
                                     notation = notation,
+                                    manuallySaved = voicing.chordId in manuallySavedChords,
+                                    automaticallyOptimized = voicing.chordId in automaticallyOptimizedChords,
                                     simplified = voicing.chordId in simplifiedChords,
                                     onClick = { onChordClick(voicing.chordId) }
                                 )
@@ -756,8 +758,10 @@ private fun PianoChordChip(
     onClick: () -> Unit = {},
     scale: Float = 1f,
     simplified: Boolean = false,
+    manuallySaved: Boolean = false,
+    automaticallyOptimized: Boolean = false,
 ) {
-    ChordCard(title = title, width = PIANO_CHORD_WIDTH * scale, onClick = onClick, modifier = modifier, scale = scale, simplified = simplified) {
+    ChordCard(title = title, width = PIANO_CHORD_WIDTH * scale, onClick = onClick, modifier = modifier, scale = scale, simplified = simplified, manuallySaved = manuallySaved, automaticallyOptimized = automaticallyOptimized) {
         PianoKeyboard(
             voicing = voicing,
             // the names are only read out, spelled as the chord's is

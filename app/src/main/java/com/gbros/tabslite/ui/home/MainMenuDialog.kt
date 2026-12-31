@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.gbros.tabslite.R
+import com.gbros.tabslite.data.chord.Instrument
+import com.gbros.tabslite.ui.tab.InstrumentSelector
 import com.gbros.tabslite.ui.common.currentWindowSize
 import com.gbros.tabslite.utilities.LocalIsTv
 import com.gbros.tabslite.ui.theme.AppTheme
@@ -97,6 +99,11 @@ fun MainMenuDialog(
     newResponses: List<ReviewResponse> = emptyList(),
     /** Opens the tab of the only one of [newResponses], or the list of them */
     onNewResponsesClicked: () -> Unit = {},
+    /** The global chord instrument, shown at the top of the main menu. */
+    instrument: Instrument = Instrument.Guitar,
+    isPlus: Boolean = false,
+    proAvailable: Boolean = true,
+    onInstrumentSelected: ((Instrument) -> Unit)? = null,
 ) {
     // a TV has no files to pick, no browser for the links, and creating a tab needs a touchscreen
     val isTv = LocalIsTv.current
@@ -121,6 +128,21 @@ fun MainMenuDialog(
 
                     val actions: List<MenuSectionContent> = buildList {
                         if (newResponses.isNotEmpty()) add { shape -> NewResponsesSection(shape, newResponses, onNewResponsesClicked) }
+                        if (onInstrumentSelected != null) add { shape ->
+                            MenuSection(shape = shape, title = stringResource(R.string.menu_section_instrument)) {
+                                InstrumentSelector(
+                                    instrument = instrument,
+                                    tuning = null,
+                                    isPlus = isPlus,
+                                    onInstrumentSelected = onInstrumentSelected,
+                                    onTuningSelected = {},
+                                    onNavigateToAccount = onNavigateToAccount ?: {},
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    instruments = Instrument.entries.filter { proAvailable || !it.isPlus },
+                                    tunings = emptyList(),
+                                )
+                            }
+                        }
                         if (!isTv) add { shape ->
                             MenuSection(shape = shape) {
                                 CreateImportButtons(onCreateTabClicked = onCreateTabClicked, onImportTabClicked = onImportTabClicked)
@@ -455,6 +477,8 @@ private fun MainMenuDialogPreview() {
             onNavigateToTuner = {},
             onNavigateToAdvancedSettings = {},
             onSendFeedbackClicked = {},
+            instrument = Instrument.Piano,
+            onInstrumentSelected = {},
         )
     }
 }
@@ -474,6 +498,8 @@ private fun MainMenuDialogWithoutAccountsPreview() {
             onNavigateToTuner = {},
             onNavigateToAdvancedSettings = {},
             onSendFeedbackClicked = {},
+            instrument = Instrument.Piano,
+            onInstrumentSelected = {},
         )
     }
 }

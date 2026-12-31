@@ -265,6 +265,7 @@ data class ChordShapePreferences(
     val mode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
     val preferLowerFrets: Boolean = false,
     val minimizeMovement: Boolean = false,
+    val pianoLeftBass: Boolean = false,
 )
 
 // Retain the old global value only as a migration fallback for songs not configured yet.
@@ -280,7 +281,7 @@ private fun ChordOptimizationMode.singleStyle(): ChordOptimizationMode = when (t
 }
 private fun songLowerFretsKey(tabId: String) = "CHORD_PREFER_LOWER_FRETS:" + Json.encodeToString(tabId)
 private fun songMovementKey(tabId: String) = "CHORD_MINIMIZE_MOVEMENT:" + Json.encodeToString(tabId)
-private fun songSimplifyPrefix(tabId: String) = "CHORD_SIMPLIFY_SONG:" + Json.encodeToString(tabId) + ":"
+private fun songSimplifyPrefix(tabId: String, piano: Boolean = false) = "CHORD_SIMPLIFY_SONG:" + Json.encodeToString(tabId) + (if (piano) ":Piano:" else ":")
 
 /** Reads and saves the user's [Settings] */
 class SettingsRepository(private val dataAccess: DataAccess) {
@@ -296,15 +297,15 @@ class SettingsRepository(private val dataAccess: DataAccess) {
     suspend fun current(): Settings = settings.first()
 
     /** Local chord choices are isolated by tab, instrument and tuning; separate rows avoid lost updates. */
-    private fun shapePrefix(tabId: String, tuning: ChordTuning) =
-        "CHORD_SHAPES:" + Json.encodeToString(listOf(tabId, tuning.instrument.name, tuning.notes)) + ":"
+    private fun shapePrefix(tabId: String, tuning: ChordTuning?) =
+        "CHORD_SHAPES:" + Json.encodeToString(listOf(tabId, tuning?.instrument?.name ?: Instrument.Piano.name, tuning?.notes.orEmpty())) + ":"
 
-    fun observeChordShapes(tabId: String, tuning: ChordTuning): Flow<ChordShapePreferences> {
+    fun observeChordShapes(tabId: String, tuning: ChordTuning?): Flow<ChordShapePreferences> {
         val prefix = shapePrefix(tabId, tuning)
         return dataAccess.observePreferences().map { rows ->
             val values = rows.filter { it.name.startsWith(prefix) }.associate { it.name.removePrefix(prefix) to it.value }
-            val songMode = rows.firstOrNull { it.name == songOptimizationModeKey(tabId) }?.value
-            val legacyMode = rows.firstOrNull { it.name == CHORD_OPTIMIZATION_MODE }?.value
+            val songMode = if (tuning == null) values["mode"] else rows.firstOrNull { it.name == songOptimizationModeKey(tabId) }?.value
+            val legacyMode = if (tuning == null) null else rows.firstOrNull { it.name == CHORD_OPTIMIZATION_MODE }?.value
             ChordShapePreferences(
                 optimize = values["optimize"] == "true",
                 manual = values.filter { (key, value) -> key.startsWith("chord:") && value.isNotEmpty() }
@@ -312,25 +313,26 @@ class SettingsRepository(private val dataAccess: DataAccess) {
                 mode = ChordOptimizationMode.entries.firstOrNull { mode ->
                     mode.name == (songMode ?: legacyMode)
                 }?.singleStyle() ?: ChordOptimizationMode.Automatic,
-                preferLowerFrets = rows.firstOrNull { it.name == songLowerFretsKey(tabId) }?.value == "true",
-                minimizeMovement = rows.firstOrNull { it.name == songMovementKey(tabId) }?.value?.toBooleanStrictOrNull()
+                preferLowerFrets = tuning != null && rows.firstOrNull { it.name == songLowerFretsKey(tabId) }?.value == "true",
+                minimizeMovement = if (tuning == null) values["movement"] == "true" else rows.firstOrNull { it.name == songMovementKey(tabId) }?.value?.toBooleanStrictOrNull()
                     ?: ((songMode ?: legacyMode) == ChordOptimizationMode.MinimalMovement.name),
+                pianoLeftBass = tuning == null && values["leftBass"] == "true",
             )
         }.distinctUntilChanged()
     }
 
-    suspend fun setChordShape(tabId: String, tuning: ChordTuning, chord: String, variationId: String?) =
+    suspend fun setChordShape(tabId: String, tuning: ChordTuning?, chord: String, variationId: String?) =
         save(shapePrefix(tabId, tuning) + "chord:" + chord, variationId.orEmpty())
 
     /** Clear manual choices for this song and tuning, including hidden/transposed chords. */
-    suspend fun resetAllChordShapes(tabId: String, tuning: ChordTuning) {
+    suspend fun resetAllChordShapes(tabId: String, tuning: ChordTuning?) {
         val prefix = shapePrefix(tabId, tuning) + "chord:"
         val saved = dataAccess.observePreferences().first()
             .filter { it.name.startsWith(prefix) && it.value.isNotEmpty() }
         if (saved.isNotEmpty()) dataAccess.upsertPreferences(saved.map { Preference(it.name, "") })
     }
 
-    suspend fun setChordOptimization(tabId: String, tuning: ChordTuning, enabled: Boolean) =
+    suspend fun setChordOptimization(tabId: String, tuning: ChordTuning?, enabled: Boolean) =
         save(shapePrefix(tabId, tuning) + "optimize", enabled.toString())
 
     suspend fun setChordOptimizationMode(tabId: String, mode: ChordOptimizationMode) {
@@ -346,8 +348,16 @@ class SettingsRepository(private val dataAccess: DataAccess) {
         save(songLowerFretsKey(tabId), enabled.toString())
 
     /** Apply a complete playing-style selection atomically, leaving manual overrides alone. */
-    suspend fun setChordPlayingStyle(tabId: String, tuning: ChordTuning, prefs: ChordShapePreferences) =
-        dataAccess.upsertPreferences(listOf(
+    suspend fun setChordPlayingStyle(tabId: String, tuning: ChordTuning?, prefs: ChordShapePreferences) =
+        if (tuning == null) {
+            val prefix = shapePrefix(tabId, null)
+            dataAccess.upsertPreferences(listOf(
+                Preference(prefix + "optimize", prefs.optimize.toString()),
+                Preference(prefix + "mode", prefs.mode.name),
+                Preference(prefix + "movement", prefs.minimizeMovement.toString()),
+                Preference(prefix + "leftBass", prefs.pianoLeftBass.toString()),
+            ))
+        } else dataAccess.upsertPreferences(listOf(
             Preference(shapePrefix(tabId, tuning) + "optimize", prefs.optimize.toString()),
             Preference(songOptimizationModeKey(tabId), prefs.mode.singleStyle().name),
             Preference(songLowerFretsKey(tabId), prefs.preferLowerFrets.toString()),
@@ -357,10 +367,10 @@ class SettingsRepository(private val dataAccess: DataAccess) {
     /** Select exactly one playing mode, preserving the last simplification profile for later.
      * Store the active shape and harmony choices together so the UI never commits mismatched modes.
      */
-    suspend fun selectSongChordMode(tabId: String, tuning: ChordTuning?, mode: ChordOptimizationMode?, simplified: Boolean) {
-        val current = observeSongSettings(tabId).first()
+    suspend fun selectSongChordMode(tabId: String, tuning: ChordTuning?, mode: ChordOptimizationMode?, simplified: Boolean, piano: Boolean = false) {
+        val current = observeSongSettings(tabId, piano).first()
         val values = dataAccess.observePreferences().first().associate { it.name to it.value }
-        val prefix = songSimplifyPrefix(tabId)
+        val prefix = songSimplifyPrefix(tabId, piano)
         val active = current.chordSimplifyLevel != ChordProfile.ORIGINAL_LEVEL ||
             (current.chordSimplifyCustom && current.chordCustomization.changes(current.chordSimplifyLevel))
         val writes = mutableListOf<Preference>()
@@ -386,21 +396,25 @@ class SettingsRepository(private val dataAccess: DataAccess) {
             Preference(prefix + "profile", Json.encodeToString(profile)),
             Preference(prefix + "custom", custom.toString()),
         )
-        if (tuning != null) {
+        if (tuning != null || piano) {
             writes += Preference(shapePrefix(tabId, tuning) + "optimize", (mode != null && !simplified).toString())
-            if (mode != null && !simplified) writes += Preference(songOptimizationModeKey(tabId), mode.singleStyle().name)
+            if (mode != null && !simplified) writes += if (piano)
+                Preference(shapePrefix(tabId, null) + "mode", mode.name)
+            else Preference(songOptimizationModeKey(tabId), mode.singleStyle().name)
         }
         dataAccess.upsertPreferences(writes)
     }
 
     /** The legacy global simplify settings remain the fallback until a song is configured. */
-    fun observeSongSettings(tabId: String?): Flow<Settings> = dataAccess.observePreferences().map { rows ->
+    fun observeSongSettings(tabId: String?, piano: Boolean = false): Flow<Settings> = dataAccess.observePreferences().map { rows ->
         val values = rows.associate { it.name to it.value }
         val global = Settings.fromPreferences(values)
         if (tabId == null) global else {
-            val prefix = songSimplifyPrefix(tabId)
+            val prefix = songSimplifyPrefix(tabId, piano)
             val level = values[prefix + "level"]?.toIntOrNull()?.takeIf { it in 0..ChordProfile.ORIGINAL_LEVEL }
-            if (level == null) global else global.copy(
+            if (level == null) {
+                if (piano) global.copy(chordSimplifyLevel = ChordProfile.ORIGINAL_LEVEL, chordSimplifyCustom = false, chordCustomization = ChordCustomization()) else global
+            } else global.copy(
                 chordSimplifyLevel = level,
                 chordSimplifyCustom = values[prefix + "custom"] == "true",
                 chordCustomization = values[prefix + "profile"]?.let {
@@ -410,12 +424,12 @@ class SettingsRepository(private val dataAccess: DataAccess) {
         }
     }.distinctUntilChanged()
 
-    suspend fun setSongSimplify(tabId: String?, level: Int, customization: ChordCustomization, custom: Boolean) {
+    suspend fun setSongSimplify(tabId: String?, level: Int, customization: ChordCustomization, custom: Boolean, piano: Boolean = false) {
         if (tabId == null) {
             setChordSimplify(level, customization)
             setChordSimplifyCustom(custom)
         } else {
-            val prefix = songSimplifyPrefix(tabId)
+            val prefix = songSimplifyPrefix(tabId, piano)
             dataAccess.upsertPreferences(listOf(
                 Preference(prefix + "level", level.coerceIn(0, ChordProfile.ORIGINAL_LEVEL).toString()),
                 Preference(prefix + "profile", Json.encodeToString(customization)),
@@ -423,6 +437,13 @@ class SettingsRepository(private val dataAccess: DataAccess) {
             ))
         }
     }
+
+    fun observePianoTranspose(tabId: String?): Flow<Int?> = dataAccess.observePreferences().map { rows ->
+        tabId?.let { id -> rows.firstOrNull { it.name == shapePrefix(id, null) + "transpose" }?.value?.toIntOrNull() }
+    }.distinctUntilChanged()
+
+    suspend fun setPianoTranspose(tabId: String, transpose: Int) =
+        save(shapePrefix(tabId, null) + "transpose", transpose.toString())
 
     /** Saves [Settings.favoritesSort] */
     suspend fun setFavoritesSort(sortBy: SortBy) = save(Preference.FAVORITES_SORT, sortBy.name)

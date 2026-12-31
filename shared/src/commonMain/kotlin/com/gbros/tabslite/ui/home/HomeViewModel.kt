@@ -15,6 +15,7 @@ import com.gbros.tabslite.data.ReviewResponseRepository
 import com.gbros.tabslite.data.PlaylistRepository.ImportStatus
 import com.gbros.tabslite.data.Settings
 import com.gbros.tabslite.data.SettingsRepository
+import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.TabRepository
 import com.gbros.tabslite.data.ThemeSelection
 import com.gbros.tabslite.data.playlist.Playlist
@@ -114,6 +115,8 @@ data class HomeUiState(
      * playlists and nothing the user changes is saved
      */
     val storageFull: Boolean = false,
+    /** The user's preferred instrument for chord diagrams in every song. */
+    val instrument: Instrument = Settings().instrument,
 ) {
     /** The tabs [newResponses] is about, which the lists mark */
     val newResponseTabIds: Set<String> = newResponses.mapTo(mutableSetOf()) { it.tabId }
@@ -208,6 +211,7 @@ class HomeViewModel(
             playlistsSortBy = settings.playlistSort,
             appTheme = settings.appTheme,
             fontStyle = settings.fontStyle,
+            instrument = settings.instrument,
             showImportTabFormats = !settings.importTabFormatsDismissed,
             selection = selection.withOptions(favorites + popular, removable = favorites, favorites.mapTo(HashSet()) { it.tab.tabId }),
         )
@@ -242,6 +246,7 @@ class HomeViewModel(
             sharedPlaylistSyncIds = shared,
             playlistsSharedWithPeople = withPeople,
             isPlus = isPlus,
+            instrument = state.instrument.takeIf { isPlus || !it.isPlus } ?: Instrument.Guitar,
             accountEmail = email,
             importProgress = if (import.importProgress > 0f) import.importProgress else progress.importProgress,
             // onUserMessageShown clears them in the same order
@@ -272,6 +277,13 @@ class HomeViewModel(
         } else {
             storage.restartApp()
         }
+    }
+
+    /** Changes the shared instrument preference, also used by every open tab. */
+    fun setInstrument(instrument: Instrument) {
+        if (instrument.isPlus && !account.isPlus.value) return
+        viewModelScope.launch { settings.setInstrument(instrument) }
+        if (instrument.isPlus) account.onProFeatureUsed()
     }
 
     /** Saves [style] as the font tab content is shown in */

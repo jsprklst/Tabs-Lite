@@ -140,6 +140,7 @@
     <string name="error">Error</string>
     <string name="info">Info</string>
 
+    <string name="menu_section_instrument" translation_description="Heading of the global instrument selection in the main menu">Instrument for chords</string>
     <string name="instrument_title_guitar">Guitar</string>
     <string name="instrument_title_guitar_7" translation_description="A guitar with seven strings (a low B below the usual six), in the menu of instruments chord diagrams can be shown for">7-string guitar</string>
     <string name="instrument_title_bass" translation_description="A regular 4-string bass guitar, in the menu of instruments chord diagrams can be shown for">Bass</string>
@@ -1060,6 +1061,11 @@
     <string name="chord_reset_all_title">Reset saved chord shapes?</string>
     <string name="chord_reset_all_message">Reset all manually saved chord shapes for this song in the current tuning? Your optimization settings will be kept.</string>
     <string name="chord_reset_all_confirm">Reset</string>
+    <string name="piano_compact_voicings">Compact voicings</string>
+    <string name="piano_mode_root_description">Keep the root as the lowest right-hand note</string>
+    <string name="piano_mode_compact_description">Keep chord tones within an octave</string>
+    <string name="piano_left_hand_bass">Show left-hand bass</string>
+    <string name="piano_left_hand_note">Left hand: %1$s</string>
     <string name="chord_prefer_lower_frets">Prefer lower frets</string>
     <string name="chord_playability">Chords</string>
     <string name="chord_style_default">Original chords</string>

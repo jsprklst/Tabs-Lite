@@ -517,4 +517,46 @@ class ChordShapeOptimizerTest {
         }
     }
 
+    @Test fun pianoCompactKeepsEveryNoteAndSlashBass() {
+        val chord = "Cmaj9/E"
+        val shapes = PianoVoicingOptimizer.variations(chord, ChordOptimizationMode.PianoCompact, false)
+        assertTrue(shapes.isNotEmpty())
+        assertTrue(shapes.all { shape ->
+            shape.bassKey == 4 && shape.keys.first() >= 12 &&
+                shape.keys.last() - shape.keys.first() <= 11 &&
+                shape.keys.map { it.mod(12) }.toSet() == setOf(0, 4, 7, 11, 2)
+        })
+        assertEquals(shapes.size, shapes.distinctBy(PianoVoicingOptimizer::id).size)
+    }
+
+    @Test fun pianoStylesKeepRootOrReduceOnlyInTriadMode() {
+        val root = PianoVoicingOptimizer.variations("Dm7", ChordOptimizationMode.PianoRoot, true)
+        assertTrue(root.all { it.inversion == 0 && it.keys.first().mod(12) == 2 && it.bassKey == 2 })
+        assertTrue(root.all { it.keys.map { key -> key.mod(12) }.toSet() == setOf(2, 5, 9, 0) })
+        val triads = PianoVoicingOptimizer.variations("Dm7", ChordOptimizationMode.Triads, false)
+        assertTrue(triads.isNotEmpty() && triads.all { it.keys.map { key -> key.mod(12) }.toSet() == setOf(2, 5, 9) })
+        val fifth = PianoVoicingOptimizer.variations("C5", ChordOptimizationMode.Triads, false)
+        assertTrue(fifth.all { it.keys.map { key -> key.mod(12) }.toSet() == setOf(0, 7) })
+    }
+
+    @Test fun pianoOptimizationUsesNearbyInversionsAndManualChoiceWins() {
+        val mode = ChordOptimizationMode.Automatic
+        val names = listOf("C", "F")
+        val sequence = listOf("C", "F", "C", "F")
+        val options = names.associateWith { PianoVoicingOptimizer.variations(it, mode, false) }
+        val anchor = options.getValue("C").first()
+        val chosen = PianoVoicingOptimizer.choose(sequence, options,
+            mapOf("C" to PianoVoicingOptimizer.id(anchor)), minimizeMovement = true)
+        assertEquals(anchor, chosen["C"])
+        // F's second inversion keeps the C and lies close to the fixed C chord.
+        val f = chosen.getValue("F")
+        assertTrue(f.keys.contains(0))
+        assertTrue(f.keys.last() <= 12)
+        val saved = PianoVoicingOptimizer.id(f)
+        val afterModeChange = PianoVoicingOptimizer.options("F", ChordOptimizationMode.PianoRoot, true, saved)
+        assertTrue(afterModeChange.any { PianoVoicingOptimizer.id(it) == saved })
+        assertEquals(f, PianoVoicingOptimizer.choose(listOf("F"), mapOf("F" to afterModeChange),
+            mapOf("F" to saved))["F"])
+    }
+
 }

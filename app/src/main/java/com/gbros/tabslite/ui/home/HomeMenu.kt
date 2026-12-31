@@ -101,6 +101,10 @@ fun HomeMenu(
     }
     MainMenuDialog(
         newResponses = state.newResponses,
+        instrument = state.instrument,
+        isPlus = state.isPlus,
+        proAvailable = state.proAvailable,
+        onInstrumentSelected = actions.onInstrumentSelected,
         onNewResponsesClicked = closingMenu {
             val only = state.newResponses.singleOrNull()
             if (only != null) navigation.toTab(only.tabId, TabSource.REVIEW_RESPONSE) else navigation.toReviewResponses()

@@ -46,6 +46,7 @@ import com.gbros.tabslite.data.chord.ChordNotation
 import com.gbros.tabslite.data.chord.ChordVariation
 import com.gbros.tabslite.data.chord.PianoChord
 import com.gbros.tabslite.data.chord.PianoChordVoicing
+import com.gbros.tabslite.data.chord.PianoVoicingOptimizer
 import com.gbros.tabslite.ui.theme.AppTheme
 import kotlinx.coroutines.launch
 
@@ -165,8 +166,49 @@ fun PianoChordPager(
     notation: ChordNotation = ChordNotation.English,
     diagramHeight: Dp = DEFAULT_DIAGRAM_HEIGHT,
     titleShown: Boolean = true,
+    preferredShapeId: String? = null,
+    manualShapeId: String? = null,
+    automaticallyOptimizedShapeId: String? = null,
+    resetShapeId: String? = null,
+    onChordShapeSelected: ((String?) -> Unit)? = null,
 ) {
-    TitledChordPager(title = title, pageCount = voicings.size, modifier = modifier, titleShown = titleShown) { page ->
+    val ids = voicings.map(PianoVoicingOptimizer::id)
+    val preferredPage = ids.indexOfFirst { it == preferredShapeId }.coerceAtLeast(0)
+    val baselinePage = ids.indexOfFirst { it == (resetShapeId ?: automaticallyOptimizedShapeId ?: ids.firstOrNull()) }.coerceAtLeast(0)
+    TitledChordPager(
+        title = title, pageCount = voicings.size, modifier = modifier, titleShown = titleShown,
+        shapeKey = ids, initialPage = preferredPage, targetPage = preferredPage.takeIf { manualShapeId == null },
+        titleAction = if (onChordShapeSelected != null || automaticallyOptimizedShapeId != null) {
+            { ChordTitleShapeAction(manualShapeId, automaticallyOptimizedShapeId) }
+        } else null,
+        actions = if (onChordShapeSelected != null) {
+            { page, scrollToPage ->
+                val displayedId = voicings.getOrNull(page)?.let(PianoVoicingOptimizer::id)
+                val saved = displayedId != null && displayedId == manualShapeId
+                IconButton(
+                    enabled = displayedId != null && !saved,
+                    onClick = { displayedId?.let(onChordShapeSelected) },
+                ) {
+                    Icon(
+                        imageVector = if (saved) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = stringResource(if (saved) R.string.chord_shape_saved else R.string.chord_save_shape),
+                        tint = if (saved) {
+                            if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFEAB54F) else Color(0xFF956000)
+                        } else LocalContentColor.current,
+                    )
+                }
+                IconButton(
+                    enabled = manualShapeId != null || page != baselinePage,
+                    onClick = {
+                        if (manualShapeId != null) onChordShapeSelected(null)
+                        scrollToPage(baselinePage)
+                    },
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.chord_reset_shape))
+                }
+            }
+        } else null,
+    ) { page ->
         val voicing = voicings[page]
         Column(
             modifier = Modifier
@@ -195,6 +237,13 @@ fun PianoChordPager(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            voicing.bassKey?.let { bass ->
+                Text(
+                    text = stringResource(R.string.piano_left_hand_note, notation.display(PianoChord.noteName(bass, useFlats))),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
         }
     }
 }

@@ -48,4 +48,13 @@ class CapoToggleTest {
         assertNull(capoToggleTranspose(0, 4))
         assertNull(capoToggleTranspose(12, 0))
     }
+    @Test fun pianoStartsAtSoundingPitchAndNeverAddsCapoTwice() {
+        assertEquals(0, initialPianoTranspose(3, 0))
+        assertEquals(0, initialPianoTranspose(3, 3))
+        assertEquals(0, initialPianoTranspose(3, -9))
+        assertEquals(2, initialPianoTranspose(3, 2))
+        assertEquals(-2, initialPianoTranspose(3, -2))
+        assertEquals(4, initialPianoTranspose(0, 4))
+    }
+
 }

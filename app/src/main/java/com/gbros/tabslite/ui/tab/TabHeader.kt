@@ -25,6 +25,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.R
 import com.gbros.tabslite.data.FontStyle
+import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.tab.ReviewOutcome
 import com.gbros.tabslite.data.tab.Tab
 import com.gbros.tabslite.data.tab.TabLink
@@ -135,9 +136,9 @@ internal fun TabHeader(
 
     TabSummary(
         difficulty = tab?.difficulty.orEmpty(),
-        tuning = tab?.tuning.orEmpty(),
+        tuning = if (state.chords.instrument == Instrument.Piano) "" else tab?.tuning.orEmpty(),
         capo = state.displayedCapo,
-        key = tab?.tonalityName.orEmpty(),
+        key = if (state.chords.instrument == Instrument.Piano) "" else tab?.tonalityName.orEmpty(),
         version = tab?.version ?: 0,
         tabId = tab?.tabId.orEmpty(),
         versionGroups = state.versionGroups,
@@ -146,6 +147,7 @@ internal fun TabHeader(
         onVersionsOpened = actions.onVersionsOpened,
         showVersions = !isTv,
         description = description.takeUnless { isTv }.orEmpty(),
+        instrumentControl = if (state.hasChords && !isTv) {{ TabInstrumentButton(state, chordActions.onInstrumentSelected) }} else null,
     ) {
         TabChordControls(state, chordActions, sheets)
     }

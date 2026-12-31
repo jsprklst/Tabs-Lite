@@ -76,7 +76,8 @@ fun PianoKeyboard(
 
     Canvas(modifier = modifier.semantics { contentDescription = description }) {
         val allKeys = voicing.allKeys
-        val octaves = max(2, (allKeys.maxOrNull() ?: 0) / 12 + 1)
+        // Keep a shared keyboard width for two-handed voicings, so positions remain comparable.
+        val octaves = max(if (voicing.bassKey != null) 3 else 2, (allKeys.maxOrNull() ?: 0) / 12 + 1)
         val whiteKeyCount = octaves * 7
 
         val whiteKeyWidth = min(size.width / whiteKeyCount, size.height / WHITE_KEY_ASPECT)

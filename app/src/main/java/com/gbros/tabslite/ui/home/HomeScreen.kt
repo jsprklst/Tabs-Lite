@@ -71,6 +71,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.gbros.tabslite.R
+import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.appContainer
 import com.gbros.tabslite.isStorageFull
 import com.gbros.tabslite.platform.EditionServices
@@ -163,6 +164,7 @@ fun NavGraphBuilder.homeScreen(
                 onStorageFullTryAgain = viewModel::onStorageFullTryAgain,
                 onUserMessageShown = viewModel::onUserMessageShown,
                 onPageViewed = viewModel::onPageViewed,
+                onInstrumentSelected = viewModel::setInstrument,
             )
         }
         val selectionActions = remember(viewModel) {
@@ -226,6 +228,8 @@ class HomeActions(
     val onUserMessageShown: () -> Unit = {},
     /** The user settled on a page, or the screen opened on it */
     val onPageViewed: (HomePage) -> Unit = {},
+    /** Changes the instrument globally for all songs. */
+    val onInstrumentSelected: (Instrument) -> Unit = {},
 )
 
 /** Where the home screen can go */

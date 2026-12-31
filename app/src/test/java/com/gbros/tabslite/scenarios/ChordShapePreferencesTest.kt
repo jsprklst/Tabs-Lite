@@ -4,6 +4,7 @@ import com.gbros.tabslite.data.chord.ChordOptimizationMode
 import com.gbros.tabslite.data.chord.GuitarTriads
 import com.gbros.tabslite.data.chord.ChordTuning
 import com.gbros.tabslite.data.chord.Instrument
+import com.gbros.tabslite.data.chord.PianoVoicingOptimizer
 import com.gbros.tabslite.testing.TestApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -303,6 +304,84 @@ class ChordShapePreferencesTest {
         reopened.viewModel.onChordOptimizationModeChanged(ChordOptimizationMode.Triads)
         assertEquals(ChordOptimizationMode.Triads, reopened.state.shown().chordDetails!!.optimizationMode)
         assertEquals(generated.varId, reopened.state.shown().chordDetails!!.preferredShapeId)
+    }
+
+    @Test
+    fun homeInstrumentChoiceAppliesToAllTabsAndSurvivesRestart() = app.scenario {
+        val first = backend.addTab(songName = "Instrument practice one", content = "{ch:C}Practice")
+        val second = backend.addTab(songName = "Instrument practice two", content = "{ch:Am}Practice")
+        val home = newHome()
+        val open = newTabScreen(first.tabId)
+        open.viewModel.onInstrumentSelected(Instrument.Guitar)
+        assertEquals(Instrument.Guitar, open.state.shown().chords.instrument)
+        home.selectInstrument(Instrument.Piano)
+        assertEquals(Instrument.Piano, home.state.shown().instrument)
+        assertEquals(Instrument.Piano, open.state.shown().chords.instrument)
+        val other = newTabScreen(second.tabId)
+        assertEquals(Instrument.Piano, other.state.shown().chords.instrument)
+        close(home)
+        close(open)
+        close(other)
+
+        restart()
+        val restoredHome = newHome()
+        assertEquals(Instrument.Piano, restoredHome.state.shown().instrument)
+        val reopened = newTabScreen(first.tabId)
+        assertEquals(Instrument.Piano, reopened.state.shown().chords.instrument)
+        restoredHome.selectInstrument(Instrument.Guitar)
+        assertEquals(Instrument.Guitar, reopened.state.shown().chords.instrument)
+        assertEquals(Instrument.Guitar, newTabScreen(second.tabId).state.shown().chords.instrument)
+    }
+
+    @Test
+    fun pianoConcertPitchAndPreferencesAreIndependentOfGuitar() = app.scenario {
+        backend.addChord("C", listOf(0, 1, 0, 2, 3, -1))
+        backend.addChord("D", listOf(2, 3, 2, 0, -1, -1))
+        val tab = backend.addTab(songName = "Instrument switch exercise", capo = 2, content = "{ch:C}Practice")
+        val screen = newTabScreen(tab.tabId)
+        screen.tapChord("C")
+        screen.viewModel.onChordModeSelected(ChordOptimizationMode.BarreChords, false)
+        assertEquals(ChordOptimizationMode.BarreChords, screen.state.shown().chords.shapePreferences.mode)
+        // The guitar is already set to no capo: moving to piano must not add another two semitones.
+        screen.viewModel.onToggleCapo()
+        assertEquals(2, screen.state.shown().transpose)
+        screen.viewModel.onInstrumentSelected(Instrument.Piano)
+        val piano = screen.state.shown()
+        assertEquals(Instrument.Piano, piano.chords.instrument)
+        assertEquals(0, piano.displayedCapo)
+        assertEquals(0, piano.transpose)
+        assertEquals(listOf("D"), piano.chordNames)
+        assertEquals(false, piano.chords.shapePreferences.optimize)
+        screen.viewModel.onTransposeUpClick()
+        assertEquals(1, screen.state.shown().transpose)
+        screen.viewModel.onTransposeResetClick()
+        assertEquals(listOf("D"), screen.state.shown().chordNames)
+        screen.viewModel.onChordModeSelected(ChordOptimizationMode.PianoCompact, false)
+        val prefs = screen.state.shown().chords.shapePreferences
+        assertEquals(ChordOptimizationMode.PianoCompact, prefs.mode)
+        screen.viewModel.onChordPlayingStyleChanged(prefs.copy(pianoLeftBass = true, minimizeMovement = true))
+        assertEquals(2, screen.state.shown().chords.pinnedPianoChords.single().bassKey)
+        screen.tapChord("D")
+        val detail = screen.state.shown().chordDetails!!
+        val manual = detail.pianoVoicings.last().let(PianoVoicingOptimizer::id)
+        screen.viewModel.onChordShapeSelected(manual)
+        assertEquals(manual, screen.state.shown().chordDetails!!.manualShapeId)
+        screen.viewModel.onInstrumentSelected(Instrument.Guitar)
+        assertEquals(ChordOptimizationMode.BarreChords, screen.state.shown().chords.shapePreferences.mode)
+        assertEquals(2, screen.state.shown().transpose)
+        screen.viewModel.onInstrumentSelected(Instrument.Piano)
+        assertEquals(Instrument.Piano, screen.state.shown().chords.instrument)
+        screen.tapChord("D")
+        assertEquals(manual, screen.state.shown().chordDetails!!.manualShapeId)
+        close(screen)
+        restart()
+        val reopened = newTabScreen(tab.tabId)
+        reopened.tapChord("D")
+        val restored = reopened.state.shown()
+        assertEquals(Instrument.Piano, restored.chords.instrument)
+        assertEquals(ChordOptimizationMode.PianoCompact, restored.chords.shapePreferences.mode)
+        assertEquals(true, restored.chords.shapePreferences.pianoLeftBass)
+        assertEquals(manual, restored.chordDetails!!.manualShapeId)
     }
 
     @Test
