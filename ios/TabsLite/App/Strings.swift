@@ -49,6 +49,11 @@ enum L {
         String.localizedStringWithFormat(s(key), count)
     }
 
+    /// A plural string that also has a name in it, e.g. "2 tab files in “Gig”"
+    static func plural(_ key: String, _ count: Int, _ name: String) -> String {
+        String.localizedStringWithFormat(s(key), count, name)
+    }
+
     static func message(_ message: UserMessage) -> String {
         String(format: s(message.message.rawValue), locale: Locale.current, arguments: message.formatArgs.map { $0 as CVarArg })
     }
@@ -58,7 +63,8 @@ enum L {
         switch action {
         case .calibrateChordFollowing: s("chord_follow_calibrate")
         case .undoReloadReset, .undoDelete: s("generic_action_undo")
-        case .turnOffVolumeKeys: s("volume_keys_turn_off")
+        case .turnOffVolumeKeys, .turnOffPageTurner: s("volume_keys_turn_off")
+        case .getPro: s("plus_action_get")
         }
     }
 
@@ -76,6 +82,10 @@ extension SortBy {
         case .name: L.s("sort_by_title")
         case .artistName: L.s("sort_by_artist_name")
         case .popularity: L.s("sort_by_popularity")
+        case .notPlayedRecently: L.s("sort_by_not_played_recently")
+        case .mostPlayed: L.s("sort_by_most_played")
+        case .newlyAdded: L.s("sort_by_newly_added")
+        case .playlistOrder: L.s("sort_by_playlist_order")
         }
     }
 }
@@ -112,9 +122,38 @@ extension FontStyle {
     var label: String { self == .mono ? L.s("font_style_selection_mono") : L.s("font_style_selection_modern") }
 }
 
+extension TabViewMode {
+    var label: String {
+        switch self {
+        case .default: L.s("tab_view_mode_default")
+        case .lyricsOnly: L.s("tab_view_mode_lyrics_only")
+        case .chordMap: L.s("tab_view_mode_chord_map")
+        }
+    }
+
+    /// What this mode shows, or why it can't be picked for a tab it isn't available for
+    func detail(isAvailable: Bool) -> String {
+        switch self {
+        case .default: L.s("tab_view_mode_default_description")
+        case .lyricsOnly: L.s(isAvailable ? "tab_view_mode_lyrics_only_description" : "tab_view_mode_lyrics_only_unavailable")
+        case .chordMap: L.s(isAvailable ? "tab_view_mode_chord_map_description" : "tab_view_mode_chord_map_unavailable")
+        }
+    }
+}
+
 extension AutoscrollMode {
     var label: String { self == .timed ? L.s("autoscroll_mode_timed") : L.s("autoscroll_mode_follow_chords") }
     var detail: String { self == .timed ? L.s("autoscroll_mode_timed_description") : L.s("autoscroll_mode_follow_chords_description") }
+}
+
+extension ImmersiveMode {
+    var label: String {
+        switch self {
+        case .off: L.s("immersive_mode_off")
+        case .whileAutoscrolling: L.s("immersive_mode_while_autoscrolling")
+        case .always: L.s("immersive_mode_always")
+        }
+    }
 }
 
 extension PageTurnerMode {
@@ -179,6 +218,50 @@ extension TabDifficulty {
     var label: String { self == .notSet ? L.s("action_set_difficulty") : L.s("difficulty_" + rawValue) }
     /// What this difficulty means, for choosing one
     var details: String { L.s("description_difficulty_" + rawValue) }
+}
+
+extension FilterGroup {
+    var label: String {
+        switch self {
+        case .tags: L.s("title_tags")
+        case .playlists: L.s("title_add_to_playlist_dialog")
+        case .kind: L.s("filter_kind")
+        case .difficulty: L.s("label_create_tab_difficulty")
+        case .capo: L.s("label_create_tab_capo")
+        case .tuning: L.s("label_create_tab_tuning")
+        }
+    }
+}
+
+extension FilterValue {
+    /// The value's name; `filter` has those of the user's tags and playlists
+    func label(in filter: SongFilterUiState) -> String {
+        switch self {
+        case .withTag(let tagId): filter.tags[tagId]?.name ?? ""
+        case .inPlaylist(let playlistId): filter.playlistTitles[playlistId] ?? ""
+        case .ofKind(let type): type.label
+        case .ofDifficulty(let difficulty): difficulty.label
+        case .withCapo(let fret): fret == 0 ? L.s("filter_no_capo") : L.s("song_version_capo", fret)
+        case .inTuning(let notes): TabTuning.allCases.first { $0.notes == notes }?.label ?? notes
+        }
+    }
+
+    /// The color of the tag this filters by, as `filter` has it, or nil if it's something else
+    func tagColor(in filter: SongFilterUiState) -> String? {
+        if case .withTag(let tagId) = self { filter.tags[tagId]?.color } else { nil }
+    }
+}
+
+extension SearchTextButton {
+    var label: String {
+        switch self {
+        case .song: L.s("search_text_song")
+        case .artist: L.s("search_text_artist")
+        case .lyrics: L.s("search_text_lyrics")
+        case .phrase: L.s("search_text_phrase")
+        case .leaveOut: L.s("search_text_leave_out")
+        }
+    }
 }
 
 extension TabTuning {

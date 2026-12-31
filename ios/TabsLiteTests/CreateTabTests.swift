@@ -5,30 +5,6 @@ import XCTest
 
 /// The create tab screen's Swift parts that have to agree with the Kotlin `CreateTabViewModel` they drive
 final class CreateTabKotlinAgreementTests: XCTestCase {
-    /// Documents with text, staves, gaps between staves, and text after a staff
-    private let documents = [
-        "",
-        "Just a line",
-        "[Verse]\n{ch:G}Amazing {ch:C}grace\n\n[Chorus]\nHow sweet",
-        "[tab]e|---0---|\nB|---1---|[/tab]",
-        "Intro\n[tab]e|---0---|\nB|---1---|\n\ne|---2---|\nB|---3---|[/tab]\nAfter the staves",
-        "[tab]e|-0-|\nB|-1-|[/tab]\n\n\nSome words\n[tab]G|-2-|\nD|-2-|[/tab]",
-        "[tab]{ch:Am}Words under a chord[/tab]\ne|--0--|\nB|--1--|",
-    ]
-
-    /// `sectionTextChanged(sectionIndex:)` sends the indices of the sections Swift built (from the lines the adapter
-    /// converted) to Kotlin, so both have to split a document into the same sections
-    func testSwiftBuildsTheSectionsKotlinDoes() {
-        for markup in documents {
-            let kotlin = Shared.EditorContent.companion.fromMarkup(content: markup)
-            let swift = SharedStubs.EditorContent(kotlin)
-            let expected = kotlin.sections.map { section in
-                SharedStubs.EditorSection(kind: section.kind == .staff ? .staff : .text, start: Int(section.start), end: Int(section.end))
-            }
-            XCTAssertEqual(swift.sections, expected, markup)
-        }
-    }
-
     /// The chord menu stays open after moving a chord unless that re-sorts the line's chords, which it works out
     /// as `EditorContent.moveChord` does
     func testAMovedChordEndsUpWhereKotlinPutsIt() {
@@ -66,7 +42,7 @@ final class ChordMarkTests: XCTestCase {
                 line: .chord(SharedStubs.ChordLine("Hi", chords: [SharedStubs.PlacedChord(offset: 0, name: "G"), SharedStubs.PlacedChord(offset: 5, name: "C")])),
                 origin: SharedStubs.LineOrigin(block: 0, inTab: false)
             ),
-        ])
+        ], sections: [SharedStubs.EditorSection(kind: .text, start: 0, end: 1)])
         let marks = ChordMark.marks(content, content.sections[0])
         XCTAssertEqual(marks.map(\.offset), [0, 5])
         XCTAssertEqual(marks.map(\.anchor), [0, 2])
@@ -89,59 +65,18 @@ final class ChordMarkTests: XCTestCase {
     }
 }
 
-/// The fake ViewModel's private tabs and editing the user's own tab, as the Kotlin ViewModel does them
-final class FakeCreateTabTests: XCTestCase {
-    private func ready(_ create: FakeCreateTabViewModel) {
-        create.difficultyUpdated(difficulty: .novice)
-        create.tuningUpdated(tuning: .standard)
-        create.versionDescriptionUpdated(versionDescription: "With the solo")
-    }
-
-    func testANewVersionNeedsADescription() {
-        let version = FakeCreateTabViewModel(store: FakeStore(), songId: "song-amazing-grace", tabId: "sample-amazing-grace")
-        ready(version)
-        XCTAssertTrue(version.state.canSubmit)
-        version.versionDescriptionUpdated(versionDescription: " ")
-        XCTAssertEqual(version.state.problems, [.noDescription])
-    }
-
+final class CreateTabUiStateTests: XCTestCase {
     func testTablatureCanBeForAnyInstrument() {
         for kind in SharedStubs.NewTabKind.allCases where kind.isTabs {
-            let create = FakeCreateTabViewModel(store: FakeStore(), songId: "song-amazing-grace")
-            create.kindUpdated(kind: kind)
-            XCTAssertEqual(create.state.tunings, kind.tunings)
-            XCTAssertNil(create.state.tuning)
             XCTAssertEqual(SharedStubs.NewTabKind.of(kind.type, instrumentId: kind.instrumentId), kind)
         }
-        XCTAssertEqual(SharedStubs.TabStaff.stringNames(SharedStubs.TabTuning.banjoOpenG.strings), ["d", "B", "G", "D", "g"])
     }
 
-    func testAStaffsTuningChangesTheWholeTab() {
-        let create = FakeCreateTabViewModel(store: FakeStore(), songId: "song-amazing-grace")
-        create.tuningUpdated(tuning: .standard)
-        create.insertTablature()
-        let staff = create.state.editor.content.sections.firstIndex { $0.kind == .staff } ?? 0
-        create.changeStaffTuning(sectionIndex: staff, kind: .bassTabs, tuning: .bassDropD, wholeTab: true)
-        XCTAssertEqual(create.state.kind, .bassTabs)
-        XCTAssertEqual(create.state.tuning, .bassDropD)
-        XCTAssertEqual(create.state.editor.content.lines.map(\.line.text).filter { TabStaff.isStringLine($0) }.map { $0.prefix(1) }, ["G", "D", "A", "D"])
-    }
-
-    func testANewTabIsKeptPrivateUnlessTheUserSubmitsItForReview() throws {
-        let store = FakeStore()
-        let kept = FakeCreateTabViewModel(store: store, songId: "song-amazing-grace", tabId: "sample-amazing-grace")
-        ready(kept)
-        XCTAssertTrue(kept.state.keepPrivate)
-        kept.submitTab()
-        XCTAssertEqual(kept.state.submissionStatus, .success)
-        XCTAssertEqual(store.tabs[try XCTUnwrap(kept.state.createdTabId)]?.status, "private")
-
-        let submitted = FakeCreateTabViewModel(store: store, songId: "song-amazing-grace", tabId: "sample-amazing-grace")
-        ready(submitted)
-        submitted.keepPrivateUpdated(keepPrivate: false)
-        XCTAssertFalse(submitted.state.keepPrivate)
-        submitted.submitTab()
-        XCTAssertEqual(store.tabs[try XCTUnwrap(submitted.state.createdTabId)]?.status, "pending")
+    func testChordNamesLeaveOutBracesAndLineBreaks() {
+        // Swift counts "\r\n" as one Character
+        for name in [" A}m{7 ", "G\r\nsus4", "{}"] {
+            XCTAssertEqual(SharedStubs.sanitizeChordName(name), Shared.TabDocumentOpsKt.sanitizeChordName(name: name), name)
+        }
     }
 
     func testOnlyAnAdminsPublicSubmissionsArePublishedAtOnce() {
@@ -159,28 +94,195 @@ final class FakeCreateTabTests: XCTestCase {
         state.isOwnTabPrivate = true
         XCTAssertFalse(state.publishes)
     }
+}
 
-    func testTheUsersOwnTabIsChangedInPlace() {
-        let store = FakeStore()
-        let edit = FakeCreateTabViewModel(store: store, songId: "song-amazing-grace", editTabId: "sample-amazing-grace", editOwn: true)
-        ready(edit)
-        XCTAssertEqual(edit.state.mode, .editOwn)
-        XCTAssertTrue(edit.state.problems.contains(.nothingChanged))
-        let tabCount = store.tabs.count
-        edit.insertSectionHeader(name: "Changed")
-        edit.submitTab()
-        XCTAssertEqual(edit.state.submissionStatus, .success)
-        XCTAssertEqual(store.tabs["sample-amazing-grace"]?.content.contains("[Changed]"), true)
-        XCTAssertEqual(store.tabs.count, tabCount)
+/// The Kotlin ViewModels `-fakes` opens, on what's in the Swift fakes' store
+@MainActor
+final class SampleViewModelFactoryTests: XCTestCase {
+    private let store = FakeStore()
+    private lazy var factory = SampleViewModelFactory(store: store)
+
+    /// Waits until `condition` holds, as the ViewModel loads and saves in the background
+    private func waitUntil(_ what: String, _ condition: () -> Bool) async throws {
+        for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(condition(), "never \(what)")
+    }
+
+    func testANewVersionIsSavedInTheStore() async throws {
+        let version = factory.editor(songId: "song-amazing-grace", tabId: "sample-amazing-grace")
+        try await waitUntil("loaded the tab") { version.state.tabLoad == .done && version.state.content.contains("sweet the") }
+        XCTAssertEqual(version.state.mode, .newVersion)
+        try await waitUntil("signed in") { version.state.isSignedIn }
+        try await waitUntil("found the song") { version.state.songName == "Amazing Grace" }
+        version.insertSectionHeader(name: "Solo")
+        version.difficultyUpdated(difficulty: .novice)
+        version.tuningUpdated(tuning: .standard)
+        version.versionDescriptionUpdated(versionDescription: "With the solo")
+        try await waitUntil("could be submitted") { version.state.canSubmit }
+        version.submitTab()
+        try await waitUntil("submitted") { version.state.submissionStatus == .success }
+        let saved = try XCTUnwrap(version.state.createdTabId.flatMap { store.tabs[$0] })
+        XCTAssertEqual(saved.status, "private")
+        XCTAssertEqual(saved.songName, "Amazing Grace")
+        XCTAssertTrue(saved.content.contains("[Solo]"))
+        XCTAssertEqual(saved.readers, [SampleData.youUid])
+    }
+
+    func testDraftsAreTheStores() async throws {
+        store.addDrafts()
+        let new = factory.editor(songId: nil)
+        try await waitUntil("offered the drafts") { new.state.draftsToOffer == 3 }
+        let draft = factory.editor(songId: nil, draft: "new")
+        try await waitUntil("opened the draft") { draft.state.isSavedDraft }
+        XCTAssertTrue(draft.state.content.contains("Woke up this morning"))
+        draft.discardDraft()
+        try await waitUntil("deleted the draft") { store.drafts.count == 2 }
+        XCTAssertFalse(store.drafts.contains { $0.editor == "new" })
+    }
+
+    func testADraftDeletedFromTheListIsPutBack() async throws {
+        store.addDrafts()
+        let list = factory.drafts()
+        try await waitUntil("listed the drafts") { list.state.drafts.map(\.kind) == [.newTab, .newVersion, .fix] }
+        list.delete(editor: "new")
+        try await waitUntil("deleted the draft") { store.drafts.count == 2 && list.state.userMessage?.action == .undoDelete }
+        list.onUserMessageAction(action: .undoDelete)
+        try await waitUntil("put the draft back") { store.drafts.first?.editor == "new" && list.state.drafts.count == 3 }
+    }
+
+    func testTagsAreRenamedMergedAndDeletedInTheStore() async throws {
+        let list = factory.manageTags()
+        try await waitUntil("listed the tags") { list.state.tags.map(\.tag) == store.tags && list.state.tags.map(\.songCount) == [2, 2] }
+        list.update(tagId: 2, name: "Hard", color: SharedStubs.TagColor.red.rawValue)
+        try await waitUntil("renamed the tag") { store.tags.last == SharedStubs.SongTag(tagId: 2, name: "Hard", color: SharedStubs.TagColor.red.rawValue) }
+        // tagged on another screen, still a Swift fake, while the list was open
+        store.taggedTabs[2]?.insert("sample-shenandoah")
+        let reopened = factory.manageTags()
+        try await waitUntil("showed the new song") { reopened.state.tags.last?.songCount == 3 }
+        reopened.update(tagId: 2, name: "easy", color: SharedStubs.TagColor.red.rawValue)
+        try await waitUntil("merged the tags") { store.tags.map(\.tagId) == [1] && store.taggedTabs == [1: ["sample-amazing-grace", "sample-susanna", "sample-greensleeves", "sample-shenandoah"]] }
+        reopened.delete(tagId: 1)
+        try await waitUntil("deleted the tag") { store.tags.isEmpty && store.taggedTabs.isEmpty }
+    }
+
+    func testAdvancedSettingsAreSavedInTheStore() async throws {
+        store.isPlus = true
+        store.settings.appTheme = .forceDark
+        store.settings.autoscrollButtonOpacity = 0.35
+        let settings = factory.advancedSettings()
+        try await waitUntil("showed the store's settings") { settings.state.isPlus && settings.state.appTheme == .forceDark && settings.state.hasPlayHistory }
+        settings.setPageTurnerMode(mode: .pageDown)
+        settings.setKeepPlayHistory(on: false)
+        try await waitUntil("saved the settings") { store.settings.pageTurnerMode == .pageDown && !store.settings.keepPlayHistory }
+        XCTAssertEqual(store.settings.appTheme, .forceDark)
+        XCTAssertEqual(store.settings.autoscrollButtonOpacity, 0.35)
+        XCTAssertFalse(store.visits.isEmpty)
+        settings.clearPlayHistory()
+        try await waitUntil("cleared the history") { store.visits.isEmpty && !settings.state.hasPlayHistory }
+    }
+
+    /// The trail was empty for a while, as its floats were read as doubles
+    func testTheTunerDrawsWhatItHears() async throws {
+        let tuner = factory.tuner()
+        tuner.startListening()
+        try await waitUntil("heard the A string") { tuner.state.reading?.stringIndex == 1 && tuner.state.trail.compactMap { $0 }.count > 5 }
+        XCTAssertTrue(tuner.state.trail.compactMap { $0 }.allSatisfy { (-25 ... -3).contains($0) })
+        tuner.stopListening()
+        try await waitUntil("stopped") { tuner.state.reading == nil }
+    }
+
+    func testTunerSettingsAreSavedInTheStore() async throws {
+        store.isPlus = true
+        let tuner = factory.tuner()
+        try await waitUntil("showed Pro") { tuner.state.isPlus }
+        tuner.setA4(hz: 432)
+        tuner.setMode(newMode: .chromatic)
+        tuner.setHapticsEnabled(enabled: false)
+        try await waitUntil("saved the settings") { store.settings.tunerA4Hz == 432 && store.settings.tunerMode == .chromatic && !store.settings.tunerHaptics }
+    }
+
+    func testTuningsArePickedAndDeletedInTheStore() async throws {
+        store.isPlus = true
+        let doubleDropD = try XCTUnwrap(store.customTunings.first)
+        let picker = factory.tuningPicker(instrument: .guitar)
+        try await waitUntil("listed the custom tuning") { picker.state.isPlus && picker.state.customTuningsFor(.guitar) == [doubleDropD] }
+        let dadgad = try XCTUnwrap(picker.state.presetsFor(.guitar).first { $0.id == "guitar_dadgad" })
+        picker.selectTuning(tuning: dadgad)
+        try await waitUntil("picked DADGAD") { store.settings.tuningId == dadgad.id && picker.state.selected == dadgad }
+        picker.deleteCustomTuning(tuning: doubleDropD)
+        try await waitUntil("deleted the custom tuning") { store.customTunings.isEmpty && picker.state.userMessage?.action == .undoDelete }
+        picker.onUserMessageAction(action: .undoDelete)
+        try await waitUntil("put it back") { store.customTunings == [doubleDropD] }
+    }
+
+    func testSmartScrollTurnsOnOnceSignedIn() async throws {
+        store.signedInEmail = nil
+        let settings = factory.advancedSettings()
+        settings.setAutoscrollMode(mode: .followChords)
+        try await waitUntil("asked to sign in") { settings.state.asksToSignIn }
+        XCTAssertEqual(store.settings.autoscrollMode, .timed)
+        factory.signInPrompt().signInWithGoogle()
+        try await waitUntil("turned on Smart Scroll") { settings.state.autoscrollMode == .followChords && store.settings.autoscrollMode == .followChords }
+    }
+
+    func testTheEditionWithoutProHasNoProSettings() async throws {
+        store.proAvailable = false
+        store.isPlus = true
+        let settings = factory.advancedSettings()
+        try await waitUntil("signed in") { settings.state.signedIn }
+        XCTAssertFalse(settings.state.showProSettings)
+        XCTAssertFalse(settings.state.isPlus)
+    }
+
+    func testAnAnswerTakenOutElsewhereLeavesTheOpenList() async throws {
+        store.answerSubmissions()
+        let list = factory.reviewResponses()
+        try await waitUntil("listed the answers") { list.state.responses == store.reviewResponses }
+        store.reviewResponses.removeFirst()
+        try await waitUntil("took the answer out") { list.state.responses.map(\.outcome) == [.fixApproved] }
+    }
+
+    func testSigningOutReachesAnOpenEditor() async throws {
+        let new = factory.editor(songId: nil)
+        try await waitUntil("signed in") { new.state.isSignedIn }
+        store.signedInEmail = nil
+        try await waitUntil("signed out") { !new.state.isSignedIn }
+    }
+
+    func testTheLatestVersionReplacesADraftOfAChangedTab() async throws {
+        store.addDrafts()
+        store.tabsChangedSinceDrafts = true
+        let edit = factory.editor(songId: "song-amazing-grace", editTabId: "sample-amazing-grace", draft: "fix:sample-amazing-grace")
+        try await waitUntil("said the tab changed") { edit.state.tabChangedSinceDraft }
+        XCTAssertFalse(edit.state.problems.contains(.nothingChanged))
+        let revision = edit.state.detailsRevision
+        edit.loadLatestVersion()
+        try await waitUntil("loaded the tab as it is") { !edit.state.tabChangedSinceDraft && !edit.state.isSavedDraft && edit.state.problems.contains(.nothingChanged) }
+        XCTAssertGreaterThan(edit.state.detailsRevision, revision)
+        try await waitUntil("deleted the draft") { !store.drafts.contains { $0.kind == .fix } }
+    }
+
+    func testSongDetailsThatFailedToLoadAreTriedAgain() async throws {
+        store.songLoadFails = true
+        let version = factory.editor(songId: "song-amazing-grace", tabId: "sample-amazing-grace")
+        try await waitUntil("failed to load the song") { version.state.songLoadFailed && version.state.problems.contains(.songNotLoaded) }
+        version.retrySongDetails()
+        try await waitUntil("loaded the song") { version.state.songName == "Amazing Grace" }
+        XCTAssertFalse(version.state.songLoadFailed)
     }
 }
 
 /// Touching the chords of the visual tab editor
 @MainActor
 final class ChordTextTouchTests: XCTestCase {
+    /// `markup` as the editor shows it
+    private func kotlinContent(_ markup: String) -> SharedStubs.EditorContent {
+        SharedStubs.EditorContent(Shared.EditorContent.companion.fromMarkup(content: markup))
+    }
+
     /// A tap moves the cursor to the letter under the chord, and the chord's menu is left for holding it
     func testTappingAChordMovesTheCursorToItsLetter() throws {
-        let content = EditorContent.fromMarkup("[Verse]\nfirst {ch:Am}line")
+        let content = kotlinContent("[Verse]\nfirst {ch:Am}line")
         let section = content.sections[0]
         let view = ChordTextUIView()
         view.setStyledText(content.textOf(section))
@@ -189,9 +291,30 @@ final class ChordTextTouchTests: XCTestCase {
         let button = try XCTUnwrap(view.subviews.compactMap { $0 as? UIButton }.first)
         XCTAssertFalse(button.showsMenuAsPrimaryAction)
         XCTAssertNotNil(button.menu)
+        var selected: ChordMark?
+        view.onSelectChord = { selected = $0 }
         button.sendActions(for: .touchUpInside)
 
         XCTAssertEqual(view.selectedRange, NSRange(location: 14, length: 0))
+        XCTAssertEqual(selected?.name, "Am")
+    }
+
+    /// A touch just beside a chord can hold it, unless text is selected, whose handles may be there
+    func testAChordIsHeldFromJustBesideIt() throws {
+        let content = kotlinContent("[Verse]\nfirst {ch:Am}line that goes on")
+        let section = content.sections[0]
+        let view = ChordTextUIView()
+        view.frame = CGRect(x: 0, y: 0, width: 360, height: 200)
+        view.setStyledText(content.textOf(section))
+        view.setMarks(ChordMark.marks(content, section)) { _ in UIMenu(children: []) }
+        view.layoutIfNeeded()
+
+        let button = try XCTUnwrap(view.subviews.compactMap { $0 as? ChordButton }.first)
+        let beside = CGPoint(x: button.frame.maxX + 15, y: button.frame.midY)
+        XCTAssertIdentical(view.hitTest(beside, with: nil), button)
+        XCTAssertNotIdentical(view.hitTest(CGPoint(x: button.frame.maxX + 40, y: button.frame.midY), with: nil), button)
+        view.selectedRange = NSRange(location: 0, length: 5)
+        XCTAssertNotIdentical(view.hitTest(beside, with: nil), button)
     }
 }
 

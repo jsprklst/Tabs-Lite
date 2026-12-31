@@ -28,7 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
+import com.gbros.tabslite.ui.common.opaqueScreen
 import com.gbros.tabslite.R
 import com.gbros.tabslite.ui.common.BackButton
 import com.gbros.tabslite.appContainer
@@ -52,9 +52,9 @@ fun NavController.navigateToReviewResponses() {
 
 /** Registers the list of what moderators answered */
 fun NavGraphBuilder.reviewResponsesScreen(onNavigateToTab: (tabId: String) -> Unit, onNavigateBack: () -> Unit) {
-    composable<ReviewResponsesRoute> {
+    opaqueScreen<ReviewResponsesRoute> {
         val app = LocalContext.current.appContainer
-        val viewModel = viewModel { ReviewResponsesViewModel(app.reviews) }
+        val viewModel = viewModel { app.viewModels.reviewResponses() }
         val state by viewModel.state.collectAsStateWithLifecycle()
         ReviewResponsesScreen(state = state, onNavigateToTab = onNavigateToTab, onNavigateBack = onNavigateBack)
     }

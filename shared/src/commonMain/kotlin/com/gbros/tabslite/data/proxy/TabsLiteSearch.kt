@@ -1,5 +1,6 @@
 package com.gbros.tabslite.data.proxy
 
+import com.gbros.tabslite.data.filter.SearchScope
 import com.gbros.tabslite.data.SearchSuggestions
 import com.gbros.tabslite.data.TabRepository
 import com.gbros.tabslite.data.servertypes.SearchRequestType
@@ -43,11 +44,11 @@ internal class TabsLiteSearch(
     }
 
     /** As [TabsBackend.searchSuggest], keyed by [TabRepository.suggestionKey] of [query]; null for a blank query */
-    suspend fun searchSuggest(query: String): SearchSuggestions? {
+    suspend fun searchSuggest(query: String, scope: SearchScope? = null): SearchSuggestions? {
         val key = TabRepository.suggestionKey(query)
         if (key.isBlank()) return null
         return try {
-            val suggestions = withContext(ioDispatcher) { api.suggest(key) }
+            val suggestions = withContext(ioDispatcher) { api.suggest(key, scope) }
             UsageMetrics.searchSuggestionsRequested(
                 query.length,
                 if (suggestions.isNotEmpty()) UsageMetrics.SearchOutcome.RESULTS else UsageMetrics.SearchOutcome.NO_RESULTS,
@@ -65,6 +66,9 @@ internal class TabsLiteSearch(
         }
     }
 
-    /** As [TabsBackend.fetchTopTabs]: the most voted version of each popular song, without content */
-    suspend fun fetchTopTabs(): List<Tab> = withContext(ioDispatcher) { api.top(TabType.DEFAULT_SEARCH_TYPES).map { versions -> versions.first() } }
+    /** As [TabsBackend.fetchTopTabs] */
+    suspend fun fetchTopTabs(page: Int): SearchRequestType = withContext(ioDispatcher) { api.top(TabType.DEFAULT_SEARCH_TYPES, page) }
+
+    /** As [TabsBackend.fetchNewlyAddedTabs] */
+    suspend fun fetchNewlyAddedTabs(page: Int): SearchRequestType = withContext(ioDispatcher) { api.newlyAdded(TabType.DEFAULT_SEARCH_TYPES, page) }
 }

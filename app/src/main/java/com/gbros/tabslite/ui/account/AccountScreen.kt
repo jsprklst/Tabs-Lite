@@ -5,13 +5,11 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
@@ -19,24 +17,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -47,29 +37,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentType
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
+import com.gbros.tabslite.ui.common.opaqueScreen
 import androidx.navigation.toRoute
 import com.gbros.tabslite.R
+import com.gbros.tabslite.ui.common.EmailForm
+import com.gbros.tabslite.ui.common.SignInOptions
+import com.gbros.tabslite.ui.common.SignInTerms
+import com.gbros.tabslite.ui.common.isPlausibleEmail
+import com.gbros.tabslite.ui.common.rememberSubmitAndHideKeyboard
 import com.gbros.tabslite.ui.common.BackButton
 import com.gbros.tabslite.ui.common.readableWidth
 import com.gbros.tabslite.appContainer
@@ -83,14 +68,18 @@ import com.gbros.tabslite.utilities.LocalIsTv
 import com.gbros.tabslite.utilities.openWebPage
 import com.gbros.tabslite.utilities.tryOpenUri
 import com.gbros.tabslite.ui.common.ErrorCard
+import com.gbros.tabslite.ui.common.rememberFeedback
+import com.gbros.tabslite.ui.common.PlusBenefitList
 import com.gbros.tabslite.ui.common.InfoCard
-import com.gbros.tabslite.ui.common.NoticeWithLink
+import com.gbros.tabslite.ui.common.SUPPORT_EMAIL
 import com.gbros.tabslite.ui.common.SizeClass
+import com.gbros.tabslite.ui.common.UserMessageSnackbarHost
 import com.gbros.tabslite.ui.common.currentWindowSize
 import com.gbros.tabslite.ui.common.formatLongDate
 import com.gbros.tabslite.ui.common.sponsorNames
 import com.gbros.tabslite.ui.common.supportEmailUri
 import com.gbros.tabslite.utilities.AppLinks
+import com.gbros.tabslite.utilities.Screenshot
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
@@ -114,13 +103,14 @@ fun NavController.navigateToSignIn() {
 
 /** Registers the account screen; [onSignedIn] closes one opened with [navigateToSignIn] */
 fun NavGraphBuilder.accountScreen(onNavigateBack: () -> Unit, onSignedIn: () -> Unit, onNavigateToSponsor: () -> Unit) {
-    composable<AccountRoute> { navBackStackEntry ->
+    opaqueScreen<AccountRoute> { navBackStackEntry ->
         val closeOnSignIn = navBackStackEntry.toRoute<AccountRoute>().closeOnSignIn
         val context = LocalContext.current
         val app = context.appContainer
         val account = app.account
-        val viewModel = viewModel { AccountViewModel(account, app.sponsorships) }
+        val viewModel = viewModel { app.viewModels.account() }
         val state by viewModel.state.collectAsStateWithLifecycle()
+        val signedInUid by account.signedInUid.collectAsStateWithLifecycle()
         // a TV stays on the account, as it always has
         if (closeOnSignIn && !LocalIsTv.current) CloseWhenSignedIn(state, onSignedIn)
         AccountScreen(
@@ -148,6 +138,9 @@ fun NavGraphBuilder.accountScreen(onNavigateBack: () -> Unit, onSignedIn: () -> 
             onDismissError = viewModel::dismissError,
             // typing a name on a TV is slow, and what's bought on a phone counts there too
             onSponsor = if (LocalIsTv.current) null else onNavigateToSponsor,
+            accountReference = signedInUid?.take(8),
+            onSendFeedback = viewModel::sendFeedback,
+            onUserMessageShown = viewModel::onUserMessageShown,
         )
     }
 }
@@ -188,6 +181,12 @@ fun AccountScreen(
     tvSignIn: (@Composable () -> Unit)? = null,
     /** Opens sponsoring Pro for everyone; null where it isn't offered */
     onSponsor: (() -> Unit)? = null,
+    /** A short reference to the account for emails to support, never the full ID; null leaves it out */
+    accountReference: String? = null,
+    /** Sends what the user wrote to priority support; the screenshot is always null, as this screen shows their email address */
+    onSendFeedback: (message: String, email: String?, screenshot: Screenshot?) -> Unit = { _, _, _ -> },
+    /** Called once [AccountUiState.userMessage] has been shown */
+    onUserMessageShown: () -> Unit = {},
 ) {
     // on a short window (a phone in landscape) the keyboard leaves room for the email field or the
     // top bar, not both with the button: hide the bar while typing. Back closes the keyboard first.
@@ -220,7 +219,7 @@ fun AccountScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             state.error?.let { error ->
-                ErrorCard(text = stringResource(error.message.stringRes(), error.details.orEmpty()))
+                ErrorCard(text = stringResource(error.stringRes()))
                 TextButton(onClick = onDismissError) { Text(stringResource(id = R.string.generic_action_dismiss)) }
             }
 
@@ -234,6 +233,8 @@ fun AccountScreen(
                     onSponsor = onSponsor,
                     onAddPasskey = onAddPasskey,
                     onRemovePasskey = onRemovePasskey,
+                    accountReference = accountReference,
+                    onSendFeedback = onSendFeedback,
                 )
             } else if (tvSignIn != null) {
                 tvSignIn()
@@ -250,6 +251,8 @@ fun AccountScreen(
             }
         }
     }
+
+    UserMessageSnackbarHost(message = state.userMessage, onMessageShown = onUserMessageShown)
 }
 
 /** Says that Pro is sponsored until [until], for everyone or [isForAccount], and by whom, if there are names to show */
@@ -271,24 +274,7 @@ private fun PlusBenefits() {
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(text = stringResource(id = R.string.plus_intro), style = MaterialTheme.typography.titleMedium)
-            listOf(
-                R.string.plus_benefit_sync,
-                R.string.plus_benefit_share,
-                R.string.plus_benefit_pedal,
-                R.string.plus_benefit_instruments,
-                R.string.plus_benefit_simplify,
-                R.string.plus_benefit_support
-            ).forEach { benefit ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
-                    Text(text = stringResource(id = benefit))
-                }
-            }
+            PlusBenefitList()
         }
     }
 }
@@ -377,7 +363,15 @@ private fun SignedOutContent(
         Text(text = stringResource(id = R.string.account_free_title), style = MaterialTheme.typography.titleLarge)
         Text(text = stringResource(id = R.string.account_free_prompt))
     }
-    SignInOptions(state, isGoogleSignInAvailable, onSignInWithGoogle, onSignInWithPasskey, onSendEmailLink)
+    SignInOptions(
+        isGoogleSignInAvailable = isGoogleSignInAvailable,
+        arePasskeysAvailable = state.arePasskeysAvailable,
+        isBusy = state.isBusy,
+        emailLinkSentTo = state.emailLinkSentTo,
+        onSignInWithGoogle = onSignInWithGoogle,
+        onSignInWithPasskey = onSignInWithPasskey,
+        onSendEmailLink = onSendEmailLink,
+    )
 
     state.proSponsoredUntil?.let { until ->
         InfoCard(text = stringResource(id = R.string.sponsor_sign_in_to_get, until.formatLongDate()))
@@ -386,133 +380,6 @@ private fun SignedOutContent(
     // subscribing happens after signing in, so the purchase belongs to the account
     Text(text = stringResource(id = R.string.plus_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
     PlusBenefits()
-}
-
-/** Sign in with Google (if [isGoogleSignInAvailable]), a passkey (if the device has them) or an emailed link */
-@Composable
-private fun SignInOptions(
-    state: AccountUiState,
-    isGoogleSignInAvailable: Boolean,
-    onSignInWithGoogle: () -> Unit,
-    onSignInWithPasskey: () -> Unit,
-    onSendEmailLink: (email: String) -> Unit
-) {
-    var email by rememberSaveable { mutableStateOf("") }
-
-    if (isGoogleSignInAvailable) {
-        Button(modifier = Modifier.fillMaxWidth(), onClick = onSignInWithGoogle, enabled = !state.isBusy) {
-            Text(text = stringResource(id = R.string.account_action_sign_in_google))
-        }
-    }
-    if (state.arePasskeysAvailable) {
-        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onSignInWithPasskey, enabled = !state.isBusy) {
-            Text(text = stringResource(id = R.string.account_action_sign_in_passkey))
-        }
-    }
-
-    val canSubmit = !state.isBusy && isPlausibleEmail(email)
-    val submit = rememberSubmitAndHideKeyboard { onSendEmailLink(email) }
-
-    EmailForm(email = email, onEmailChange = { email = it }, canSubmit = canSubmit, onSubmit = submit) {
-        OutlinedButton(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = submit,
-            enabled = canSubmit
-        ) {
-            Text(text = stringResource(id = R.string.account_action_send_email_link))
-        }
-    }
-    SignInTerms()
-    state.emailLinkSentTo?.let { sentTo ->
-        InfoCard(text = stringResource(id = R.string.account_email_link_sent, sentTo))
-    }
-}
-
-/** Says that signing in agrees to the terms, with a link to them */
-@Composable
-private fun SignInTerms() = NoticeWithLink(
-    text = stringResource(id = R.string.terms_agree_sign_in),
-    linkText = stringResource(id = R.string.terms_of_use),
-    url = AppLinks.TERMS_OF_USE,
-)
-
-/** Whether [email] could be an address (has an `@`), to enable its button */
-private fun isPlausibleEmail(email: String) = email.contains('@')
-
-/**
- * The email field with its [submitButton] below it, which the keyboard's Send key also submits. While focused, both
- * are kept in view above the keyboard: on its own, the field only scrolls itself into view, leaving the button behind the keyboard.
- */
-@Composable
-private fun EmailForm(
-    email: String,
-    onEmailChange: (String) -> Unit,
-    canSubmit: Boolean,
-    onSubmit: () -> Unit,
-    submitButton: @Composable () -> Unit
-) {
-    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    var isFocused by remember { mutableStateOf(false) }
-    // the keyboard's height changes as it animates in, shrinking the screen, so ask again each time
-    val keyboardHeight = WindowInsets.ime.getBottom(LocalDensity.current)
-    LaunchedEffect(isFocused, keyboardHeight) {
-        if (isFocused) bringIntoViewRequester.bringIntoView()
-    }
-
-    Column(
-        modifier = Modifier.bringIntoViewRequester(bringIntoViewRequester),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        EmailField(
-            email = email,
-            onEmailChange = onEmailChange,
-            canSubmit = canSubmit,
-            onSubmit = onSubmit,
-            modifier = Modifier.onFocusChanged { isFocused = it.isFocused }
-        )
-        submitButton()
-    }
-}
-
-/** The email address field; the keyboard's Send key calls [onSubmit] when [canSubmit] */
-@Composable
-private fun EmailField(
-    email: String,
-    onEmailChange: (String) -> Unit,
-    canSubmit: Boolean,
-    onSubmit: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    OutlinedTextField(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { contentType = ContentType.EmailAddress },
-        value = email,
-        onValueChange = onEmailChange,
-        label = { Text(text = stringResource(id = R.string.account_email_label)) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Email,
-            autoCorrectEnabled = false,
-            imeAction = ImeAction.Send
-        ),
-        keyboardActions = KeyboardActions(onSend = { if (canSubmit) onSubmit() })
-    )
-}
-
-/**
- * Wraps [submit] so it closes the keyboard first, and what the submission shows (the link sent
- * message, an error) isn't hidden behind it
- */
-@Composable
-private fun rememberSubmitAndHideKeyboard(submit: () -> Unit): () -> Unit {
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
-    return {
-        keyboardController?.hide()
-        focusManager.clearFocus()
-        submit()
-    }
 }
 
 /** The signed-in content: Pro status or linking a purchase, subscribing, support, and signing out or deleting the account */
@@ -526,6 +393,8 @@ private fun SignedInContent(
     onSponsor: (() -> Unit)?,
     onAddPasskey: () -> Unit,
     onRemovePasskey: (id: String) -> Unit,
+    accountReference: String?,
+    onSendFeedback: (message: String, email: String?, screenshot: Screenshot?) -> Unit,
 ) {
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
@@ -543,6 +412,7 @@ private fun SignedInContent(
             val formattedDate = state.plusExpiresAt?.formatLongDate().orEmpty()
             InfoCard(text = stringResource(id = R.string.account_plus_active, formattedDate))
         }
+        WhatsIncluded()
     } else if (state.hasUnlinkedPurchase) {
         when (state.linkState) {
             AccountRepository.LinkState.BelongsToAnotherAccount -> ErrorCard(text = stringResource(id = R.string.account_link_other_account))
@@ -570,12 +440,7 @@ private fun SignedInContent(
     }
 
     if (state.isPlus) {
-        Button(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { uriHandler.tryOpenUri(proSupportEmailUri(context)) }
-        ) {
-            Text(text = stringResource(id = R.string.account_action_contact_support))
-        }
+        PrioritySupport(accountEmail = state.signedInEmail, accountReference = accountReference, onSend = onSendFeedback)
     }
 
     if (state.canSponsorPro && onSponsor != null) {
@@ -626,12 +491,52 @@ private fun SignedInContent(
     }
 }
 
-/**
- * A mailto link to priority support, tagged so Pro requests can be answered first, with a short account
- * reference instead of the full account ID
- */
-private fun proSupportEmailUri(context: Context): String =
-    supportEmailUri(context, subject = "[Pro] Tabs Lite support", accountReference = context.appContainer.account.currentUser.value?.uid?.take(8) ?: "")
+/** A link that lists what Pro adds, for an account that already has it */
+@Composable
+private fun WhatsIncluded() {
+    var isShown by rememberSaveable { mutableStateOf(false) }
+    TextButton(modifier = Modifier.fillMaxWidth(), onClick = { isShown = true }) {
+        Text(text = stringResource(id = R.string.sponsor_notice_whats_included))
+    }
+    if (isShown) {
+        AlertDialog(
+            onDismissRequest = { isShown = false },
+            title = { Text(text = stringResource(id = R.string.plus_title)) },
+            // scrolls, as the list is taller than a phone on its side
+            text = { PlusBenefitList(modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(onClick = { isShown = false }) { Text(text = stringResource(id = R.string.generic_action_close)) }
+            },
+        )
+    }
+}
+
+/** The button that opens the feedback form, which starts with [accountEmail], and a link to an email with [accountReference] instead */
+@Composable
+private fun PrioritySupport(accountEmail: String?, accountReference: String?, onSend: (message: String, email: String?, screenshot: Screenshot?) -> Unit) {
+    val sendFeedback = rememberFeedback(
+        title = stringResource(id = R.string.account_action_contact_support),
+        defaultEmail = accountEmail,
+        isPro = true,
+        // the account's email address is on this screen
+        offersScreenshot = false,
+        onSend = onSend,
+    )
+    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    Column {
+        Button(modifier = Modifier.fillMaxWidth(), onClick = sendFeedback) {
+            Text(text = stringResource(id = R.string.account_action_contact_support))
+        }
+        TextButton(modifier = Modifier.fillMaxWidth(), onClick = { uriHandler.tryOpenUri(proSupportEmailUri(context, accountReference)) }) {
+            Text(text = stringResource(id = R.string.account_action_email_support, SUPPORT_EMAIL))
+        }
+    }
+}
+
+/** A mailto link to priority support, tagged so Pro requests can be answered first, with [accountReference] unless it's null */
+private fun proSupportEmailUri(context: Context, accountReference: String?): String =
+    supportEmailUri(context, subject = "[Pro] Tabs Lite support", accountReference = accountReference)
 
 /** Preview of [AccountScreen] signed out */
 @Composable @Preview

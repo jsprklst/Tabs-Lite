@@ -46,7 +46,10 @@ final class SharedApp {
             accountFunctions: BridgedAccountFunctions(functions: functions),
             purchases: purchases,
             remotePlaylists: BridgedRemotePlaylistStore(firestore: firestore),
+            remoteTags: BridgedRemoteItemStore(firestore: firestore, items: RemoteTags.shared),
+            remoteSavedSearches: BridgedRemoteItemStore(firestore: firestore, items: RemoteSavedSearches.shared),
             documents: PickedDocumentFiles(),
+            folders: PickedDocumentFolders(),
             tabPdfWriter: IosTabPdfWriter(),
             feedback: SentryFeedbackSender(),
             newAudioInput: { BridgedAudioInput(bridge: MicrophoneService()) },
@@ -67,18 +70,25 @@ final class SharedApp {
     func onBackground() { container.onAppBackground() }
 }
 
-/// Which ViewModels the app uses: the shared Kotlin ones, or the fakes over sample data (`SharedStubs`) for
-/// SwiftUI previews, UI tests (`-fakes`) and unit tests
+/// Which ViewModels the app uses: the shared Kotlin ones, or in debug builds the fakes over sample data (`SharedStubs`,
+/// and `SampleViewModelFactory`) for SwiftUI previews, UI tests (`-fakes`) and unit tests
 enum ViewModelSource {
     /// `-fakes` on the command line, or running unit tests (whose host app shouldn't touch the network)
     static var useFakes: Bool {
+        #if DEBUG
         LaunchArguments.current.fakes || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        #else
+        false
+        #endif
     }
 
     static func makeFactory() -> any ViewModelFactory {
-        useFakes
-            ? FakeViewModelFactory(services: FakeViewModelFactory.fakeServices(pdf: UIKitTabPdfRenderer()))
-            : SharedViewModelFactory(app: .shared)
+        #if DEBUG
+        if useFakes {
+            return SampleViewModelFactory.shared
+        }
+        #endif
+        return SharedViewModelFactory(app: .shared)
     }
 }
 
@@ -93,9 +103,10 @@ final class SharedViewModelFactory: ViewModelFactory {
 
     private var kotlin: Shared.IosViewModels { app.viewModels }
 
-    func home() -> any HomeViewModeling { HomeAdapter(kotlin.home()) }
-    func search(query: String) -> any SearchViewModeling { SearchAdapter(kotlin.search(query: query)) }
-    func artistSongs(artistId: String) -> any SearchViewModeling { SearchAdapter(kotlin.artistSongs(artistId: artistId)) }
+    func home() -> any HomeViewModeling { HomeAdapter(kotlin.home(recentlyPlayedName: L.savedSearchName(nil))) }
+    func search(definition: SharedStubs.SearchDefinition) -> any SearchViewModeling { SearchAdapter(kotlin.search(definition: definition.kotlin)) }
+    func savedSearch(id: Int) -> any SearchViewModeling { SearchAdapter(kotlin.savedSearch(id: Int32(id))) }
+    func artistSongs(artistId: String, artistName: String) -> any SearchViewModeling { SearchAdapter(kotlin.artistSongs(artistId: artistId, artistName: artistName)) }
 
     func songVersions(songId: String, type: SharedStubs.TabType?) -> any SongVersionViewModeling {
         SongVersionAdapter(kotlin.songVersions(songId: songId, type: type?.sameCase(in: Shared.TabType.self)))
@@ -104,8 +115,8 @@ final class SharedViewModelFactory: ViewModelFactory {
     func playlistEntry(entryId: Int) -> any TabViewModeling { TabAdapter(kotlin.playlistEntry(entryId: Int32(entryId))) }
     func playlist(playlistId: Int) -> any PlaylistViewModeling { PlaylistAdapter(kotlin.playlist(playlistId: Int32(playlistId))) }
     func sharedPlaylist(shareId: String) -> any SharedPlaylistViewModeling { SharedPlaylistAdapter(kotlin.sharedPlaylist(shareId: shareId)) }
-    func createTab(songId: String?, tabId: String?, editTabId: String?, editOwn: Bool, importFile: URL?, songQuery: String?) -> any CreateTabViewModeling {
-        CreateTabAdapter(kotlin.createTab(songId: songId, tabId: tabId, editTabId: editTabId, importFile: importFile.map { PickedFiles.document($0) }, editOwn: editOwn, songQuery: songQuery))
+    func createTab(songId: String?, tabId: String?, editTabId: String?, editOwn: Bool, importFile: URL?, songQuery: String?, draft: String?) -> any CreateTabViewModeling {
+        CreateTabAdapter(kotlin.createTab(songId: songId, tabId: tabId, editTabId: editTabId, importFile: importFile.map { PickedFiles.document($0) }, editOwn: editOwn, songQuery: songQuery, draft: draft))
     }
     func tuner() -> any TunerViewModeling { TunerAdapter(kotlin.tuner()) }
     func tuningPicker(instrument: SharedStubs.TunerInstrument?) -> any TuningPickerViewModeling {
@@ -113,7 +124,10 @@ final class SharedViewModelFactory: ViewModelFactory {
     }
     func advancedSettings() -> any AdvancedSettingsViewModeling { AdvancedSettingsAdapter(kotlin.advancedSettings()) }
     func reviewResponses() -> any ReviewResponsesViewModeling { ReviewResponsesAdapter(kotlin.reviewResponses()) }
+    func drafts() -> any DraftsViewModeling { DraftsAdapter(kotlin.drafts()) }
+    func manageTags() -> any ManageTagsViewModeling { ManageTagsAdapter(kotlin.manageTags()) }
     func account() -> any AccountViewModeling { AccountAdapter(kotlin.account()) }
+    func signInPrompt() -> any SignInPromptViewModeling { SignInPromptAdapter(kotlin.signInPrompt()) }
     func join(target: SharedStubs.SharingRules.Target, id: String, secret: String) -> any JoinViewModeling {
         switch target {
         case .tab: JoinAdapter(kotlin.joinTab(id: id, secret: secret), target: target)

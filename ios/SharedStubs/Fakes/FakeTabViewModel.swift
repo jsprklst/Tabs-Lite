@@ -13,14 +13,21 @@ public final class FakeTabViewModel: TabViewModeling {
     private var content: [TabContentBlock] = []
     private var autoscroll = AutoscrollUiState()
     private var chordDetails: ChordDetailsUiState?
-    private var selectedPlaylistId: Int?
     private var userMessage: UserMessage?
+    private var signInPrompt: String?
+    /// Whether autoscroll was paused by the popup asking to sign in, so it carries on when that closes
+    private var autoscrollsAfterSignIn = false
     private var fontSize: Double
+    /// The size at which the whole song fits on the page, once the screen has worked it out
+    private var fittedFontSize: Double?
+    /// Whether the song doesn't fit on the page at any size
+    private var tooLongToFit = false
     private var currentChordIndex: Int?
     private var castProgress = 0.35
     private var castAutoscrolling = false
     private var castSimplified = false
     private var calibration: ChordCalibrationUiState?
+    private var deleted = false
     /// The text size, autoscroll speed and transposition before the last reload reset them, for its Undo
     private var beforeReload: (fontSize: Double, sliderPosition: Double, transpose: Int)?
 
@@ -29,7 +36,7 @@ public final class FakeTabViewModel: TabViewModeling {
 
     /// Open a tab by ID
     public convenience init(store: FakeStore = .shared, tabId: String, openedWithInvite: Bool = false, pdf: TabPdfRenderer? = nil) {
-        self.init(store: store, tabId: TabLink.normalizeTabId(tabId), entryId: nil, transpose: 0, pdf: pdf)
+        self.init(store: store, tabId: tabId, entryId: nil, transpose: 0, pdf: pdf)
         self.openedWithInvite = openedWithInvite
     }
 
@@ -47,6 +54,7 @@ public final class FakeTabViewModel: TabViewModeling {
         self.pdf = pdf
         self.fontSize = store.settings.fontSizeSp
         autoscroll.canFollowChords = store.isSignedIn
+        autoscroll.followChordsNeedsSignIn = !store.isSignedIn
         refreshContent()
         switch store.chordCalibration {
         case .offered:
@@ -66,6 +74,12 @@ public final class FakeTabViewModel: TabViewModeling {
     private var tab: Tab? { store.tabs[tabId] }
 
     public func onSubmitForReview() { store.tabs[tabId]?.status = "pending" }
+    public func onPublish() { store.tabs[tabId]?.status = "approved" }
+    public func onDeleteTab() {
+        guard state.isOwnTab, tab?.isPrivate == true else { return }
+        deleted = true
+        store.deleteTab(tabId)
+    }
     public func onCancelReview() {
         store.tabs[tabId]?.status = "private"
         store.reviewResponses.removeAll { $0.tabId == tabId }
@@ -79,23 +93,27 @@ public final class FakeTabViewModel: TabViewModeling {
 
     public var state: TabUiState {
         var state = TabUiState()
+        state.isTabDeleted = deleted
         let settings = store.settings
         guard let tab else {
             state.loadingState = .error(message: entryId == nil ? .messageTabNotFound : .messageTabPlaylistEntryNotFound)
-            state.fillDerivedValues()
+            state.fillDerivedValues(customization: store.settings.chordCustomization)
             return state
         }
         guard store.canRead(tab) else {
             // a private tab the account hasn't joined
             state.loadingState = .error(message: openedWithInvite ? .messageTabJoinToOpen : .messageTabNotFound)
-            state.fillDerivedValues()
+            state.fillDerivedValues(customization: store.settings.chordCustomization)
             return state
         }
         state.loadingState = .success
         state.tab = tab
-        state.content = content
+        state.availableViewModes = FakeViewModes.available(for: content)
+        if state.availableViewModes.contains(settings.viewMode) { state.viewMode = settings.viewMode }
+        state.content = FakeViewModes.blocks(content, in: state.viewMode)
         state.hasChords = content.contains { block in block.spans.contains { $0.kind.isChord } }
         state.transpose = transpose
+        state.keys = FakeKeyChoices.of(content: tab.content, key: tab.tonalityName, capo: tab.capo, transpose: transpose, useFlats: settings.useFlats)
         state.castAvailable = store.hasPro
         if state.castAvailable, let tvName = store.castingTo {
             var remote = TabRemoteUiState(tvName: tvName)
@@ -117,29 +135,46 @@ public final class FakeTabViewModel: TabViewModeling {
         let shownKind = NewTabKind.of(tab.tabType, instrumentId: tab.instrument)
         state.versionGroups = ([shownKind] + NewTabKind.allCases.filter { $0 != shownKind })
             .compactMap { kind in kinds[kind].map { VersionGroup(kind: kind, versions: $0) } }
+        let answered = Set(store.newResponses.map(\.tabId))
+        let listed = Set(store.entries.filter { $0.playlistId != Playlist.favoritesPlaylistId }.map(\.tabId))
+        state.versionMarks = Dictionary(uniqueKeysWithValues: versions.map { version in
+            (version.tabId, VersionMarks(
+                isOwn: store.isSignedIn && version.contributorUserName == "you",
+                isFavorite: store.isFavorite(version.tabId),
+                inPlaylist: listed.contains(version.tabId),
+                hasNewResponse: answered.contains(version.tabId)
+            ))
+        })
+        state.drafts = store.drafts.filter { $0.songId == tab.songId }
         if let entryId, let entry = store.entry(entryId) {
             state.playlist = TabPlaylistUiState(title: store.playlist(entry.entry.playlistId)?.title ?? "", nextEntryId: entry.entry.nextEntryId, previousEntryId: entry.entry.prevEntryId)
         }
         state.myRating = store.ratings[tab.tabId]
         state.canRate = store.isSignedIn
+        state.signInPrompt = signInPrompt
         state.myNote = store.notes[tab.tabId]
-        state.canEditNote = store.isSignedIn
         // the fake's user writes tabs as "you"
         state.isOwnTab = store.isSignedIn && tab.contributorUserName == "you"
         state.canEditOwn = state.isOwnTab && ["private", "pending", "rejected"].contains(tab.status)
+        state.isAdmin = store.hasAdminRole && settings.adminMode
         // the limits are Kotlin's (`FixLimit.of`)
         state.fixLimit = .anyMistake
         if let response = store.reviewResponses.first(where: { $0.tabId == tab.tabId }) {
             state.reviewCard = ReviewCardUiState(outcome: response.outcome, reason: response.reason)
         }
-        state.fontSizeSp = fontSize
+        state.fontSizeSp = shownFontSize
+        state.fitSongOnPage = settings.fitSongOnPage
+        state.songTooLongToFit = settings.fitSongOnPage && tooLongToFit
+        state.songColumns = settings.songColumns
+        state.compactSpacing = settings.compactSpacing
         state.fontStyle = settings.fontStyle
+        state.immersiveMode = settings.immersiveMode(isPlus: store.hasPro)
         state.pageTurnerMode = store.hasPro ? settings.pageTurnerMode : .off
+        state.pageTurnerNeedsPro = !store.hasPro && store.proAvailable && settings.pageTurnerMode != .off
 
         var autoscroll = self.autoscroll
         autoscroll.mode = settings.autoscrollMode
         autoscroll.buttonOpacity = settings.autoscrollButtonOpacity
-        autoscroll.hideSystemBars = settings.autoscrollHideSystemBars
         if autoscroll.mode == .followChords && !autoscroll.paused { autoscroll.followStatus = .following }
         state.autoscroll = autoscroll
 
@@ -153,6 +188,7 @@ public final class FakeTabViewModel: TabViewModeling {
         chords.pinnedInPortrait = settings.pinChords
         chords.pinnedInLandscape = settings.pinChordsInLandscape
         chords.pinnedColumns = settings.pinnedChordColumns
+        chords.pinnedRows = settings.pinnedChordRows
         let names = chordNames
         if instrument == .piano {
             chords.pinnedPianoChords = names.compactMap { SampleChords.pianoVoicings(chord: $0).first }
@@ -162,7 +198,6 @@ public final class FakeTabViewModel: TabViewModeling {
         var simplify = SimplifyChordsUiState()
         simplify.level = settings.chordSimplifyLevel
         simplify.customize = settings.chordSimplifyCustom
-        simplify.customization = settings.chordCustomization
         simplify.isPlus = store.hasPro
         simplify.proAvailable = store.proAvailable
         simplify.notation = settings.chordNotation
@@ -170,12 +205,13 @@ public final class FakeTabViewModel: TabViewModeling {
         state.chords = chords
 
         state.chordDetails = chordDetails
-        state.addToPlaylist = AddToPlaylistUiState(playlists: store.playlists, selected: store.playlists.first { $0.playlistId == selectedPlaylistId } ?? store.playlists.first)
+        state.playlistChecklist = store.checklist(store.playlists, tabIds: [tab.tabId])
+        state.tagChecklist = store.tagChecklist(tabIds: [tab.tabId])
         state.chordSequence = sequence
         state.calibration = calibration
         state.currentChord = (calibration?.eventIndex ?? currentChordIndex).flatMap { i in sequence.events.indices.contains(i) ? sequence.events[i] : nil }
         state.userMessage = userMessage
-        state.fillDerivedValues()
+        state.fillDerivedValues(customization: store.settings.chordCustomization)
         return state
     }
 
@@ -258,10 +294,14 @@ public final class FakeTabViewModel: TabViewModeling {
 
     public func sendFeedback(message: String, email: String?) { userMessage = UserMessage(.messageFeedbackSent) }
     public func onUserMessageShown() { userMessage = nil }
+    public func onPageTurnerNeedsPro() {
+        if userMessage == nil { userMessage = UserMessage(.messagePageTurnerProNeeded, action: .getPro, secondaryAction: .turnOffPageTurner) }
+    }
 
     public func onTransposeResetClick() { transpose = 0; refreshContent() }
     public func onTransposeUpClick() { transpose = transpose >= 11 ? -11 : transpose + 1; refreshContent() }
     public func onTransposeDownClick() { transpose = transpose <= -11 ? 11 : transpose - 1; refreshContent() }
+    public func onKeyChosen(steps: Int) { transpose = steps; refreshContent() }
     /// The fakes have every version from the start
     public func onVersionsOpened() {}
 
@@ -326,6 +366,7 @@ public final class FakeTabViewModel: TabViewModeling {
     public func onScreenShown() { store.tabScreens.insert(ObjectIdentifier(self)) }
     public func onScreenHidden() {
         store.tabScreens.remove(ObjectIdentifier(self))
+        autoscrollsAfterSignIn = false
         autoscroll.paused = true
     }
 
@@ -338,7 +379,15 @@ public final class FakeTabViewModel: TabViewModeling {
     public func onCastTranspose(halfSteps: Int) { if halfSteps > 0 { onTransposeUpClick() } else { onTransposeDownClick() } }
     public func onCastSimplify(enabled: Bool) { castSimplified = enabled }
     public func onCastZoom(bigger: Bool) {}
-    public func onAutoscrollModeChange(mode: AutoscrollMode) { store.settings.autoscrollMode = mode; autoscroll.paused = true }
+    public func onAutoscrollModeChange(mode: AutoscrollMode) {
+        if mode == .followChords && autoscroll.followChordsNeedsSignIn {
+            store.onSignedIn = { [store] in store.settings.autoscrollMode = mode }
+            askToSignIn("smart_scroll_sign_in_prompt")
+            return
+        }
+        store.settings.autoscrollMode = mode
+        autoscroll.paused = true
+    }
     public func startListening() {}
     public func stopListening() {}
 
@@ -350,6 +399,13 @@ public final class FakeTabViewModel: TabViewModeling {
     }
     public func onFollowPositionSet(eventIndex: Int) {
         if calibration != nil { moveCalibration(to: eventIndex) } else { currentChordIndex = eventIndex }
+    }
+
+    public func onFollowPositionTapped(eventIndex: Int, precision: SeekPrecision) {
+        onFollowPositionSet(eventIndex: eventIndex)
+        guard precision == .exact, !store.settings.chordFollowTapTipShown else { return }
+        store.settings.chordFollowTapTipShown = true
+        userMessage = UserMessage(.messageChordFollowTapTip)
     }
 
     public func onFollowVisibleRangeChanged(lastVisibleEventIndex: Int?) {}
@@ -364,8 +420,9 @@ public final class FakeTabViewModel: TabViewModeling {
             autoscroll.sliderPosition = before.sliderPosition
             transpose = before.transpose
             refreshContent()
-        // nothing on this screen posts it
-        case .undoDelete, .turnOffVolumeKeys: break
+        case .turnOffPageTurner: store.settings.pageTurnerMode = .off
+        // the screen opens the account and sign-in screens itself, and nothing on this screen posts the others
+        case .getPro, .undoDelete, .turnOffVolumeKeys: break
         }
     }
 
@@ -418,37 +475,96 @@ public final class FakeTabViewModel: TabViewModeling {
     }
 
     public func onRate(stars: Int) {
-        guard let tab, store.isSignedIn else { return }
-        store.ratings[tab.tabId] = min(max(stars, 1), 5)
+        guard let tab else { return }
+        let rate = { [store] in store.ratings[tab.tabId] = min(max(stars, 1), 5) }
+        if store.isSignedIn { return rate() }
+        store.onSignedIn = rate
+        askToSignIn("sign_in_prompt_rate")
+    }
+
+    /// Shows the popup asking to sign in with the string `prompt`; autoscroll waits meanwhile
+    private func askToSignIn(_ prompt: String) {
+        if !autoscroll.paused { autoscrollsAfterSignIn = true }
+        autoscroll.paused = true
+        signInPrompt = prompt
+    }
+
+    public func onSignInPromptClosed() {
+        signInPrompt = nil
+        if autoscrollsAfterSignIn { autoscroll.paused = false }
+        autoscrollsAfterSignIn = false
     }
 
     public func onSaveNote(text: String) {
         guard let tab else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         store.notes[tab.tabId] = trimmed.isEmpty ? nil : trimmed
+        if !store.isSignedIn && !trimmed.isEmpty && !store.savesNotesOnDevice { askToSignIn("sign_in_prompt_note") }
     }
+
+    public func onSaveNotesOnDevice() {
+        onSignInPromptClosed()
+        store.savesNotesOnDevice = true
+    }
+
+    public func onDeleteLeftoverNote() {}
 
     public func onRetryNote() {}
 
-    public func onAddPlaylistDialogPlaylistSelected(selection: Playlist) { selectedPlaylistId = selection.playlistId }
-
-    public func onAddToPlaylist() {
-        guard let tab, let target = state.addToPlaylist.selected else { return }
-        store.addEntry(playlistId: target.playlistId, tabId: tab.tabId, transpose: transpose)
-        userMessage = UserMessage(.messageSongsAddedToPlaylist, formatArgs: [target.title])
+    public func onPlaylistsChanged(add: [Playlist], remove: [Playlist]) {
+        guard let tab, !(add.isEmpty && remove.isEmpty) else { return }
+        userMessage = store.changePlaylists(songs: [(tabId: tab.tabId, transpose: transpose)], add: add, remove: remove)
     }
 
-    public func onCreatePlaylist(title: String, description: String) {
-        selectedPlaylistId = store.createPlaylist(title: title, description: description).playlistId
+    public func onTagsChanged(change: TagChange) {
+        if let tab { userMessage = store.changeTags(tabIds: [tab.tabId], change: change) }
     }
+
+    public func onCreatePlaylist(title: String, description: String) { store.createPlaylist(title: title, description: description) }
 
     /// Multiplies the current size by [zoomFactor], as `TabViewModel.onZoom` does, so the screen sends each event's change
     public func onZoom(zoomFactor: Double) {
-        fontSize = min(max(fontSize * zoomFactor, 8), 40)
+        zoom(to: shownFontSize * zoomFactor)
+    }
+
+    /// The size the tab is shown at: the one it fits on the page at, or the one zoomed to
+    private var shownFontSize: Double { store.settings.fitSongOnPage ? fittedFontSize ?? fontSize : fontSize }
+
+    /// Shows the text `size` big, and stops fitting songs on the page
+    private func zoom(to size: Double) {
+        fontSize = min(max(size, 8), 40)
+        onFitSongOnPageChange(fit: false)
+    }
+
+    public func onSongColumnsChange(columns: SongColumns) { store.settings.songColumns = columns }
+
+    public func onCompactSpacingChange(compact: Bool) { store.settings.compactSpacing = compact }
+
+    public func onFitSongOnPageChange(fit: Bool) {
+        store.settings.fitSongOnPage = fit
+        if !fit {
+            fittedFontSize = nil
+            tooLongToFit = false
+        }
+    }
+
+    public func onFitTextSize(fontSizeSp: Double?) {
+        guard store.settings.fitSongOnPage else { return }
+        fittedFontSize = fontSizeSp
+        tooLongToFit = fontSizeSp == nil
     }
 
     public func onZoomFinished() {
         store.settings.fontSizeSp = fontSize
+    }
+
+    public func onZoomReset() {
+        zoom(to: FakeTabViewModel.defaultFontSize)
+        onZoomFinished()
+    }
+
+    public func onKeyboardSpeedStep(faster: Bool) {
+        onAutoscrollSliderValueChange(newValue: ((autoscroll.sliderPosition * 50).rounded() + (faster ? 1 : -1)) / 50)
     }
 
     /// The chords' instrument: a Pro one falls back to guitar without Pro, as `TabViewModel.instrument` does
@@ -466,6 +582,7 @@ public final class FakeTabViewModel: TabViewModeling {
     }
 
     public func onFontStyleChange(style: FontStyle) { store.settings.fontStyle = style }
+    public func onViewModeChange(mode: TabViewMode) { store.settings.viewMode = mode }
 
     public func onInstrumentSelected(instrument: Instrument) {
         guard !instrument.isPlus || store.hasPro else { return }
@@ -484,6 +601,7 @@ public final class FakeTabViewModel: TabViewModeling {
         if landscape { store.settings.pinChordsInLandscape = pinChords } else { store.settings.pinChords = pinChords }
     }
     public func onPinnedChordColumnsChange(columns: Int) { store.settings.pinnedChordColumns = columns }
+    public func onPinnedChordRowsChange(rows: Int) { store.settings.pinnedChordRows = rows }
     public func onSimplifyOpened() {}
     public func onSimplifyLevelChange(level: Int) {
         store.settings.chordSimplifyLevel = min(max(level, 0), 4)

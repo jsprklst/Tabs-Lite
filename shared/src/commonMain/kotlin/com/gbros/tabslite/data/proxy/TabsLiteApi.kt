@@ -1,5 +1,6 @@
 package com.gbros.tabslite.data.proxy
 
+import com.gbros.tabslite.data.filter.SearchScope
 import com.gbros.tabslite.data.TABSLITE_ORIGIN
 import com.gbros.tabslite.data.servertypes.SearchRequestType
 import com.gbros.tabslite.data.tab.Tab
@@ -83,20 +84,40 @@ internal class TabsLiteApi(
         return SearchRequestType.fromFields(get(url(listOf("search"), *parameters.toTypedArray())))
     }
 
-    /** Up to 10 song or artist names to suggest for [query]; throws [IllegalArgumentException] if the answer can't be read */
-    suspend fun suggest(query: String): List<String> {
-        val suggestions = get(url(listOf("suggest"), "q" to query.encodeURLParameter()))["suggestions"] as? List<*>
+    /** Up to 10 song or artist names to suggest for [query], or only the ones of [scope]; throws [IllegalArgumentException] if the answer can't be read */
+    suspend fun suggest(query: String, scope: SearchScope? = null): List<String> {
+        val field = when (scope) {
+            null -> null
+            SearchScope.Song -> "song"
+            SearchScope.Artist -> "artist"
+            SearchScope.Lyrics -> throw IllegalArgumentException("Lyrics aren't suggested")
+        }
+        val suggestions = get(url(listOf("suggest"), *listOfNotNull("q" to query.encodeURLParameter(), field?.let { "field" to it }).toTypedArray()))["suggestions"] as? List<*>
             ?: throw IllegalArgumentException("Expected a list in 'suggestions' from tabslite.com")
         return suggestions.map { it as? String ?: throw IllegalArgumentException("Expected text in 'suggestions' from tabslite.com") }
     }
 
     /**
-     * The most viewed songs with versions of [kinds], most popular first, each with those versions; throws
+     * Page [page] (1-based) of the most viewed songs with versions of [kinds], most popular first, each with those versions; throws
      * [IllegalArgumentException] if the answer can't be read
      */
-    suspend fun top(kinds: Set<TabType>): List<List<Tab>> {
-        require(kinds.isNotEmpty()) { "Popular needs at least one tab type" }
-        return SearchRequestType.songsFromFields(get(url(listOf("top"), "kinds" to kindsParameter(kinds))).documents("songs"))
+    suspend fun top(kinds: Set<TabType>, page: Int): SearchRequestType = songList("top", kinds, page)
+
+    /**
+     * Page [page] (1-based) of the songs with versions of [kinds] submitted to Tabs Lite, latest first, each with those versions, newest
+     * first; throws [NotFoundException] if the API doesn't have the list yet, and [IllegalArgumentException] if the answer can't be read
+     */
+    suspend fun newlyAdded(kinds: Set<TabType>, page: Int): SearchRequestType = songList("new", kinds, page)
+
+    /** Page [page] (1-based) of the song list at [path], with versions of [kinds] */
+    private suspend fun songList(path: String, kinds: Set<TabType>, page: Int): SearchRequestType {
+        require(kinds.isNotEmpty()) { "A song list needs at least one tab type" }
+        val parameters = buildList {
+            add("kinds" to kindsParameter(kinds))
+            // left out for the first, so the CDN answers it from the same cache as older app versions
+            if (page > 1) add("page" to page.toString())
+        }
+        return SearchRequestType.fromFields(get(url(listOf(path), *parameters.toTypedArray())))
     }
 
     /** Counts one anonymous view of each song in [songIds] (1 to [MAX_VIEWS_PER_REQUEST], repeats allowed) */

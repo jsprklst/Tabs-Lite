@@ -19,6 +19,7 @@ import com.gbros.tabslite.data.inMemory
 import com.gbros.tabslite.platform.AndroidTabPdfWriter
 import com.gbros.tabslite.platform.AudioTrackOutput
 import com.gbros.tabslite.platform.ContentResolverDocumentFiles
+import com.gbros.tabslite.platform.ContentResolverDocumentFolders
 import com.gbros.tabslite.platform.EditionServices
 import com.gbros.tabslite.platform.MicrophoneAudioInput
 import com.gbros.tabslite.utilities.loadMicrophonePreferences
@@ -53,6 +54,8 @@ class AndroidAppContainer private constructor(
     accountFunctions = EditionServices.accountFunctions(),
     purchases = { scope -> EditionServices.purchases(context, scope) },
     remotePlaylists = EditionServices.remotePlaylists(),
+    remoteTags = EditionServices.remoteTags(),
+    remoteSavedSearches = EditionServices.remoteSavedSearches(),
     sponsorshipSource = EditionServices.sponsorships(),
     castTransport = EditionServices.castTransport(context, SettingsSavedTvs(SettingsRepository(database.dataAccess()))),
     castReceiverTransport = EditionServices.castReceiverTransport(context),
@@ -61,6 +64,7 @@ class AndroidAppContainer private constructor(
     storeReview = EditionServices.storeReview(context),
     network = AndroidNetworkConditions(context),
     documents = ContentResolverDocumentFiles(context.contentResolver),
+    folders = ContentResolverDocumentFolders(context.contentResolver),
     tabPdfWriter = AndroidTabPdfWriter,
     feedback = EditionServices.feedback(),
     newAudioInput = { MicrophoneAudioInput(context) },

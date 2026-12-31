@@ -49,7 +49,7 @@ fun TabShareDialogHost(
 ) {
     val context = LocalContext.current
     val app = context.appContainer
-    val viewModel = viewModel(key = "share-$tabId") { TabSharingViewModel(tabId, app.tabs, app.playlists, app.account) }
+    val viewModel = viewModel(key = "share-$tabId") { app.viewModels.tabSharing(tabId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(state.showsPeople) {
@@ -119,7 +119,10 @@ fun TabShareDialog(
                     onSendLink = onSendLink,
                     onGetPro = onGetPro,
                 )
-                state.message?.let { ErrorCard(stringResource(it.message.stringRes())) }
+                state.message?.let {
+                    val text = stringResource(it.message.stringRes())
+                    if (it.isError) ErrorCard(text) else Text(text)
+                }
                 if (state.showsPeople) {
                     HorizontalDivider()
                     PeopleWithAccess(

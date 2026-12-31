@@ -41,7 +41,24 @@ struct RootView: View {
                 }
             }
         }
+        // ⌘K searches too, as in many apps; ⌘F is the one listed (`AppCommands`)
+        .background {
+            Button(L.s("app_action_description_search")) { router.requestSearch() }
+                .keyboardShortcut("k", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .background {
+            KeyHolder(trigger: router.shownScreen, yields: true, isActive: !router.showsTab) { key in
+                // a sheet or menu over the screen closes by itself, and what's under it stays
+                guard key == .escape, KeyWindow.current?.rootViewController?.presentedViewController == nil else { return false }
+                router.escape()
+                return true
+            }
+            .accessibilityHidden(true)
+        }
         .environment(\.hasNewReviewResponse, !home.state.newResponses.isEmpty)
+        .environment(\.makeManageTags, { factory.manageTags() })
         .sheet(isPresented: Binding(get: { router.showingSettings }, set: { router.showingSettings = $0 }), onDismiss: { router.settingsPath = [] }) {
             SettingsSheet(home: home, factory: factory)
         }
@@ -57,6 +74,8 @@ struct RootView: View {
         .onAppear {
             if LaunchArguments.current.sheet == .cast { router.castPickerOpen = true }
         }
+        // last, so the settings sheet has it too
+        .environment(\.makeSignInPrompt, { factory.signInPrompt() })
     }
 
     /// Each tab's root screen, with what the TV shows under it while casting on an iOS whose tab bar has no accessory
@@ -188,6 +207,14 @@ private struct SettingsSheet: View {
                     RouteDestination(route: route, factory: factory).id(route)
                 }
         }
+        .background {
+            KeyHolder(trigger: router.settingsPath) { key in
+                guard key == .escape else { return false }
+                router.escape()
+                return true
+            }
+            .accessibilityHidden(true)
+        }
         .modifier(SignInNoticeModifier(inSettings: true))
         // a sheet doesn't follow the window when the theme changes while it's open
         .preferredColorScheme(home.state.appTheme.colorScheme)
@@ -217,27 +244,33 @@ struct RouteDestination: View {
         case .tab(let tabId, let invite):
             // a private tab opened from an invite link also gets the ViewModel to join it
             WithViewModel(make: { (factory.tab(tabId: tabId, openedWithInvite: invite != nil), invite.map { factory.join(target: .tab, id: tabId, secret: $0) }) }) { viewModels in
-                TabScreen(viewModel: viewModels.0, join: viewModels.1, makeSharing: { factory.tabSharing(tabId: $0) })
+                TabScreen(viewModel: viewModels.0, join: viewModels.1, makeSharing: { factory.tabSharing(tabId: $0) }, onDeleted: { router.close(route) })
             }
         case .playlistEntry(let entryId):
-            WithViewModel(make: { factory.playlistEntry(entryId: entryId) }) { TabScreen(viewModel: $0, makeSharing: { factory.tabSharing(tabId: $0) }) }
+            WithViewModel(make: { factory.playlistEntry(entryId: entryId) }) { viewModel in
+                TabScreen(viewModel: viewModel, makeSharing: { factory.tabSharing(tabId: $0) }, onDeleted: { router.close(route) })
+            }
         case .playlist(let playlistId):
             WithViewModel(make: { factory.playlist(playlistId: playlistId) }) { PlaylistScreen(viewModel: $0) }
         case .sharedPlaylist(let shareId, let invite):
             WithViewModel(make: { (factory.sharedPlaylist(shareId: shareId), invite.map { factory.join(target: .playlist, id: shareId, secret: $0) }) }) { viewModels in
                 SharedPlaylistScreen(viewModel: viewModels.0, join: viewModels.1)
             }
-        case .search(let query):
-            WithViewModel(make: { factory.search(query: query) }) { SearchResultsScreen(viewModel: $0, purpose: .search) }
-        case .artistSongs(let artistId):
-            WithViewModel(make: { factory.artistSongs(artistId: artistId) }) { SearchResultsScreen(viewModel: $0, purpose: .artist) }
+        case .search(let query, let tagIds, let recent):
+            WithViewModel(make: { factory.search(definition: SearchDefinition(query: query, tagIds: tagIds, recent: recent)) }) {
+                SearchResultsScreen(viewModel: $0, purpose: .search)
+            }
+        case .savedSearch(let id):
+            WithViewModel(make: { factory.savedSearch(id: id) }) { SearchResultsScreen(viewModel: $0, purpose: .search) }
+        case .artistSongs(let artistId, let artistName):
+            WithViewModel(make: { factory.artistSongs(artistId: artistId, artistName: artistName) }) { SearchResultsScreen(viewModel: $0, purpose: .artist) }
 
         case .songVersion(let songId, let type):
             WithViewModel(make: { factory.songVersions(songId: songId, type: type) }) { SongVersionScreen(viewModel: $0) }
-        case .createTab(let importUri, let songQuery):
-            WithViewModel(make: { factory.createTab(songId: nil, tabId: nil, editTabId: nil, editOwn: false, importFile: importUri, songQuery: songQuery) }) { CreateTabContentScreen(viewModel: $0) }
-        case .createTabContent(let songId, let tabId, let editTabId, let importUri, let editOwn, let review):
-            WithViewModel(make: { factory.createTab(songId: songId, tabId: tabId, editTabId: editTabId, editOwn: editOwn, importFile: importUri, songQuery: nil) }) { CreateTabContentScreen(viewModel: $0, openReview: review) }
+        case .createTab(let importUri, let songQuery, let draft):
+            WithViewModel(make: { factory.createTab(songId: nil, tabId: nil, editTabId: nil, editOwn: false, importFile: importUri, songQuery: songQuery, draft: draft) }) { CreateTabContentScreen(viewModel: $0) }
+        case .createTabContent(let songId, let tabId, let editTabId, let importUri, let editOwn, let review, let draft):
+            WithViewModel(make: { factory.createTab(songId: songId, tabId: tabId, editTabId: editTabId, editOwn: editOwn, importFile: importUri, songQuery: nil, draft: draft) }) { CreateTabContentScreen(viewModel: $0, openReview: review) }
         case .account:
             WithViewModel(make: { factory.account() }) { AccountScreen(viewModel: $0) }
         case .signIn:
@@ -246,6 +279,8 @@ struct RouteDestination: View {
             WithViewModel(make: { factory.advancedSettings() }) { AdvancedSettingsScreen(viewModel: $0) }
         case .reviewResponses:
             WithViewModel(make: { factory.reviewResponses() }) { ReviewResponsesScreen(viewModel: $0) }
+        case .drafts:
+            WithViewModel(make: { factory.drafts() }) { DraftsScreen(viewModel: $0) }
         case .tuningPicker(let instrument):
             WithViewModel(make: { factory.tuningPicker(instrument: instrument) }) { TuningPickerScreen(viewModel: $0) }
         }

@@ -73,6 +73,10 @@ public struct Tab: Identifiable, Hashable, Sendable {
     public static let statusPending = "pending"
     /// `Tab.STATUS_REJECTED`
     public static let statusRejected = "rejected"
+    /// `status` of a tab that was taken down, which only admins see
+    public static let statusTakedown = "takedown"
+    /// `Tab.STATUS_GONE`: the user's own tab, which isn't on the server any more
+    public static let statusGone = "gone"
 
     public init(tabId: String, songId: String = "", songName: String = "", artistName: String = "", artistId: String = "", type: String = "Chords", instrument: String = "", version: Int = 1, votes: Int = 0, rating: Double = 0, date: Int64 = 0, status: String = "approved", tonalityName: String = "", versionDescription: String = "", versionsCount: Int = 1, difficulty: String = "novice", tuning: String = "E A D G B E", capo: Int = 0, contributorUserId: String = "0", contributorUserName: String = "Unregistered", content: String = "", readers: [String] = []) {
         self.tabId = tabId
@@ -274,6 +278,16 @@ public enum SongGenre: String, CaseIterable, Hashable, Sendable {
 
 // MARK: - Tab content
 
+/// `data.tab.TabViewMode`: how much of a tab's content is shown
+public enum TabViewMode: CaseIterable, Hashable, Sendable {
+    /// Everything in the tab
+    case `default`
+    /// The lyrics and section names, without chords and tablature
+    case lyricsOnly
+    /// Each section's name and the chords it's played with, without lyrics and tablature
+    case chordMap
+}
+
 /// One block of tab content, as plain text with typed spans (the Kotlin `TabContentBlock`)
 public struct TabContentBlock: Hashable, Sendable {
     public var text: String
@@ -425,19 +439,28 @@ public enum SharedPlaylist {
     public static func link(shareId: String) -> String { "https://tabslite.com/playlist/" + shareId }
 }
 
-/// `com.gbros.tabslite.data.tab.TabLink`
-public enum TabLink {
-    public static func link(tabId: String) -> String { "https://tabslite.com/tab/" + tabId }
-    /// Bare numeric IDs from old links are Ultimate Guitar tabs, stored with a `7567-` prefix
-    public static func normalizeTabId(_ tabId: String) -> String {
-        !tabId.isEmpty && tabId.allSatisfy(\.isNumber) ? "7567-" + tabId : tabId
-    }
-}
-
 // MARK: - Settings
 
 /// `com.gbros.tabslite.ui.common.SortBy`
-public enum SortBy: String, CaseIterable, Hashable, Sendable { case dateAdded, name, artistName, popularity }
+public enum SortBy: String, CaseIterable, Hashable, Sendable {
+    case dateAdded, name, artistName, popularity
+    /// The songs last played longest ago first, which Popular can't be sorted by
+    case notPlayedRecently
+    /// The songs played the most times first, which Popular can't be sorted by
+    case mostPlayed
+    /// The songs last submitted to Tabs Lite first, which only Popular can be sorted by
+    case newlyAdded
+    /// The order the user put the songs in, which only a playlist's own screen can be sorted by
+    case playlistOrder
+
+    /// The ways Popular can be sorted
+    public static let forPopular: [SortBy] = [.newlyAdded, .name, .artistName, .popularity]
+
+    /// The ways Favorites can be sorted, with the ones that need a play history only while a play history is kept
+    public static func forFavorites(keepsPlayHistory: Bool) -> [SortBy] {
+        [.dateAdded, .name, .artistName, .popularity] + (keepsPlayHistory ? [.notPlayedRecently, .mostPlayed] : [])
+    }
+}
 
 /// `com.gbros.tabslite.ui.common.PlaylistsSortBy`
 public enum PlaylistsSortBy: String, CaseIterable, Hashable, Sendable { case name, dateAdded, dateModified }
@@ -448,14 +471,47 @@ public enum ThemeSelection: String, CaseIterable, Hashable, Sendable { case syst
 /// `com.gbros.tabslite.data.FontStyle`
 public enum FontStyle: String, CaseIterable, Hashable, Sendable { case mono, modern }
 
+/// `com.gbros.tabslite.data.SongColumns`: how many columns a song is shown in where there's room
+public enum SongColumns: CaseIterable, Hashable, Sendable {
+    case one, two, three
+    /// As many as suit the song
+    case auto
+
+    /// The most columns there are with it
+    public var most: Int {
+        switch self {
+        case .one: 1
+        case .two: 2
+        case .three, .auto: 3
+        }
+    }
+}
+
 /// `com.gbros.tabslite.data.AutoscrollMode`
 public enum AutoscrollMode: String, CaseIterable, Hashable, Sendable { case timed, followChords }
+
+/// `com.gbros.tabslite.audio.SeekPrecision`: how the player told chord following where they are: tapped the chord,
+/// tapped near it, or scrolled there
+public enum SeekPrecision: String, CaseIterable, Hashable, Sendable { case exact, near, scrolled }
 
 /// `com.gbros.tabslite.ui.tab.NoteState`: whether the user's note on a tab has loaded
 public enum NoteState: String, CaseIterable, Hashable, Sendable { case loading, loaded, failed }
 
+/// `com.gbros.tabslite.data.ImmersiveMode`: when the status bar and the toolbars are hidden on the tab screen
+public enum ImmersiveMode: String, CaseIterable, Hashable, Sendable {
+    case off, whileAutoscrolling, always
+
+    /// Whether choosing it needs Pro, as Kotlin's `needsPro`
+    public var needsPro: Bool { self == .always }
+}
+
 /// `com.gbros.tabslite.data.PageTurnerMode`
-public enum PageTurnerMode: String, CaseIterable, Hashable, Sendable { case off, autoscroll, pageDown, lineDown }
+public enum PageTurnerMode: String, CaseIterable, Hashable, Sendable {
+    case off, autoscroll, pageDown, lineDown
+
+    /// Whether choosing it needs Pro, as Kotlin's `needsPro`
+    public var needsPro: Bool { self == .pageDown || self == .lineDown }
+}
 
 /// `com.gbros.tabslite.data.chord.ChordNotation`
 public enum ChordNotation: String, CaseIterable, Hashable, Sendable {
@@ -507,12 +563,15 @@ public struct UserMessage: Hashable, Sendable, Identifiable {
     public var isError: Bool
     /// What the message's button does, or nil if it has none
     public var action: Action?
+    /// What a second button does, shown before the one for `action`; nil if there's only one
+    public var secondaryAction: Action?
     public var id: UUID
-    public init(_ message: MessageKey, formatArgs: [String] = [], isError: Bool = false, action: Action? = nil, id: UUID = UUID()) {
+    public init(_ message: MessageKey, formatArgs: [String] = [], isError: Bool = false, action: Action? = nil, secondaryAction: Action? = nil, id: UUID = UUID()) {
         self.message = message
         self.formatArgs = formatArgs
         self.isError = isError
         self.action = action
+        self.secondaryAction = secondaryAction
         self.id = id
     }
 
@@ -526,5 +585,9 @@ public struct UserMessage: Hashable, Sendable, Identifiable {
         case undoDelete
         /// Gives the volume keys back to the volume; Android only
         case turnOffVolumeKeys
+        /// Opens the account screen, to get Pro; the screen does it, not the ViewModel
+        case getPro
+        /// Has page turner presses do nothing
+        case turnOffPageTurner
     }
 }

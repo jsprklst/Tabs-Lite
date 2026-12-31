@@ -19,20 +19,27 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -43,7 +50,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.gbros.tabslite.R
+import com.gbros.tabslite.data.tab.DraftSummary
 import com.gbros.tabslite.data.tab.Tab
+import com.gbros.tabslite.ui.common.editedAgo
+import com.gbros.tabslite.ui.common.label
+import androidx.compose.material3.HorizontalDivider
 import com.gbros.tabslite.ui.common.difficultyLabel
 import com.gbros.tabslite.ui.common.versionMenuDetails
 import com.gbros.tabslite.ui.common.versionMenuTitle
@@ -55,14 +66,15 @@ import java.util.Locale
 private val ONE_ROW_WIDTH = 600.dp
 /** Between the header's buttons */
 private val CONTROLS_SPACING = 4.dp
+/** Between the tab's details */
+private const val DETAILS_SEPARATOR = " · "
 /** The narrowest the version menu gets, so a version's details and rating fit beside each other */
 private val VERSION_MENU_MIN_WIDTH = 280.dp
 
 /**
- * The tab's details and optional expandable description share a column, with the version picker
- * anchored at the top right regardless of the description's height. Controls are below on narrow screens.
+ * The tab's details on one line ([TabDetails]), with the [controls] and, at the right edge, the picker of the song's versions
+ * below, or beside it where it's wide, and then the [chips] ([HeaderControls]).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TabSummary(
     difficulty: String,
@@ -70,6 +82,8 @@ fun TabSummary(
     /** The capo fret, or 0 for no capo */
     capo: Int,
     key: String,
+    /** The key shown and the ones to choose from, in place of [key] and [capo]; null if the tab has no chords */
+    keyPicker: KeyPickerState? = null,
     version: Int,
     /** The ID of the tab shown, which is marked in the version menu */
     tabId: String,
@@ -78,6 +92,10 @@ fun TabSummary(
     /** [TabUiState.versionMarks] */
     versionMarks: Map<String, VersionMarks> = emptyMap(),
     onNavigateToTabById: (String) -> Unit,
+    /** [TabUiState.drafts] */
+    drafts: List<DraftSummary> = emptyList(),
+    /** Opens the editor for one of [drafts] */
+    onNavigateToDraft: (DraftSummary) -> Unit = {},
     /** The version menu opened */
     onVersionsOpened: () -> Unit = {},
     /** Whether to show the version picker and [controls]; a TV has them in its settings panel instead */
@@ -87,30 +105,30 @@ fun TabSummary(
     instrumentControl: (@Composable () -> Unit)? = null,
     /** Shown below the details on narrow screens and beside them on wide screens. */
     controls: @Composable () -> Unit = {},
+    /** The user's tags on the tab, and the chips to add a tag and a note; each is an item of its own */
+    chips: @Composable () -> Unit = {},
 ) {
-    val text = tabDetails(difficulty = difficulty, tuning = tuning, capo = capo, key = key)
     val details = @Composable { modifier: Modifier ->
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (description.isNotBlank()) {
-                TabDescription(text = description, key = tabId)
-            }
-            if (text.isNotEmpty()) {
-                Text(text = text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            if (description.isNotBlank()) TabDescription(text = description, key = tabId)
+            TabDetails(difficulty, tuning, capo, key, keyPicker, Modifier)
             if (showVersions) instrumentControl?.invoke()
         }
     }
     if (!showVersions) return details(Modifier)
 
     val versions = @Composable {
-        VersionPicker(version, tabId, versionGroups, versionMarks, onNavigateToTabById, onVersionsOpened)
+        VersionPicker(version, tabId, versionGroups, versionMarks, drafts, onNavigateToTabById, onNavigateToDraft, onVersionsOpened)
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (maxWidth >= ONE_ROW_WIDTH * LocalDensity.current.fontScale) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING)) {
-                Box(Modifier.weight(1f)) { details(Modifier) }
-                controls()
-                versions()
+            Column {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING)) {
+                    Box(Modifier.weight(1f)) { details(Modifier) }
+                    controls()
+                    versions()
+                }
+                HeaderControls(controls = {}, versions = {}, chips = chips)
             }
         } else {
             Column {
@@ -118,35 +136,139 @@ fun TabSummary(
                     Box(Modifier.weight(1f)) { details(Modifier) }
                     versions()
                 }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    controls()
-                }
+                HeaderControls(controls, {}, chips)
             }
         }
     }
 }
 
-/** The tab's difficulty, capo, key and tuning on one line, leaving out what isn't known and no capo; may be empty */
-@Composable
-private fun tabDetails(difficulty: String, tuning: String, capo: Int, key: String): String = listOfNotNull(
-    difficultyLabel(difficulty),
-    if (capo > 0) stringResource(R.string.song_version_capo, capo) else null,
-    if (key.isNotBlank()) stringResource(R.string.tab_key, key) else null,
-    tuning.ifBlank { null },
-).joinToString(" · ")
+/** The room above and below the chips; little, since it pushes the music down, and Compose widens where they take touches */
+private val CHIPS_PADDING = 2.dp
 
-/** A button with the version shown, which opens a menu of [versionGroups], each version with what sets it apart and its rating */
+/** Items on one row of [HeaderControls], which has [maxWidth] for them, [gap] apart */
+private class HeaderRow(private val maxWidth: Int, private val gap: Int) {
+    /** The items, from the start of the row */
+    val items = mutableListOf<Placeable>()
+
+    /** How wide the items are together */
+    var width = 0
+        private set
+
+    /** The height of the tallest item, or 0 without any */
+    val height: Int get() = items.maxOfOrNull { it.height } ?: 0
+
+    /** Whether there's room for an item [itemWidth] wide */
+    fun fits(itemWidth: Int): Boolean = (if (items.isEmpty()) 0 else width + gap) + itemWidth <= maxWidth
+
+    /** Puts [item] at the end */
+    fun add(item: Placeable) {
+        width += item.width + if (items.isEmpty()) 0 else gap
+        items += item
+    }
+}
+
+/**
+ * The [controls], the picker of [versions] at the end of their row, and the [chips] on the rows below. A picker that doesn't
+ * fit beside the controls shares the chips' first row, rather than taking one of its own.
+ */
+@Composable
+private fun HeaderControls(controls: @Composable () -> Unit, versions: @Composable () -> Unit, chips: @Composable () -> Unit) {
+    Layout(contents = listOf(controls, versions, chips), modifier = Modifier.fillMaxWidth()) { (controlItems, versionItems, chipItems), constraints ->
+        val fullWidth = constraints.maxWidth
+        val gap = CONTROLS_SPACING.roundToPx()
+        val chipsPadding = CHIPS_PADDING.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val version = versionItems.firstOrNull()?.measure(loose)
+
+        /** The rows of [items], going on from [first] */
+        fun rows(items: List<Measurable>, first: HeaderRow): List<HeaderRow> {
+            val rows = mutableListOf(first)
+            for (item in items) {
+                val placeable = item.measure(loose)
+                if (!rows.last().fits(placeable.width)) rows += HeaderRow(fullWidth, gap)
+                rows.last().add(placeable)
+            }
+            return rows
+        }
+
+        val controlRows = rows(controlItems, HeaderRow(fullWidth, gap)).filter { it.items.isNotEmpty() }
+        val versionBesideControls = version != null && controlRows.lastOrNull()?.fits(version.width) == true
+        val versionWithChips = version?.takeUnless { versionBesideControls }
+        val chipRows = rows(chipItems, HeaderRow(fullWidth - (versionWithChips?.let { it.width + gap } ?: 0), gap))
+            .filterIndexed { i, row -> row.items.isNotEmpty() || (i == 0 && versionWithChips != null) }
+
+        /** Each row with its top and height, and the version picker if it's at the row's end */
+        class PlacedRow(val row: HeaderRow, val version: Placeable?, val top: Int, val height: Int)
+
+        var y = 0
+        val placed = mutableListOf<PlacedRow>()
+        for ((i, row) in controlRows.withIndex()) {
+            val atEnd = version?.takeIf { versionBesideControls && i == controlRows.lastIndex }
+            val height = maxOf(row.height, atEnd?.height ?: 0)
+            placed += PlacedRow(row, atEnd, y, height)
+            y += height
+        }
+        if (chipRows.isNotEmpty()) y += chipsPadding
+        for ((i, row) in chipRows.withIndex()) {
+            if (i > 0) y += gap
+            val atEnd = versionWithChips?.takeIf { i == 0 }
+            val height = maxOf(row.height, atEnd?.height ?: 0)
+            placed += PlacedRow(row, atEnd, y, height)
+            y += height
+        }
+        if (chipRows.isNotEmpty()) y += chipsPadding
+
+        layout(fullWidth, y) {
+            for (line in placed) {
+                var x = 0
+                for (item in line.row.items) {
+                    item.placeRelative(x, line.top + (line.height - item.height) / 2)
+                    x += item.width + gap
+                }
+                line.version?.let { it.placeRelative(fullWidth - it.width, line.top + (line.height - it.height) / 2) }
+            }
+        }
+    }
+}
+
+/** The tab's difficulty, capo, key and tuning on one line if they fit, leaving out what isn't known and no capo; may be empty */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TabDetails(difficulty: String, tuning: String, capo: Int, key: String, keyPicker: KeyPickerState?, modifier: Modifier) {
+    val before = listOfNotNull(
+        difficultyLabel(difficulty),
+        if (keyPicker == null && capo > 0) stringResource(R.string.song_version_capo, capo) else null,
+        if (keyPicker == null && key.isNotBlank()) stringResource(R.string.tab_key, key) else null,
+    )
+    val picker = keyPicker?.takeIf { it.summary().isNotEmpty() }
+    val after = listOfNotNull(tuning.ifBlank { null })
+    CompositionLocalProvider(
+        LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+        LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        if (picker == null) {
+            val text = (before + after).joinToString(DETAILS_SEPARATOR)
+            if (text.isNotEmpty()) Text(text, modifier = modifier)
+        } else {
+            FlowRow(itemVerticalAlignment = Alignment.CenterVertically, modifier = modifier) {
+                if (before.isNotEmpty()) Text(before.joinToString(DETAILS_SEPARATOR, postfix = DETAILS_SEPARATOR))
+                KeyPicker(picker)
+                if (after.isNotEmpty()) Text(after.joinToString(DETAILS_SEPARATOR, prefix = DETAILS_SEPARATOR))
+            }
+        }
+    }
+}
+
+/** A button with the version shown, which opens a menu of [versionGroups], each version with what sets it apart and its rating, after the user's [drafts] for the song */
 @Composable
 private fun VersionPicker(
     version: Int,
     tabId: String,
     versionGroups: List<VersionGroup>,
     versionMarks: Map<String, VersionMarks>,
+    drafts: List<DraftSummary>,
     onNavigateToTabById: (String) -> Unit,
+    onNavigateToDraft: (DraftSummary) -> Unit,
     onOpened: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -156,12 +278,25 @@ private fun VersionPicker(
                 expanded = true
                 onOpened()
             },
-            contentPadding = PaddingValues(start = 12.dp, end = 8.dp),
+            contentPadding = PaddingValues(start = 10.dp, end = 6.dp),
         ) {
             Text(stringResource(R.string.tab_version_number, version), maxLines = 1)
             Icon(Icons.Default.ArrowDropDown, contentDescription = stringResource(R.string.tab_tv_versions))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            // first, since the versions can take more than the screen's height
+            drafts.forEach { draft ->
+                DropdownMenuItem(
+                    text = { DraftOption(draft) },
+                    leadingIcon = { Icon(Icons.Default.EditNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    onClick = {
+                        expanded = false
+                        onNavigateToDraft(draft)
+                    },
+                    modifier = Modifier.widthIn(min = VERSION_MENU_MIN_WIDTH),
+                )
+            }
+            if (drafts.isNotEmpty()) HorizontalDivider()
             VersionGroups(versionGroups, Modifier.widthIn(min = VERSION_MENU_MIN_WIDTH)) { option ->
                 val current = option.tabId == tabId
                 DropdownMenuItem(
@@ -176,6 +311,18 @@ private fun VersionPicker(
                     modifier = Modifier.widthIn(min = VERSION_MENU_MIN_WIDTH),
                 )
             }
+        }
+    }
+}
+
+/** What the version menu says about [draft]: that it's a draft, what of, and when it was last edited */
+@Composable
+private fun DraftOption(draft: DraftSummary) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text("${stringResource(R.string.label_draft)} · ${draft.kind.label()}")
+        val details = draft.editedAgo() ?: draft.firstLine
+        if (details.isNotBlank()) {
+            Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

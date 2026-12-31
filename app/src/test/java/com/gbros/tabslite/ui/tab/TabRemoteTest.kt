@@ -15,6 +15,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.gbros.tabslite.data.SongColumns
 import com.gbros.tabslite.data.cast.CastTvMessage
 import com.gbros.tabslite.data.tab.Tab
 import com.gbros.tabslite.ui.theme.AppTheme
@@ -37,6 +39,25 @@ class TabRemoteTest {
     /** What the remote asked for, in words, oldest first */
     private val asked = mutableListOf<String>()
 
+    /** Writes what's asked for in [asked] */
+    private val actions = object : TabRemoteActions, TabActions, TabChordActions {
+        override fun onCastAutoscroll(running: Boolean) {
+            asked += "play $running"
+        }
+
+        override fun onCastScrollPage(forward: Boolean) {
+            asked += "page $forward"
+        }
+
+        override fun onUseFlatsToggled(useFlats: Boolean, from: UseFlatsToggleLocation) {
+            asked += "flats $useFlats"
+        }
+
+        override fun onFavoriteButtonClick() {
+            asked += "favorite"
+        }
+    }
+
     /**
      * Shows the remote for [tab], in a playlist with a next song, with the TV showing [tv] (null while waiting for
      * it), pulled up if [expanded]
@@ -45,21 +66,20 @@ class TabRemoteTest {
         tv: CastTvMessage.State? = CastTvMessage.State(tabId = "1", title = "Wonderwall", transpose = 2, useFlats = true, chords = listOf("G", "C"), autoscrollSpeed = 0.5f),
         tab: Tab = Tab("1", songName = "Wonderwall"),
         expanded: Boolean = true,
+        chords: TabChordsUiState = TabChordsUiState(),
+        songColumns: SongColumns = SongColumns.One,
     ) {
         compose.setContent {
             var open by remember { mutableStateOf(expanded) }
             AppTheme {
                 TabRemoteSheet(
-                    state = TabUiState(tab = tab, playlist = TabPlaylistUiState(title = "Campfire", nextEntryId = 2)),
+                    state = TabUiState(tab = tab, playlist = TabPlaylistUiState(title = "Campfire", nextEntryId = 2), chords = chords, songColumns = songColumns),
                     remote = TabRemoteUiState(tvName = "Den", tv = tv),
-                    actions = TabRemoteActions(
-                        onStop = {}, onPlayPause = { asked += "play $it" }, onPage = { asked += "page $it" }, onTranspose = {}, onSimplify = {},
-                        onUseFlats = { asked += "flats $it" },
-                        onZoom = {}, onSpeed = {}, onRetry = {},
-                    ),
+                    actions = actions,
                     expanded = open,
                     onExpandedChange = { open = it },
-                    menu = TabRemoteMenuActions(onFavorite = { asked += "favorite" }),
+                    tabActions = actions,
+                    chordActions = actions,
                 )
             }
         }
@@ -123,7 +143,7 @@ class TabRemoteTest {
     fun favoritesAndPlaylistsAreInTheMenu() {
         show()
         compose.onNodeWithContentDescription("More").performClick()
-        compose.onNodeWithText("Add to playlist").assertIsDisplayed()
+        compose.onNodeWithText("Playlists").assertIsDisplayed()
         compose.onNodeWithText("Add to favorites").performClick()
         assertEquals(listOf("favorite"), asked)
     }
@@ -168,5 +188,23 @@ class TabRemoteTest {
         // it scrolls, and starts with what's most used
         compose.onNodeWithContentDescription("Page down").assertExists()
         compose.onNodeWithText("Transpose").assertIsDisplayed()
+    }
+
+    /** How far the remote is from the left of the screen */
+    private fun remoteLeft() = compose.onNodeWithContentDescription("Position in the tab", useUnmergedTree = true).getUnclippedBoundsInRoot().left
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun itLeavesTheChordsBesideColumnsInViewOnATabletInPortrait() {
+        show(chords = TabChordsUiState(pinnedInPortrait = true), songColumns = SongColumns.Two)
+        // at the start, as the chords are at the end
+        assertEquals(16.dp, remoteLeft())
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun itIsAtTheEndOnATabletWhenTheChordsAreAcrossTheTop() {
+        show(chords = TabChordsUiState(pinnedInPortrait = true), songColumns = SongColumns.One)
+        assertTrue(remoteLeft() > 100.dp)
     }
 }

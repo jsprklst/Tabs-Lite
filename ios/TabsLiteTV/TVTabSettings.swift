@@ -9,13 +9,13 @@ struct TVTabSettings: View {
     let onOpen: (TVRoute) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var reporting = false
+    /// Whether the keys to choose from are listed, so they aren't in the way of the remote until asked for
+    @State private var showingKeys = false
     /// The sections of versions the user opened or closed; the others are open only if they're the first, the kind of the tab shown
     @State private var changedVersionGroups: [NewTabKind: Bool] = [:]
 
     private var state: TabUiState { viewModel.state }
 
-    /// How far one press moves the speed, on its slider of 0 to 1
-    private static let speedStep = 0.1
     private static let zoomStep = 1.1
 
     var body: some View {
@@ -29,6 +29,7 @@ struct TVTabSettings: View {
                         get: { state.fontStyle == .mono },
                         set: { viewModel.onFontStyleChange(style: $0 ? .mono : .modern) }
                     ))
+                    Toggle(L.s("tab_compact_spacing"), isOn: Binding(get: { state.compactSpacing }, set: { viewModel.onCompactSpacingChange(compact: $0) }))
                     if state.showRating { rating }
                     if let tab = state.tab, !tab.artistId.isEmpty {
                         Button {
@@ -70,6 +71,7 @@ struct TVTabSettings: View {
                 lessLabel: L.s("tab_remote_transpose_down"), moreLabel: L.s("tab_remote_transpose_up"),
                 onLess: { viewModel.onTransposeDownClick() }, onMore: { viewModel.onTransposeUpClick() }
             )
+            if let picker = KeyPickerState(state), !picker.choices.isEmpty { easierKeys(picker) }
         }
         TVStepper(
             label: L.s("tab_remote_text_size"), value: "\(Int(state.fontSizeSp.rounded()))",
@@ -77,10 +79,28 @@ struct TVTabSettings: View {
             onLess: { zoom(1 / Self.zoomStep) }, onMore: { zoom(Self.zoomStep) }
         )
         TVStepper(
-            label: L.s("tab_remote_speed_label"), value: "\(Int((state.autoscroll.sliderPosition * 10).rounded()))",
+            label: L.s("tab_remote_speed_label"), value: (state.autoscroll.sliderPosition * 10).formatted(.number.precision(.fractionLength(1))),
             lessLabel: L.s("tab_remote_speed_slower"), moreLabel: L.s("tab_remote_speed_faster"),
-            onLess: { changeSpeed(by: -Self.speedStep) }, onMore: { changeSpeed(by: Self.speedStep) }
+            onLess: { viewModel.onKeyboardSpeedStep(faster: false) }, onMore: { viewModel.onKeyboardSpeedStep(faster: true) }
         )
+        // its steps are small, so holding a button keeps going
+        .buttonRepeatBehavior(.enabled)
+    }
+
+    @ViewBuilder private func easierKeys(_ picker: KeyPickerState) -> some View {
+        Button { showingKeys.toggle() } label: {
+            HStack {
+                Text(L.s("tab_easier_keys"))
+                Spacer()
+                Image(systemName: showingKeys ? "chevron.up" : "chevron.down")
+            }
+        }
+        if showingKeys {
+            ForEach(picker.choices, id: \.self) { choice in
+                Button { viewModel.onKeyChosen(steps: choice.transpose) } label: { KeyChoiceLabel(picker: picker, choice: choice) }
+                    .accessibilityAddTraits(choice.isSameKey(as: picker.keys.current) ? .isSelected : [])
+            }
+        }
     }
 
     @ViewBuilder private var chordSettings: some View {
@@ -106,15 +126,15 @@ struct TVTabSettings: View {
                 // major chords are always kept
                 ForEach(ChordQuality.allCases.filter { $0 != .major }, id: \.self) { quality in
                     Toggle(simplify.notation.display("C" + quality.suffix), isOn: Binding(
-                        get: { simplify.customization.keeps(quality, level: simplify.level) },
+                        get: { simplify.kept.contains(quality) },
                         set: { viewModel.onSimplifyQualityToggled(quality: quality, keep: $0) }
                     ))
                 }
-                Toggle(isOn: Binding(get: { simplify.customization.keepBass ?? (simplify.level >= 3) }, set: { viewModel.onSimplifyKeepBassToggled(keep: $0) })) {
+                Toggle(isOn: Binding(get: { simplify.keepsBass }, set: { viewModel.onSimplifyKeepBassToggled(keep: $0) })) {
                     Text(L.styled("simplify_keep_bass"))
                 }
                 Toggle(L.s("simplify_keep_repeats"), isOn: Binding(
-                    get: { simplify.customization.keepsRepeats(level: simplify.level) },
+                    get: { simplify.keepsRepeats },
                     set: { viewModel.onSimplifyKeepRepeatsToggled(keep: $0) }
                 ))
             }
@@ -194,10 +214,6 @@ struct TVTabSettings: View {
         viewModel.onZoomFinished()
     }
 
-    private func changeSpeed(by step: Double) {
-        viewModel.onAutoscrollSliderValueChange(newValue: min(max(state.autoscroll.sliderPosition + step, 0), 1))
-        viewModel.onAutoscrollSliderValueChangeFinished()
-    }
 }
 
 /// The instrument, tuning, flats and names of the chords. Picking a Pro instrument or tuning without Pro says so and offers `onGetPro`;
@@ -306,7 +322,7 @@ private struct TVStepper: View {
             Text(label)
             Spacer()
             Button(action: onLess) { Image(systemName: "minus") }.accessibilityLabel(lessLabel)
-            Text(value).monospacedDigit().frame(minWidth: 70)
+            Text(value).monospacedDigit().frame(minWidth: 90)
             Button(action: onMore) { Image(systemName: "plus") }.accessibilityLabel(moreLabel)
         }
         .focusSection()

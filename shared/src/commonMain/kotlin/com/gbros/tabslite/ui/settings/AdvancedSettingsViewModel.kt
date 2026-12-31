@@ -2,14 +2,19 @@ package com.gbros.tabslite.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gbros.tabslite.data.AccountAction
+import com.gbros.tabslite.data.AccountActions
 import com.gbros.tabslite.data.AccountRepository
 import com.gbros.tabslite.data.AutoscrollMode
+import com.gbros.tabslite.data.ImmersiveMode
 import com.gbros.tabslite.data.PageTurnerMode
 import com.gbros.tabslite.data.Settings
 import com.gbros.tabslite.data.SettingsRepository
 import com.gbros.tabslite.data.ThemeSelection
 import com.gbros.tabslite.data.chord.ChordNotation
+import com.gbros.tabslite.data.history.PlayHistoryRepository
 import com.gbros.tabslite.utilities.UsageMetrics
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -28,13 +33,13 @@ data class AdvancedSettingsUiState(
     /** From 0 to 1. A Tabs Lite Pro setting, so it's the default without Pro. */
     val autoscrollButtonOpacity: Float = Settings().autoscrollButtonOpacity,
 
-    /** A Tabs Lite Pro setting, so it's false without Pro */
-    val autoscrollHideSystemBars: Boolean = false,
+    /** When the system bars are hidden on the tab screen; the default if the mode chosen needs Pro and there's none */
+    val immersiveMode: ImmersiveMode = Settings().immersiveMode,
 
     /** Whether the volume keys change the autoscroll speed while autoscroll runs */
     val volumeKeysSetSpeed: Boolean = Settings().volumeKeysSetSpeed,
 
-    /** Page turners are a Tabs Lite Pro feature, so this is [PageTurnerMode.Off] without Pro. */
+    /** The mode chosen, even without Pro, where a page turner press only says it needs Pro (unless this is Off) */
     val pageTurnerMode: PageTurnerMode = Settings().pageTurnerMode,
     /** Whether the signed in account has Tabs Lite Pro now, which the Pro settings need */
     val isPlus: Boolean = false,
@@ -50,9 +55,17 @@ data class AdvancedSettingsUiState(
     /** Whether an admin's account does what only admins can, rather than working like anyone's */
     val adminMode: Boolean = false,
     val adaptiveAutoscroll: Boolean = Settings().adaptiveAutoscroll,
+    /** Whether the tabs opened and played are remembered on this device */
+    val keepPlayHistory: Boolean = Settings().keepPlayHistory,
+    /** Whether there is a play history to clear */
+    val hasPlayHistory: Boolean = false,
+    /** Whether the user, signed out, turned Smart Scroll on, so the screen asks them to sign in; cleared with [AdvancedSettingsViewModel.onSignInPromptClosed] */
+    val asksToSignIn: Boolean = false,
 ) {
-    /** Whether the Pro settings (autoscroll button opacity, hiding the system bars and page turner) are shown, locked or not */
+    /** Whether the Pro settings (autoscroll button opacity and page turner) are shown, locked or not */
     val showProSettings: Boolean get() = proAvailable
+    /** The immersive modes offered, locked or not; an edition without Pro leaves out those that need it */
+    val immersiveModes: List<ImmersiveMode> get() = ImmersiveMode.entries.filter { proAvailable || !it.needsPro }
     /** Whether Smart Scroll is shown, locked until sign-in or not; an edition without accounts hides it */
     val showSmartScroll: Boolean get() = accountsAvailable
 }
@@ -63,24 +76,39 @@ class AdvancedSettingsViewModel(
     private val settings: SettingsRepository,
     /** The signed in account, for its Pro status, and whether this edition has Pro */
     private val account: AccountRepository,
+    /** The history that can be cleared here */
+    private val playHistory: PlayHistoryRepository,
+    /** Turns Smart Scroll on once the user has signed in for it */
+    private val accountActions: AccountActions,
 ) : ViewModel() {
+    /** [AdvancedSettingsUiState.asksToSignIn] */
+    private val asksToSignIn = MutableStateFlow(false)
+
     /** What the advanced settings screen shows */
-    val state: StateFlow<AdvancedSettingsUiState> = combine(settings.settings, account.isPlus, account.signedInUid, account.hasAdminRole) { settings, isPlus, uid, hasAdminRole ->
+    val state: StateFlow<AdvancedSettingsUiState> = combine(
+        settings.settings,
+        combine(account.isPlus, account.signedInUid, account.hasAdminRole, ::Triple),
+        playHistory.hasHistory,
+        asksToSignIn,
+    ) { settings, (isPlus, uid, hasAdminRole), hasPlayHistory, asksToSignIn ->
         AdvancedSettingsUiState(
             appTheme = settings.appTheme,
             autoscrollMode = if (uid != null) settings.autoscrollMode else AutoscrollMode.Timed,
             adaptiveAutoscroll = settings.adaptiveAutoscroll,
             signedIn = uid != null,
             autoscrollButtonOpacity = settings.autoscrollButtonOpacity(isPlus),
-            autoscrollHideSystemBars = settings.autoscrollHideSystemBars(isPlus),
+            immersiveMode = settings.immersiveMode(isPlus),
             volumeKeysSetSpeed = settings.volumeKeysSetSpeed,
-            pageTurnerMode = if (isPlus) settings.pageTurnerMode else PageTurnerMode.Off,
+            pageTurnerMode = settings.pageTurnerMode,
             isPlus = isPlus,
             proAvailable = account.proAvailable,
             accountsAvailable = account.accountsAvailable,
             chordNotation = settings.chordNotation,
             showAdminMode = hasAdminRole,
             adminMode = hasAdminRole && settings.adminMode,
+            keepPlayHistory = settings.keepPlayHistory,
+            hasPlayHistory = hasPlayHistory,
+            asksToSignIn = asksToSignIn,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdvancedSettingsUiState(proAvailable = account.proAvailable, accountsAvailable = account.accountsAvailable))
 
@@ -89,15 +117,25 @@ class AdvancedSettingsViewModel(
         viewModelScope.launch { settings.setAppTheme(theme) }
     }
 
-    /** Saves how autoscroll moves through a tab; ignored while signed out */
+    /** Saves how autoscroll moves through a tab; while signed out, turning Smart Scroll on asks to sign in, and it's on once they have */
     fun setAutoscrollMode(mode: AutoscrollMode) {
-        if (account.signedInUid.value == null) return
+        if (account.signedInUid.value == null) {
+            if (mode != AutoscrollMode.FollowChords) return
+            accountActions.ask(AccountAction.UseSmartScroll)
+            asksToSignIn.value = true
+            return
+        }
         viewModelScope.launch { settings.setAutoscrollMode(mode) }
         UsageMetrics.tabAutoscrollModeChanged(mode)
     }
 
     fun setAdaptiveAutoscroll(on: Boolean) {
         viewModelScope.launch { settings.setAdaptiveAutoscroll(on) }
+    }
+
+    /** The popup asking to sign in was closed, or the user signed in */
+    fun onSignInPromptClosed() {
+        asksToSignIn.value = false
     }
 
     /** Ignored without Pro */
@@ -107,11 +145,11 @@ class AdvancedSettingsViewModel(
         account.onProFeatureUsed()
     }
 
-    /** Ignored without Pro */
-    fun setAutoscrollHideSystemBars(hide: Boolean) {
-        if (!account.isPlus.value) return
-        viewModelScope.launch { settings.setAutoscrollHideSystemBars(hide) }
-        account.onProFeatureUsed()
+    /** Saves when the system bars are hidden on the tab screen; ignored without Pro for a mode that [ImmersiveMode.needsPro] */
+    fun setImmersiveMode(mode: ImmersiveMode) {
+        if (mode.needsPro && !account.isPlus.value) return
+        viewModelScope.launch { settings.setImmersiveMode(mode) }
+        if (mode.needsPro) account.onProFeatureUsed()
     }
 
     /** Saves whether the volume keys change the autoscroll speed while autoscroll runs */
@@ -119,17 +157,28 @@ class AdvancedSettingsViewModel(
         viewModelScope.launch { settings.setVolumeKeysSetSpeed(on) }
     }
 
-    /** Ignored without Pro */
+    /** Saves what a page turner press does; without Pro, ignored for modes that are [PageTurnerMode.needsPro] */
     fun setPageTurnerMode(mode: PageTurnerMode) {
-        if (!account.isPlus.value) return
+        val isPlus = account.isPlus.value
+        if (!isPlus && mode.needsPro) return
         viewModelScope.launch { settings.setPageTurnerMode(mode) }
-        account.onProFeatureUsed()
+        if (isPlus) account.onProFeatureUsed()
     }
 
     /** Turns admin mode on or off; ignored unless the account is an admin */
     fun setAdminMode(on: Boolean) {
         if (!account.hasAdminRole.value) return
         viewModelScope.launch { settings.setAdminMode(on) }
+    }
+
+    /** Starts or stops remembering which tabs are opened and played; what's remembered already stays */
+    fun setKeepPlayHistory(on: Boolean) {
+        viewModelScope.launch { settings.setKeepPlayHistory(on) }
+    }
+
+    /** Forgets every tab that was opened and played */
+    fun clearPlayHistory() {
+        viewModelScope.launch { playHistory.clear() }
     }
 
     /** Saves how chord and note names are written */

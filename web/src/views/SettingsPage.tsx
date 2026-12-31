@@ -10,6 +10,7 @@ import { usePreferences } from '../store/settings';
 import { ChordInstrumentPicker } from './components/ChordInstrumentPicker';
 import { FeedbackButton } from './components/Feedback';
 import { exportLibrary } from './components/exportLibrary';
+import { confirmClearHistory, setKeepPlayHistory } from './components/playHistoryDialogs';
 import { IosInstallSteps } from './components/InstallOffer';
 import { ProBadge } from './components/ProBadge';
 import { Switch } from './components/Switch';
@@ -48,6 +49,18 @@ export function SettingsPage() {
             ['monospace', 'Monospace (columns line up)'],
           ]}
           onChange={(fontStyle) => set({ fontStyle })}
+        />
+      </fieldset>
+      <fieldset>
+        <legend>Tab spacing</legend>
+        <Choice
+          name="spacing"
+          value={prefs.compactSpacing ? 'compact' : 'normal'}
+          options={[
+            ['normal', 'Normal'],
+            ['compact', 'Compact (fits more of a song on the screen)'],
+          ]}
+          onChange={(spacing) => set({ compactSpacing: spacing === 'compact' })}
         />
       </fieldset>
       <fieldset>
@@ -105,13 +118,24 @@ export function SettingsPage() {
           onChange={(chordNotation) => set({ chordNotation })}
         />
       </fieldset>
+      <fieldset>
+        <legend>Play history</legend>
+        <label class="setting-row">
+          <span>Keep play history</span>
+          <Switch checked={prefs.keepPlayHistory} onChange={setKeepPlayHistory} />
+        </label>
+        <p class="hint">Remember which songs you open and play, so you can find them again. Your history stays {inThisPlace()}.</p>
+        <button type="button" onClick={() => void confirmClearHistory()}>
+          Clear play history
+        </button>
+      </fieldset>
       <InstallSettings isPlus={isPlus} />
       <OfflineSettings />
       <fieldset>
         <legend>Backup</legend>
-        <p class="hint">Favorites and playlists are stored {inThisPlace()}. Export them to keep a copy or move them to the app.</p>
+        <p class="hint">Favorites, playlists, tags and saved searches are stored {inThisPlace()}. Export them to keep a copy or move them to the app.</p>
         <button type="button" onClick={() => void exportLibrary()}>
-          Export playlists
+          Export backup
         </button>
         <a href="/playlists">Import…</a>
       </fieldset>
@@ -191,7 +215,7 @@ function OfflineSettings() {
     <fieldset>
       <legend>Offline</legend>
       <p>
-        Tabs in your favorites and playlists are saved on this device so they open without a connection, along with chord
+        Tabs in your favorites, playlists and tags are saved on this device so they open without a connection, along with chord
         diagrams for your instrument and the last {MAX_OTHER_TABS} other tabs you opened.
       </p>
       {saved !== null && <p>{saved === 1 ? '1 tab is' : `${saved} tabs are`} saved on this device.</p>}

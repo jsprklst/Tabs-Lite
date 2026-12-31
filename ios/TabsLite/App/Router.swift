@@ -14,20 +14,24 @@ enum Route: Hashable {
     /// `SharedPlaylistRoute(shareId, invite)`, opened by `https://tabslite.com/playlist/{shareId}`, or with
     /// `?invite={secret}` by an invite link to a playlist shared with people
     case sharedPlaylist(shareId: String, invite: String? = nil)
-    /// `SearchRoute(query)`
-    case search(query: String)
-    /// `ArtistSongsRoute(artistId)`
-    case artistSongs(artistId: String)
+    /// `SearchRoute(query, tagIds, recent)`: only of songs with all the tags `tagIds`, if there are any, and that were
+    /// opened or played here if `recent` says so
+    case search(query: String, tagIds: Set<Int> = [], recent: Recent? = nil)
+    /// `SavedSearchRoute(id)`
+    case savedSearch(id: Int)
+    /// `ArtistSongsRoute(artistId, artistName)`: the search field starts with a search for `artistName`, which a link doesn't have
+    case artistSongs(artistId: String, artistName: String = "")
 
     /// `SongVersionRoute(songId, type)`
     case songVersion(songId: String, type: TabType?)
     /// `CreateTabContentRoute(importUri, songQuery)` (`navigateToCreateTab`): a new tab whose song is picked in the
-    /// editor, starting with a search for `songQuery`
-    case createTab(importUri: URL?, songQuery: String? = nil)
+    /// editor, starting with a search for `songQuery`, or the `draft` of one
+    case createTab(importUri: URL?, songQuery: String? = nil, draft: String? = nil)
     /// `CreateTabContentRoute(songId, tabId, editTabId, importUri, editOwn)`: `editOwn` changes the user's own private
     /// or pending tab `editTabId` in place (`navigateToEditOwnTab`) rather than suggesting a fix to it. `review` opens
     /// on the review sheet, going on from the one of a fix that became this new version (`navigateToVersionOfFix`).
-    case createTabContent(songId: String, tabId: String?, editTabId: String?, importUri: URL?, editOwn: Bool = false, review: Bool = false)
+    /// `draft` is the editor of the draft to go on with, whose `songId` is nil if the draft doesn't say.
+    case createTabContent(songId: String?, tabId: String?, editTabId: String?, importUri: URL?, editOwn: Bool = false, review: Bool = false, draft: String? = nil)
     /// `AccountRoute`
     case account
     /// `AccountRoute(closeOnSignIn = true)`: the account screen, opened to sign in for something on the screen under
@@ -37,8 +41,15 @@ enum Route: Hashable {
     case advancedSettings
     /// `ReviewResponsesRoute`
     case reviewResponses
+    /// `DraftsRoute`
+    case drafts
     /// `TuningPickerRoute(instrument)`
     case tuningPicker(instrument: TunerInstrument?)
+
+    /// The results of searching for `definition` with the user's usual kinds of tab
+    static func results(of definition: SearchDefinition) -> Route {
+        .search(query: definition.query, tagIds: definition.tagIds, recent: definition.recent)
+    }
 }
 
 /// The tab bar's sections
@@ -115,8 +126,8 @@ final class Router {
     static func isTabRoute(_ route: Route) -> Bool {
         switch route {
         case .tab, .playlistEntry: return true
-        case .playlist, .sharedPlaylist, .search, .artistSongs, .songVersion, .createTab, .createTabContent, .account, .signIn,
-             .advancedSettings, .reviewResponses, .tuningPicker:
+        case .playlist, .sharedPlaylist, .search, .savedSearch, .artistSongs, .songVersion, .createTab, .createTabContent, .account, .signIn,
+             .advancedSettings, .reviewResponses, .drafts, .tuningPicker:
             return false
         }
     }
@@ -150,7 +161,7 @@ final class Router {
     func push(_ route: Route) {
         if showingSettings {
             switch route {
-            case .account, .signIn, .advancedSettings, .reviewResponses:
+            case .account, .signIn, .advancedSettings, .reviewResponses, .drafts:
                 settingsPath.append(route)
                 return
             default:
@@ -175,6 +186,48 @@ final class Router {
 
     func popToRoot() { current = [] }
 
+    /// Closes the screen of `route` wherever it's open: what it showed was deleted
+    func close(_ route: Route) {
+        for tab in AppTab.allCases {
+            if paths[tab]?.contains(route) == true { paths[tab]?.removeAll { $0 == route } }
+            if details[tab] == route {
+                details[tab] = nil
+                // there's nothing beside the list any more
+                listHidden = false
+            }
+        }
+    }
+
+    /// What's on the screen, which changes when another screen opens or this one closes
+    var shownScreen: [AnyHashable] { [selectedTab, current, details[selectedTab], listHidden] }
+
+    /// Whether a tab is on the screen, on its own or beside a list
+    var showsTab: Bool { details[selectedTab] != nil || current.last.map(Router.isTabRoute) == true }
+
+    /// What Esc does instead of going back, by what asked for it; the last one in front goes first (`onEscape`)
+    @ObservationIgnored private var escapeActions: [(id: UUID, action: () -> Void)] = []
+
+    /// Has Esc do `action` until `removeEscapeAction` is called with the same `id`
+    func setEscapeAction(_ id: UUID, _ action: @escaping () -> Void) {
+        removeEscapeAction(id)
+        escapeActions.append((id, action))
+    }
+
+    func removeEscapeAction(_ id: UUID) { escapeActions.removeAll { $0.id == id } }
+
+    /// Esc was pressed on a keyboard: closes what's open, or goes back a screen
+    func escape() {
+        if showingSettings {
+            if settingsPath.isEmpty { showingSettings = false } else { settingsPath.removeLast() }
+        } else if let action = escapeActions.last?.action {
+            action()
+        } else if listHidden && details[selectedTab] != nil {
+            listHidden = false
+        } else {
+            pop()
+        }
+    }
+
     /// `swapToTab`: open another version of the tab in place of this one, so Back skips it
     func swapToTab(tabId: String) {
         // beside a list, `push` replaces the tab there
@@ -194,6 +247,20 @@ final class Router {
         push(route)
     }
 
+    /// `navigateToDraft`: go on with a draft where the user left off
+    func openDraft(_ draft: DraftSummary) {
+        let subject = draft.opensFor
+        // a new tab whose song is still to be picked
+        if subject.songId == nil && subject.editTabId == nil && subject.startingTabId == nil {
+            push(.createTab(importUri: nil, draft: draft.editor))
+        } else {
+            push(.createTabContent(
+                songId: subject.songId, tabId: subject.startingTabId, editTabId: subject.editTabId, importUri: nil,
+                editOwn: subject.editOwn, draft: draft.editor
+            ))
+        }
+    }
+
     func showTab(_ tab: AppTab) { selectedTab = tab }
 
     /// The cast bar asked for the remote, which the tab screen showing next pulls up (and clears)
@@ -205,13 +272,15 @@ final class Router {
     /// ⌘F asked for the search field, which the search field showing next takes (and clears)
     var searchRequested = false
 
-    /// ⌘F: open the search field of the screen showing, or the Search tab's when this one has none
+    /// ⌘F: open the search field of the screen showing, or the Search tab's when this one has none. Does nothing in the tab editor, where it
+    /// would interrupt writing.
     func requestSearch() {
+        if case .createTabContent = current.last { return }
         showingSettings = false
         switch current.last {
-        case .search, .artistSongs, .songVersion: break
+        case .search, .savedSearch, .artistSongs, .songVersion: break
         case nil, .tab, .playlistEntry, .playlist, .sharedPlaylist, .createTab, .createTabContent, .account, .signIn,
-             .advancedSettings, .reviewResponses, .tuningPicker:
+             .advancedSettings, .reviewResponses, .drafts, .tuningPicker:
             selectedTab = .search
             popToRoot()
         }
@@ -224,7 +293,7 @@ final class Router {
         guard let route = Router.route(for: url) else { return }
         switch route {
         case .account, .signIn: openAccount()
-        case .advancedSettings, .reviewResponses:
+        case .advancedSettings, .reviewResponses, .drafts:
             settingsPath = [route]
             showingSettings = true
         case .search:
@@ -276,6 +345,7 @@ final class Router {
         case ("entry", let id?): return Int(id).map { .playlistEntry(entryId: $0) }
         case ("myplaylist", let id?): return Int(id).map { .playlist(playlistId: $0) }
         case ("search", let q?): return .search(query: q)
+        case ("savedsearch", let id?): return Int(id).map { .savedSearch(id: $0) }
         case ("song", let id?): return .songVersion(songId: id, type: nil)
         case ("artist", let id?): return .artistSongs(artistId: id)
         case ("create", nil): return .createTab(importUri: nil, songQuery: URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value)
@@ -284,6 +354,7 @@ final class Router {
         case ("account", _): return .account
         case ("settings", "advanced"): return .advancedSettings
         case ("settings", "responses"): return .reviewResponses
+        case ("settings", "drafts"): return .drafts
         case ("tunings", _): return .tuningPicker(instrument: arg.flatMap(TunerInstrument.init(rawValue:)))
         default: return nil
         }

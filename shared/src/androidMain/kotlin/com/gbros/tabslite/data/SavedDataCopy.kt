@@ -12,7 +12,7 @@ import java.io.File
 /** Copies what's saved in the app's database into another (in-memory) one, for when storage is too full to open it normally */
 internal object SavedDataCopy {
     /**
-     * Tabs that aren't in a playlist are left out, since they're only a cache; so are sync state
+     * Tabs that aren't in a playlist, tagged or opened lately are left out, since they're only a cache; so are sync state
      * (sync is off while storage is full) and search suggestions.
      */
     private val TABLES = listOf(
@@ -20,8 +20,17 @@ internal object SavedDataCopy {
         "playlist" to null,
         "playlist_entry" to null,
         "tabs" to "id IN (SELECT tab_id FROM playlist_entry)",
+        "tag" to null,
+        "tab_tag" to null,
+        // not part of the filter above, which would fail for a database from before there were tags
+        "tabs" to "id IN (SELECT tab_id FROM tab_tag)",
+        "saved_search" to null,
+        "play_history" to null,
+        // only the latest: a year of songs may not fit in memory
+        "tabs" to "id IN (SELECT tab_id FROM play_history ORDER BY opened_at DESC LIMIT 200)",
         "tab_settings" to null,
         "tab_draft" to null,
+        "device_note" to null,
         "suggested_fix" to null,
         "chord_variation" to null,
     )

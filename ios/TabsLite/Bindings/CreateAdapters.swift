@@ -13,6 +13,8 @@ final class CreateTabAdapter: ViewModelAdapter<Shared.CreateTabViewModel, Shared
     func dismissTabGuideCard() { kotlin.dismissTabGuideCard() }
     func makeNewVersion(openReview: Bool) { kotlin.makeNewVersion(openReview: openReview) }
     func retryTabLoad() { kotlin.retryTabLoad() }
+    func retrySongDetails() { kotlin.retrySongDetails() }
+    func loadLatestVersion() { kotlin.loadLatestVersion() }
     func difficultyUpdated(difficulty: SharedStubs.TabDifficulty) { kotlin.difficultyUpdated(difficulty: difficulty.sameCase(in: Shared.TabDifficulty.self)) }
     func kindUpdated(kind: SharedStubs.NewTabKind) { kotlin.kindUpdated(kind: kind.sameCase(in: Shared.NewTabKind.self)) }
     func capoUpdated(capo: Int) { kotlin.capoUpdated(capo: Int32(capo)) }
@@ -32,6 +34,7 @@ final class CreateTabAdapter: ViewModelAdapter<Shared.CreateTabViewModel, Shared
     func newSongPicked() { kotlin.doNewSongPicked() }
     func submitTab() { kotlin.submitTab() }
     func keepDraftForSignIn() { kotlin.keepDraftForSignIn() }
+    func saveDraftInPlace() { kotlin.saveDraftInPlace() }
     func discardDraft() { kotlin.discardDraft() }
     func onUserMessageShown() { kotlin.onUserMessageShown() }
     func onUserMessageAction(action: SharedStubs.UserMessage.Action) {
@@ -44,6 +47,8 @@ final class CreateTabAdapter: ViewModelAdapter<Shared.CreateTabViewModel, Shared
     func textCopied() { kotlin.textCopied() }
     func placeCursorAtEnd() { kotlin.placeCursorAtEnd() }
     func addChordAtCursor(name: String) { kotlin.addChordAtCursor(name: name) }
+    func selectChord(line: Int, chordIndex: Int) { kotlin.selectChord(line: Int32(line), chordIndex: Int32(chordIndex)) }
+    func deselectChord() { kotlin.deselectChord() }
     func renameChord(line: Int, chordIndex: Int, name: String) { kotlin.renameChord(line: Int32(line), chordIndex: Int32(chordIndex), name: name) }
     func moveChord(line: Int, chordIndex: Int, delta: Int) { kotlin.moveChord(line: Int32(line), chordIndex: Int32(chordIndex), delta: Int32(delta)) }
     func removeChord(line: Int, chordIndex: Int) { kotlin.removeChord(line: Int32(line), chordIndex: Int32(chordIndex)) }
@@ -109,7 +114,18 @@ extension SharedStubs.EditorContent {
                 .raw(SharedStubs.RawLine(raw.text))
             }
             return SharedStubs.DocLine(line: line, origin: SharedStubs.LineOrigin(block: Int(docLine.origin.block), inTab: docLine.origin.inTab))
+        }, sections: content.sections.map { section in
+            SharedStubs.EditorSection(kind: section.kind == .staff ? .staff : .text, start: Int(section.start), end: Int(section.end))
         })
+    }
+
+    /// `EditorContent.hasNotesOutside`: whether a staff other than the one at `sectionIndex` has notes written in it
+    func hasNotesOutside(sectionIndex: Int) -> Bool {
+        sections.indices.contains { index in
+            let section = sections[index]
+            return index != sectionIndex && section.kind == .staff
+                && Shared.TabStaff.shared.hasNotes(lines: lines[section.start..<section.end].map(\.line.text))
+        }
     }
 }
 
@@ -122,6 +138,7 @@ extension SharedStubs.DocumentEditorState {
         self.init()
         content = SharedStubs.EditorContent(state.content)
         selection = state.selection.map { SharedStubs.DocSelection(start: SharedStubs.DocPosition($0.start), end: SharedStubs.DocPosition($0.end)) }
+        selectedChord = state.selectedChord.map { SharedStubs.ChordPlace(line: Int($0.line), chordIndex: Int($0.chordIndex)) }
         composition = state.composition.map(SharedStubs.TextSelection.init)
         focusRequest = Int(state.focusRequest)
         cursorFromHistory = state.cursorFromHistory
@@ -163,7 +180,7 @@ extension SharedStubs.CreateTabUiState {
         isAdmin = state.isAdmin
         isOwnTabPrivate = state.isOwnTabPrivate
         wasPublished = state.wasPublished
-        newVersionOf = state.newVersionOf.map { SharedStubs.NewVersionOf(songId: $0.songId, tabId: $0.tabId, openReview: $0.openReview) }
+        newVersionOf = state.newVersionOf.map { SharedStubs.NewVersionOf(songId: $0.songId, tabId: $0.tabId, openReview: $0.openReview, draft: $0.draft) }
         submissionStatus = SharedStubs.LoadingState(state.submissionStatus)
         createdTabId = state.createdTabId
         problems = state.problems.map { $0.sameCase(in: SharedStubs.SubmitProblem.self) }
@@ -172,6 +189,9 @@ extension SharedStubs.CreateTabUiState {
         declinedReason = state.declinedReason
         replacesEarlierFix = state.replacesEarlierFix
         isSavedDraft = state.isSavedDraft
+        draftsToOffer = Int(state.draftsToOffer)
+        tabChangedSinceDraft = state.tabChangedSinceDraft
+        songLoadFailed = state.songLoadFailed
         hasUnsavedChanges = state.hasUnsavedChanges
         keepPrivate = state.keepPrivate
         canChangePrivacy = state.canChangePrivacy

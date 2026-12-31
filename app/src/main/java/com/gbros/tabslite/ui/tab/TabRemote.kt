@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
@@ -83,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -99,43 +98,15 @@ import com.gbros.tabslite.audio.ChordFollowStatus
 import com.gbros.tabslite.data.AutoscrollMode
 import com.gbros.tabslite.data.cast.CastTvMessage
 import com.gbros.tabslite.data.chord.ChordProfile
-import com.gbros.tabslite.data.playlist.Playlist
 import com.gbros.tabslite.data.tab.TabLink
 import com.gbros.tabslite.data.tab.TabTuning
 import com.gbros.tabslite.platform.EditionServices
-import com.gbros.tabslite.ui.common.AddToPlaylistDialog
-import com.gbros.tabslite.ui.common.FeedbackSheet
+import com.gbros.tabslite.ui.common.PlaylistChecklistDialog
+import com.gbros.tabslite.ui.common.rememberFeedback
 import com.gbros.tabslite.ui.common.PhoneAndTabletPreviews
 import com.gbros.tabslite.ui.common.stringRes
 import com.gbros.tabslite.ui.theme.AppTheme
-import com.gbros.tabslite.utilities.Screenshot
 import kotlin.math.roundToInt
-
-/** What the remote can ask the TV for */
-class TabRemoteActions(
-    /** Stop casting */
-    val onStop: () -> Unit,
-    /** Start (if [running]) or pause autoscroll on the TV, or Smart Scroll on the phone, which the TV follows */
-    val onPlayPause: (running: Boolean) -> Unit,
-    /** Scroll the TV half a page forward or back */
-    val onPage: (forward: Boolean) -> Unit,
-    /** Transpose by this many half steps */
-    val onTranspose: (halfSteps: Int) -> Unit,
-    /** Turn simplifying chords on the TV on or off */
-    val onSimplify: (enabled: Boolean) -> Unit,
-    /** Write chords with flats or sharps */
-    val onUseFlats: (enabled: Boolean) -> Unit,
-    /** Make the TV's text bigger or smaller */
-    val onZoom: (bigger: Boolean) -> Unit,
-    /** Set the TV's autoscroll speed, from the remote's slider (0 to 1) */
-    val onSpeed: (Float) -> Unit,
-    /** Try again to show the tab on the TV */
-    val onRetry: () -> Unit,
-    /** Simplify the TV's chords to this level, where the last level shows them as written */
-    val onSimplifyLevel: (level: Int) -> Unit = {},
-    /** Pick timed autoscroll on the TV or Smart Scroll ([AutoscrollMode.FollowChords]) on the phone */
-    val onModeChange: (AutoscrollMode) -> Unit = {},
-)
 
 /** How much of the bottom of the tab the collapsed remote covers, above the navigation bar: its handle, bar and progress line */
 internal val REMOTE_BAR_HEIGHT = 16.dp + 64.dp + 3.dp
@@ -165,9 +136,13 @@ fun TabRemoteSheet(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    onPlaylistEntry: (entryId: Int?) -> Unit = {},
+    navigation: TabNavigation = TabNavigation(),
+    /** What its menu does with the phone's own tab */
+    tabActions: TabActions = NoTabActions,
+    /** Writes chords with flats or sharps, on the phone and the TV */
+    chordActions: TabChordActions = NoTabActions,
+    /** Opens the share dialog of a private tab, which shares it with people rather than with its link */
     onSharePrivateTab: () -> Unit = {},
-    menu: TabRemoteMenuActions = TabRemoteMenuActions(),
 ) {
     val onExpanded by rememberUpdatedState(onExpandedChange)
     val isExpanded by rememberUpdatedState(expanded)
@@ -175,15 +150,14 @@ fun TabRemoteSheet(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val layoutDirection = LocalLayoutDirection.current
-        val insets = WindowInsets.safeDrawing.asPaddingValues()
+        val insets = TabInsets.safeDrawing.asPaddingValues()
         val peekPx = with(density) { (REMOTE_BAR_HEIGHT + insets.calculateBottomPadding()).toPx() }
         // the tab's top stays in view, so it's clear the sheet is over it
         val maxSheetHeight = maxHeight - insets.calculateTopPadding() - 48.dp
         val wide = maxWidth > REMOTE_MAX_WIDTH + 32.dp
         // where the window is wide it sits at the end, as the chord sheet does, unless the pinned chords are there
-        val landscape = TabPageLayout.isLandscape(maxWidth.value, maxHeight.value)
-        val chordsInRail = state.hasChords && state.chords.isPinned(landscape) && TabPageLayout.chordsInRail(maxWidth.value, maxHeight.value)
-        val atStart = wide && chordsInRail
+        val tabLayout = TabScreenLayout(state, maxWidth.value, maxHeight.value, LocalConfiguration.current.smallestScreenWidthDp.toFloat(), isTv = false)
+        val atStart = wide && tabLayout.chordsInRail
         val endPadding = if (wide && !atStart) 16.dp + insets.calculateEndPadding(layoutDirection) else 0.dp
         val startPadding = if (atStart) 16.dp + insets.calculateStartPadding(layoutDirection) else 0.dp
 
@@ -246,7 +220,7 @@ fun TabRemoteSheet(
                             .size(width = 32.dp, height = 4.dp)
                             .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape),
                     )
-                    RemoteBar(state, remote, actions, showMenu = expanded, onSharePrivateTab = onSharePrivateTab, menu = menu)
+                    RemoteBar(state, remote, actions, tabActions, onSharePrivateTab, showMenu = expanded)
                     // only shows how far the TV is: the tab on the phone is the way to move it
                     val progressDescription = stringResource(R.string.tab_remote_progress)
                     LinearProgressIndicator(
@@ -273,8 +247,8 @@ fun TabRemoteSheet(
                 ) {
                     RemoteStatus(state, remote, actions)
                     CapoAndTuning(state, remote)
-                    ViewControls(state, remote, actions)
-                    PlaylistControls(state, onPlaylistEntry)
+                    ViewControls(state, remote, actions, chordActions)
+                    state.playlist?.let { PlaylistNavigation(it, navigation) }
                 }
                 // what's used most stays in reach when the rest has to scroll (a phone on its side)
                 Column(
@@ -284,10 +258,19 @@ fun TabRemoteSheet(
                 ) {
                     PlaybackControls(state, remote, actions)
                 }
-                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)))
+                Spacer(Modifier.windowInsetsBottomHeight(TabInsets.safeDrawing.only(WindowInsetsSides.Bottom)))
             }
         }
     }
+}
+
+/** How connecting to the TV is going, or null once it's connected */
+@Composable
+private fun connectingText(remote: TabRemoteUiState): String? = when {
+    remote.waitingForApp -> stringResource(R.string.cast_open_app_on, remote.tvName)
+    remote.connecting -> stringResource(R.string.tab_remote_connecting, remote.tvName)
+    remote.reconnecting -> stringResource(R.string.tab_remote_reconnecting, remote.tvName)
+    else -> null
 }
 
 /** The bar the remote collapses to: what the TV shows and autoscroll's play/pause, and when [showMenu] the Cast button and menu */
@@ -296,9 +279,9 @@ private fun RemoteBar(
     state: TabUiState,
     remote: TabRemoteUiState,
     actions: TabRemoteActions,
-    showMenu: Boolean,
+    tabActions: TabActions,
     onSharePrivateTab: () -> Unit,
-    menu: TabRemoteMenuActions,
+    showMenu: Boolean,
 ) {
     val tv = remote.tv
     // the TV's, in case somebody picked another tab there
@@ -312,13 +295,8 @@ private fun RemoteBar(
         Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
             Text(text = title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                text = when {
-                    remote.waitingForApp -> stringResource(R.string.cast_open_app_on, remote.tvName)
-                    remote.connecting -> stringResource(R.string.tab_remote_connecting, remote.tvName)
-                    remote.reconnecting -> stringResource(R.string.tab_remote_reconnecting, remote.tvName)
-                    remote.ready -> stringResource(R.string.tab_remote_casting_to, remote.tvName)
-                    else -> stringResource(R.string.tab_remote_waiting)
-                },
+                text = connectingText(remote)
+                    ?: if (remote.ready) stringResource(R.string.tab_remote_casting_to, remote.tvName) else stringResource(R.string.tab_remote_waiting),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -327,10 +305,10 @@ private fun RemoteBar(
         }
         if (showMenu) {
             EditionServices.CastButton()
-            RemoteMenu(state, menu, title, tabId, onSharePrivateTab)
+            RemoteMenu(state, tabActions, onSharePrivateTab, title, tabId)
         } else {
             val running = state.castAutoscrollRunning
-            IconButton(onClick = { actions.onPlayPause(!running) }, enabled = remote.ready) {
+            IconButton(onClick = { actions.onCastAutoscroll(!running) }, enabled = remote.ready) {
                 Icon(
                     imageVector = if (running) Icons.Default.Pause else Icons.Default.PlayArrow,
                     contentDescription = stringResource(if (running) R.string.tab_remote_pause else R.string.tab_remote_play),
@@ -352,30 +330,22 @@ private fun CapoAndTuning(state: TabUiState, remote: TabRemoteUiState) {
     if (lines.isNotEmpty()) Text(text = lines.joinToString(" · "), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
 }
 
-/** What the remote's menu does: with the phone's own tab, and sending feedback about casting */
-class TabRemoteMenuActions(
-    /** Add the tab to Favorites, or remove it */
-    val onFavorite: () -> Unit = {},
-    /** A playlist was picked in the add to playlist dialog */
-    val onPlaylistSelected: (Playlist) -> Unit = {},
-    /** Add the tab to the picked playlist */
-    val onAddToPlaylist: () -> Unit = {},
-    /** Create a playlist from the add to playlist dialog */
-    val onCreatePlaylist: (title: String, description: String) -> Unit = { _, _ -> },
-    /** Send feedback, with [email] if the user gave one and a [screenshot] of the remote if they kept it */
-    val onSendFeedback: (message: String, email: String?, screenshot: Screenshot?) -> Unit = { _, _, _ -> },
-)
-
 /**
- * A menu of Favorites and Add to playlist (left out while the TV shows another tab than the phone's), Share (the TV's
+ * A menu of Favorites and Playlists (left out while the TV shows another tab than the phone's), Share (the TV's
  * [tabId]) and Send feedback about casting.
  */
 @Composable
-private fun RemoteMenu(state: TabUiState, menu: TabRemoteMenuActions, title: String, tabId: String?, onSharePrivateTab: () -> Unit) {
+private fun RemoteMenu(state: TabUiState, actions: TabActions, onSharePrivateTab: () -> Unit, title: String, tabId: String?) {
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
-    var showAddToPlaylist by rememberSaveable { mutableStateOf(false) }
-    var showFeedback by rememberSaveable { mutableStateOf(false) }
+    var showPlaylists by rememberSaveable { mutableStateOf(false) }
+    // casting is only in the edition with Sentry, so this is always the form (never an email)
+    val sendFeedback = rememberFeedback(
+        title = stringResource(R.string.feedback_title_cast),
+        defaultEmail = state.accountEmail,
+        isPro = state.chords.isPlus,
+        onSend = actions::sendFeedback,
+    )
     val ownTab = tabId != null && tabId == state.tab?.tabId
     IconButton(onClick = { expanded = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.generic_action_more)) }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -385,7 +355,7 @@ private fun RemoteMenu(state: TabUiState, menu: TabRemoteMenuActions, title: Str
                 leadingIcon = { Icon(if (state.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = null) },
                 onClick = {
                     expanded = false
-                    menu.onFavorite()
+                    actions.onFavoriteButtonClick()
                 },
             )
             DropdownMenuItem(
@@ -393,7 +363,7 @@ private fun RemoteMenu(state: TabUiState, menu: TabRemoteMenuActions, title: Str
                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
                 onClick = {
                     expanded = false
-                    showAddToPlaylist = true
+                    showPlaylists = true
                 },
             )
         }
@@ -407,38 +377,21 @@ private fun RemoteMenu(state: TabUiState, menu: TabRemoteMenuActions, title: Str
                 },
             )
         }
-        // casting is only in the edition with Sentry, so this is always the form (never an email)
         DropdownMenuItem(
             text = { Text(stringResource(R.string.menu_action_send_feedback)) },
             leadingIcon = { Icon(Icons.Default.Feedback, contentDescription = null) },
             onClick = {
                 expanded = false
-                showFeedback = true
+                sendFeedback()
             },
         )
     }
-    if (showFeedback) {
-        FeedbackSheet(
-            title = stringResource(R.string.feedback_title_cast),
-            defaultEmail = state.accountEmail,
-            isPro = state.chords.isPlus,
-            onSend = { message, email, screenshot ->
-                showFeedback = false
-                menu.onSendFeedback(message, email, screenshot)
-            },
-            onDismiss = { showFeedback = false },
-        )
-    }
-    if (showAddToPlaylist) {
-        AddToPlaylistDialog(
-            playlists = state.addToPlaylist.playlists,
-            onPlaylistPicked = {
-                showAddToPlaylist = false
-                menu.onPlaylistSelected(it)
-                menu.onAddToPlaylist()
-            },
-            onCreatePlaylist = menu.onCreatePlaylist,
-            onDismiss = { showAddToPlaylist = false },
+    if (showPlaylists) {
+        PlaylistChecklistDialog(
+            checklist = state.playlistChecklist,
+            onChange = actions::onPlaylistsChanged,
+            onCreatePlaylist = actions::onCreatePlaylist,
+            onDismiss = { showPlaylists = false },
         )
     }
 }
@@ -457,20 +410,14 @@ private fun RemoteStatus(state: TabUiState, remote: TabRemoteUiState, actions: T
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = when {
-                    remote.waitingForApp -> stringResource(R.string.cast_open_app_on, remote.tvName)
-                    remote.connecting -> stringResource(R.string.tab_remote_connecting, remote.tvName)
-                    remote.reconnecting -> stringResource(R.string.tab_remote_reconnecting, remote.tvName)
-                    problem != null -> stringResource(problem.stringRes())
-                    else -> stringResource(R.string.tab_remote_waiting)
-                },
+                text = connectingText(remote) ?: stringResource(problem?.stringRes() ?: R.string.tab_remote_waiting),
                 modifier = Modifier.weight(1f).padding(vertical = 12.dp),
                 style = MaterialTheme.typography.titleMedium,
             )
             if (problem != null && remote.canRetry) {
-                TextButton(onClick = actions.onRetry) { Text(stringResource(R.string.tab_remote_retry)) }
+                TextButton(onClick = actions::onCastRetry) { Text(stringResource(R.string.tab_remote_retry)) }
             }
-            TextButton(onClick = actions.onStop) { Text(stringResource(R.string.tab_remote_stop)) }
+            TextButton(onClick = actions::onCastStop) { Text(stringResource(R.string.tab_remote_stop)) }
         }
         if (waiting) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
     }
@@ -481,7 +428,7 @@ private fun RemoteStatus(state: TabUiState, remote: TabRemoteUiState, actions: T
 private fun PlaybackControls(state: TabUiState, remote: TabRemoteUiState, actions: TabRemoteActions) {
     val tv = remote.tv
     val smartScroll = state.castFollowsChords
-    if (state.autoscroll.canFollowChords && remote.scrollsWith(state.tab?.tabId)) {
+    if (state.autoscroll.offersFollowChords && remote.scrollsWith(state.tab?.tabId)) {
         SmartScrollChip(state, smartScroll, actions)
     }
     tv?.autoscrollSpeed?.takeUnless { smartScroll }?.let { speed ->
@@ -491,7 +438,7 @@ private fun PlaybackControls(state: TabUiState, remote: TabRemoteUiState, action
                 tvValue = speed,
                 description = stringResource(R.string.tab_remote_speed),
                 enabled = remote.ready,
-                onRelease = actions.onSpeed,
+                onRelease = actions::onCastAutoscrollSpeed,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -502,17 +449,17 @@ private fun PlaybackControls(state: TabUiState, remote: TabRemoteUiState, action
         horizontalArrangement = Arrangement.spacedBy(24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilledTonalIconButton(onClick = { actions.onPage(false) }, modifier = Modifier.size(64.dp), enabled = remote.ready) {
+        FilledTonalIconButton(onClick = { actions.onCastScrollPage(false) }, modifier = Modifier.size(64.dp), enabled = remote.ready) {
             Icon(Icons.Default.KeyboardArrowUp, stringResource(R.string.tab_remote_page_up), Modifier.size(36.dp))
         }
-        FilledIconButton(onClick = { actions.onPlayPause(!running) }, modifier = Modifier.size(80.dp), enabled = remote.ready) {
+        FilledIconButton(onClick = { actions.onCastAutoscroll(!running) }, modifier = Modifier.size(80.dp), enabled = remote.ready) {
             Icon(
                 imageVector = if (running) Icons.Default.Pause else Icons.Default.PlayArrow,
                 contentDescription = stringResource(if (running) R.string.tab_remote_pause else R.string.tab_remote_play),
                 modifier = Modifier.size(44.dp),
             )
         }
-        FilledTonalIconButton(onClick = { actions.onPage(true) }, modifier = Modifier.size(64.dp), enabled = remote.ready) {
+        FilledTonalIconButton(onClick = { actions.onCastScrollPage(true) }, modifier = Modifier.size(64.dp), enabled = remote.ready) {
             Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.tab_remote_page_down), Modifier.size(36.dp))
         }
     }
@@ -527,7 +474,7 @@ private fun SmartScrollChip(state: TabUiState, on: Boolean, actions: TabRemoteAc
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         FilterChip(
             selected = on,
-            onClick = { actions.onModeChange(if (on) AutoscrollMode.Timed else AutoscrollMode.FollowChords) },
+            onClick = { actions.onCastAutoscrollModeChange(if (on) AutoscrollMode.Timed else AutoscrollMode.FollowChords) },
             label = { Text(stringResource(R.string.tab_remote_smart_scroll)) },
             leadingIcon = { Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
         )
@@ -549,7 +496,7 @@ private fun SmartScrollChip(state: TabUiState, on: Boolean, actions: TabRemoteAc
 
 /** The TV's key and text size, and how it shows chords */
 @Composable
-private fun ViewControls(state: TabUiState, remote: TabRemoteUiState, actions: TabRemoteActions) {
+private fun ViewControls(state: TabUiState, remote: TabRemoteUiState, actions: TabRemoteActions, chordActions: TabChordActions) {
     val tv = remote.tv
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Stepper(
@@ -560,7 +507,7 @@ private fun ViewControls(state: TabUiState, remote: TabRemoteUiState, actions: T
             moreIcon = Icons.Default.Add,
             moreDescription = stringResource(R.string.tab_remote_transpose_up),
             enabled = remote.ready,
-            onStep = { more -> actions.onTranspose(if (more) 1 else -1) },
+            onStep = { more -> actions.onCastTranspose(if (more) 1 else -1) },
             modifier = Modifier.weight(1f),
         )
         Stepper(
@@ -570,7 +517,7 @@ private fun ViewControls(state: TabUiState, remote: TabRemoteUiState, actions: T
             moreIcon = Icons.Default.TextIncrease,
             moreDescription = stringResource(R.string.tab_remote_text_bigger),
             enabled = remote.ready,
-            onStep = actions.onZoom,
+            onStep = actions::onCastZoom,
             modifier = Modifier.weight(1f),
         )
     }
@@ -580,7 +527,7 @@ private fun ViewControls(state: TabUiState, remote: TabRemoteUiState, actions: T
             val useFlats = tv?.useFlats ?: state.chords.useFlats
             FilterChip(
                 selected = useFlats,
-                onClick = { actions.onUseFlats(!useFlats) },
+                onClick = { chordActions.onUseFlatsToggled(!useFlats, UseFlatsToggleLocation.Remote) },
                 enabled = remote.ready,
                 label = { Text(stringResource(R.string.tab_use_flats)) },
             )
@@ -598,7 +545,7 @@ private fun SimplifyChip(tv: CastTvMessage.State?, enabled: Boolean, actions: Ta
     val level = tv?.simplifyLevel
     // an older TV app only says whether it simplifies, so the menu couldn't show which level is on
     if (tv != null && simplified && level == null) {
-        FilterChip(selected = true, onClick = { actions.onSimplify(false) }, enabled = enabled, label = { Text(stringResource(R.string.tab_simplify)) })
+        FilterChip(selected = true, onClick = { actions.onCastSimplify(false) }, enabled = enabled, label = { Text(stringResource(R.string.tab_simplify)) })
         return
     }
     var expanded by remember { mutableStateOf(false) }
@@ -618,7 +565,7 @@ private fun SimplifyChip(tv: CastTvMessage.State?, enabled: Boolean, actions: Ta
                     leadingIcon = { if (chosen) Icon(Icons.Default.Check, contentDescription = null) },
                     onClick = {
                         expanded = false
-                        actions.onSimplifyLevel(option)
+                        actions.onCastSimplifyLevel(option)
                     },
                 )
             }
@@ -679,20 +626,6 @@ private fun Stepper(
     }
 }
 
-/** The playlist the tab was opened from, with its previous and next songs */
-@Composable
-private fun PlaylistControls(state: TabUiState, onPlaylistEntry: (entryId: Int?) -> Unit, modifier: Modifier = Modifier) {
-    val playlist = state.playlist ?: return
-    TabPlaylistNavigation(
-        modifier = modifier,
-        title = playlist.title,
-        nextSongButtonEnabled = playlist.nextEntryId != null,
-        previousSongButtonEnabled = playlist.previousEntryId != null,
-        onNextSongClick = { onPlaylistEntry(playlist.nextEntryId) },
-        onPreviousSongClick = { onPlaylistEntry(playlist.previousEntryId) },
-    )
-}
-
 /** Preview of the remote with the TV showing the tab, pulled up over it. */
 @Composable
 @PhoneAndTabletPreviews
@@ -704,7 +637,7 @@ private fun TabRemoteSheetPreview() {
                 tvName = "Living room TV",
                 tv = CastTvMessage.State(tabId = "1", title = "Wonderwall", transpose = 2, autoscroll = true, autoscrollSpeed = 0.4f, progress = 0.4f),
             ),
-            actions = PREVIEW_ACTIONS,
+            actions = NoTabActions,
             expanded = true,
             onExpandedChange = {},
         )
@@ -719,12 +652,10 @@ private fun TabRemoteSheetCollapsedPreview() {
         TabRemoteSheet(
             state = TabUiState(),
             remote = TabRemoteUiState(tvName = "Living room TV", connecting = true),
-            actions = PREVIEW_ACTIONS,
+            actions = NoTabActions,
             expanded = false,
             onExpandedChange = {},
         )
     }
 }
 
-/** Actions that do nothing, for previews */
-private val PREVIEW_ACTIONS = TabRemoteActions({}, {}, {}, {}, {}, {}, {}, {}, {})

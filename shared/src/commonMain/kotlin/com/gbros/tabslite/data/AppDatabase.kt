@@ -13,24 +13,39 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.execSQL
 import com.gbros.tabslite.data.chord.ChordVariation
+import com.gbros.tabslite.data.history.Play
+import com.gbros.tabslite.data.note.DeviceNote
 import com.gbros.tabslite.data.playlist.Playlist
 import com.gbros.tabslite.data.playlist.PlaylistEntry
 import com.gbros.tabslite.data.sync.PlaylistSync
 import com.gbros.tabslite.data.sync.SavedSyncState
+import com.gbros.tabslite.data.sync.SavedSearchSyncState
+import com.gbros.tabslite.data.sync.SavedTagSyncState
+import com.gbros.tabslite.data.sync.SearchSyncState
 import com.gbros.tabslite.data.sync.SyncState
+import com.gbros.tabslite.data.sync.TagSyncState
 import com.gbros.tabslite.data.tab.ReviewResponse
 import com.gbros.tabslite.data.tab.SuggestedFix
 import com.gbros.tabslite.data.tab.Tab
 import com.gbros.tabslite.data.tab.TabDraft
 import com.gbros.tabslite.data.tab.TabSettings
 import com.gbros.tabslite.data.tab.TabType
+import com.gbros.tabslite.data.search.SavedSearch
+import com.gbros.tabslite.data.tag.SongTag
+import com.gbros.tabslite.data.tag.TaggedTab
+import com.gbros.tabslite.utilities.AppLog
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlin.time.Clock
 
 /** File name of the app's database */
 const val DATABASE_NAME = "local-tabs-db"
 
 /** The app's Room database; each platform opens it with [MIGRATIONS] */
-@Database(entities = [Tab::class, ChordVariation::class, Playlist::class, PlaylistEntry::class, Preference::class, SearchSuggestions::class, TabSettings::class, SyncState::class, SavedSyncState::class, TabDraft::class, ReviewResponse::class, SuggestedFix::class], version = 30)
+@Database(entities = [Tab::class, ChordVariation::class, Playlist::class, PlaylistEntry::class, Preference::class, SearchSuggestions::class, TabSettings::class, SyncState::class, SavedSyncState::class, TabDraft::class, ReviewResponse::class, SuggestedFix::class, Play::class, SongTag::class, TaggedTab::class, SavedSearch::class, TagSyncState::class, SavedTagSyncState::class, SearchSyncState::class, SavedSearchSyncState::class, DeviceNote::class], version = 38)
 @TypeConverters(Converters::class)
 @ConstructedBy(AppDatabaseConstructor::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -529,6 +544,119 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds what lists of drafts show, read from inside each draft; when they were last edited isn't known */
+        private val MIGRATION_30_31 = object : Migration(30, 31) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE tab_draft ADD COLUMN song_id TEXT")
+                for (column in listOf("song_name", "artist_name", "first_line")) {
+                    connection.execSQL("ALTER TABLE tab_draft ADD COLUMN $column TEXT NOT NULL DEFAULT ''")
+                }
+                connection.execSQL("ALTER TABLE tab_draft ADD COLUMN edited_at INTEGER")
+
+                val editors = connection.prepare("SELECT editor FROM tab_draft").use { rows ->
+                    buildList { while (rows.step()) add(rows.getText(0)) }
+                }
+                for (editor in editors) {
+                    // a draft that can't be read is still listed, and nothing it has is lost
+                    val saved = try {
+                        val draft = connection.prepare("SELECT draft FROM tab_draft WHERE editor = ?").use { row ->
+                            row.bindText(1, editor)
+                            row.step()
+                            Json.parseToJsonElement(row.getText(0)).jsonObject
+                        }
+                        val editing = draft["editing"]?.jsonObject
+                        listOf(
+                            editing.string("songId"),
+                            draft.string("songName").orEmpty(),
+                            draft.string("artistName").orEmpty(),
+                            TabDraft.firstLineOf(editing.string("content").orEmpty()),
+                        )
+                    } catch (ex: Exception) {
+                        AppLog.w("AppDatabase", "Couldn't read a saved draft while upgrading", ex)
+                        continue
+                    }
+                    connection.prepare("UPDATE tab_draft SET song_id = ?, song_name = ?, artist_name = ?, first_line = ? WHERE editor = ?").use { update ->
+                        (saved + editor).forEachIndexed { index, value -> update.bindValue(index + 1, value) }
+                        update.step()
+                    }
+                }
+            }
+        }
+
+        /** Adds the play history, which starts empty */
+        private val MIGRATION_31_32 = object : Migration(31, 32) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS play_history (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "tab_id TEXT NOT NULL, opened_at INTEGER NOT NULL, played_at INTEGER)"
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_play_history_tab_id ON play_history (tab_id)")
+            }
+        }
+
+        /** Adds the user's tags for songs */
+        private val MIGRATION_32_33 = object : Migration(32, 33) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS tag (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, sync_id TEXT NOT NULL, " +
+                        "date_created INTEGER NOT NULL)"
+                )
+                connection.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_tag_sync_id ON tag (sync_id)")
+                connection.execSQL("CREATE TABLE IF NOT EXISTS tab_tag (tag_id INTEGER NOT NULL, tab_id TEXT NOT NULL, date_added INTEGER NOT NULL, PRIMARY KEY(tag_id, tab_id))")
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_tab_tag_tab_id ON tab_tag (tab_id)")
+            }
+        }
+
+        /** Adds the tables that sync the user's tags */
+        private val MIGRATION_33_34 = object : Migration(33, 34) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("CREATE TABLE IF NOT EXISTS tag_sync_state (sync_id TEXT NOT NULL, last_synced_hash TEXT NOT NULL, last_synced_content TEXT, PRIMARY KEY(sync_id))")
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS saved_tag_sync_state (account_uid TEXT NOT NULL, sync_id TEXT NOT NULL, local_sync_id TEXT, " +
+                        "last_synced_hash TEXT, last_synced_content TEXT, PRIMARY KEY(account_uid, sync_id))"
+                )
+            }
+        }
+
+        /** The color of each of the user's tags */
+        private val MIGRATION_34_35 = object : Migration(34, 35) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE tag ADD COLUMN color TEXT NOT NULL DEFAULT '#0090FF'")
+            }
+        }
+
+        /** Adds saved searches */
+        private val MIGRATION_35_36 = object : Migration(35, 36) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS saved_search (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, sync_id TEXT NOT NULL, name TEXT, " +
+                        "search_query TEXT NOT NULL, kinds TEXT NOT NULL, tags TEXT NOT NULL, recent TEXT, date_created INTEGER NOT NULL, date_modified INTEGER NOT NULL)"
+                )
+                connection.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_saved_search_sync_id ON saved_search (sync_id)")
+            }
+        }
+
+        /** Adds the tables that sync the saved searches */
+        private val MIGRATION_36_37 = object : Migration(36, 37) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("CREATE TABLE IF NOT EXISTS search_sync_state (sync_id TEXT NOT NULL, last_synced_hash TEXT NOT NULL, last_synced_content TEXT, PRIMARY KEY(sync_id))")
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS saved_search_sync_state (account_uid TEXT NOT NULL, sync_id TEXT NOT NULL, local_sync_id TEXT, " +
+                        "last_synced_hash TEXT, last_synced_content TEXT, PRIMARY KEY(account_uid, sync_id))"
+                )
+            }
+        }
+
+        /** Adds the notes written without an account */
+        private val MIGRATION_37_38 = object : Migration(37, 38) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("CREATE TABLE IF NOT EXISTS device_note (tab_id TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(tab_id))")
+            }
+        }
+
+        /** The text in this JSON object's field [name]; null if it has none, or there's no object */
+        private fun JsonObject?.string(name: String): String? = (this?.get(name) as? JsonPrimitive)?.contentOrNull
+
         /**
          * Each runs plain SQL on the connection, so the same migrations work with Android's SQLite
          * and with a bundled SQLite driver.
@@ -540,7 +668,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19,
             MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23,
             MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
-            MIGRATION_29_30,
+            MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36,
+            MIGRATION_36_37, MIGRATION_37_38,
         )
     }
 }

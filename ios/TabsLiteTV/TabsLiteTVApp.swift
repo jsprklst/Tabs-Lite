@@ -64,6 +64,7 @@ final class TVSharedApp {
             accountFunctions: BridgedAccountFunctions(functions: functions),
             purchases: purchases,
             remotePlaylists: BridgedRemotePlaylistStore(firestore: firestore),
+            remoteTags: BridgedRemoteItemStore(firestore: firestore, items: RemoteTags.shared),
             feedback: SentryFeedbackSender(),
             errorReporter: sentry ? SentryErrorReporter() : nil,
             metrics: sentry ? SentryMetricsSink() : nil
@@ -109,11 +110,18 @@ private final class CastListener: NSObject, Shared.TvCastListener {
     }
 }
 
-/// The screens' ViewModels: the shared Kotlin ones, or with `-fakes` on the command line the fakes over sample data
+/// The screens' ViewModels: the shared Kotlin ones, or in debug builds with `-fakes` on the command line the fakes over sample data
 /// (`SharedStubs`), for UI tests and screenshots
 @MainActor
 enum TVScreens {
-    static let useFakes = ProcessInfo.processInfo.arguments.contains("-fakes")
+    static var useFakes: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-fakes")
+        #else
+        false
+        #endif
+    }
+    /// Made, and the sample data with it, only when a screen of the fakes is
     private static let fakes: FakeViewModelFactory = {
         let arguments = ProcessInfo.processInfo.arguments
         // `-free` shows the edition without Pro
@@ -125,7 +133,11 @@ enum TVScreens {
         FakeStore.shared.isPlus = arguments.contains("-pro")
         if arguments.contains("-signedOut") { FakeStore.shared.signedInEmail = nil }
         FakeStore.shared.tabs[wideTab.tabId] = wideTab
+        #if DEBUG
+        return SampleViewModelFactory.shared
+        #else
         return FakeViewModelFactory()
+        #endif
     }()
     /// A staff 240 characters wide, which only fits the screen if it's shrunk
     private static let wideTab = SharedStubs.Tab(
@@ -134,14 +146,15 @@ enum TVScreens {
     )
     private static var kotlin: Shared.IosViewModels { TVSharedApp.shared.viewModels }
 
-    static func home() -> any HomeViewModeling { useFakes ? fakes.home() : HomeAdapter(kotlin.home()) }
+    static func home() -> any HomeViewModeling { useFakes ? fakes.home() : HomeAdapter(kotlin.home(recentlyPlayedName: L.s("saved_search_recently_played"))) }
 
     static func search(_ query: String) -> any SearchViewModeling {
-        useFakes ? fakes.search(query: query) : SearchAdapter(kotlin.search(query: query))
+        let definition = SearchDefinition(query: query)
+        return useFakes ? fakes.search(definition: definition) : SearchAdapter(kotlin.search(definition: definition.kotlin))
     }
 
-    static func artistSongs(_ artistId: String) -> any SearchViewModeling {
-        useFakes ? fakes.artistSongs(artistId: artistId) : SearchAdapter(kotlin.artistSongs(artistId: artistId))
+    static func artistSongs(_ artistId: String, name: String) -> any SearchViewModeling {
+        useFakes ? fakes.artistSongs(artistId: artistId, artistName: name) : SearchAdapter(kotlin.artistSongs(artistId: artistId, artistName: name))
     }
 
     static func settings() -> any AdvancedSettingsViewModeling {
@@ -166,15 +179,22 @@ enum TVScreens {
     static func tab(_ route: TVRoute) -> TVTabModel {
         let tabId: String?
         let entryId: Int?
+        var fromPhone = false
         switch route {
-        case .tab(let id): (tabId, entryId) = (id, nil)
+        case .tab(let id, let isCast): (tabId, entryId, fromPhone) = (id, nil, isCast)
         case .playlistEntry(let id): (tabId, entryId) = (nil, id)
         case .song, .artist, .playlist, .account: preconditionFailure("\(route) isn't a tab")
         }
         if useFakes {
             return TVTabModel(viewModel: entryId.map { fakes.playlistEntry(entryId: $0) } ?? fakes.tab(tabId: tabId ?? "", openedWithInvite: false))
         }
-        let tab = entryId.map { kotlin.playlistEntry(entryId: Int32($0)) } ?? kotlin.tab(tabId: tabId ?? "", openedWithInvite: false)
+        let tab = if let entryId {
+            kotlin.playlistEntry(entryId: Int32(entryId))
+        } else if fromPhone {
+            kotlin.castTab(tabId: tabId ?? "")
+        } else {
+            kotlin.tab(tabId: tabId ?? "", openedWithInvite: false)
+        }
         return TVTabModel(viewModel: TabAdapter(tab)) { scroller in
             Shared.TvTabRemote(receiver: TVSharedApp.shared.receiver, tabId: tabId, viewModel: tab, scroller: scroller)
         }

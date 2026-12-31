@@ -49,11 +49,11 @@ android {
         applicationId = "com.gbros.tabslite"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = 37
-        versionCode = 5100
-        versionName = "5.1.0"
+        versionCode = 5300
+        versionName = "5.3.0"
     }
 
-    // The editions, with one application ID (see Edition in :shared, and CLAUDE.md for each flavor); each has its own platform/EditionServices.kt.
+    // The editions, with one application ID (see Edition in :shared, and .claude/rules/editions.md for each flavor); each has its own platform/EditionServices.kt.
     // `amazon` is a flavor, not a second dimension (store), as that would rename the foss tasks F-Droid's recipe and CI use.
     flavorDimensions += "edition"
     productFlavors {
@@ -104,6 +104,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_25
         targetCompatibility = JavaVersion.VERSION_25
+        // Android 7 has no java.time, which kotlinx-datetime needs: without this the app crashes there
+        isCoreLibraryDesugaringEnabled = true
     }
 
     lint {
@@ -131,6 +133,7 @@ android {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.android.desugar.jdk.libs)
     implementation(project(":shared"))
     implementation(libs.androidx.activity.compose)
     // no code uses it: it sets the version of the AppCompat that Material's theme brings in

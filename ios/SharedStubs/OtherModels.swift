@@ -74,10 +74,6 @@ public enum Note {
 
     /// The note's octave in scientific pitch notation (MIDI 60 is C4)
     public static func octave(midi: Int) -> Int { midi / 12 - 1 }
-
-    public static func frequency(midi: Int, a4Hz: Double = defaultA4Hz) -> Double {
-        a4Hz * pow(2, Double(midi - 69) / 12)
-    }
 }
 
 /// `com.gbros.tabslite.data.tuner.TunerMode`
@@ -103,46 +99,9 @@ public struct TunerReading: Hashable, Sendable {
     public var almostInTune: Bool { !inTune && abs(cents) <= Self.almostInTuneCents }
 }
 
-/// A sample of `TuningPresets` for the fakes, each instrument's standard tuning first. The app lists Kotlin's
-/// presets (`TuningPickerUiState.presets`), which has more; it only uses `guitarStandard` from here.
+/// `TuningPresets`: only the tuning the states start with, since the app lists Kotlin's (`TuningPickerUiState.presets`)
 public enum TuningPresets {
     public static let guitarStandard = Tuning(id: "guitar_standard", instrument: .guitar, strings: [40, 45, 50, 55, 59, 64], nameKey: "tuner_tuning_standard")
-    public static let all: [Tuning] = [
-        guitarStandard,
-        Tuning(id: "guitar_drop_d", instrument: .guitar, strings: [38, 45, 50, 55, 59, 64], nameKey: "tuner_tuning_drop_d"),
-        Tuning(id: "guitar_half_step_down", instrument: .guitar, strings: [39, 44, 49, 54, 58, 63], isPlus: true, nameKey: "tuner_tuning_half_step_down"),
-        Tuning(id: "guitar_dadgad", instrument: .guitar, strings: [38, 45, 50, 55, 57, 62], isPlus: true, nameKey: "tuner_tuning_dadgad"),
-        Tuning(id: "guitar_open_g", instrument: .guitar, strings: [38, 43, 50, 55, 59, 62], isPlus: true, nameKey: "tuner_tuning_open_g"),
-        Tuning(id: "guitar12_standard", instrument: .guitar12, strings: [40, 45, 50, 55, 59, 64], nameKey: "tuner_tuning_standard"),
-        Tuning(id: "guitar7_standard", instrument: .guitar7, strings: [35, 40, 45, 50, 55, 59, 64], isPlus: true, nameKey: "tuner_tuning_standard"),
-        Tuning(id: "baritone_b_standard", instrument: .baritoneGuitar, strings: [35, 40, 45, 50, 54, 59], isPlus: true, nameKey: "tuner_tuning_b_standard"),
-        Tuning(id: "baritone_a_standard", instrument: .baritoneGuitar, strings: [33, 38, 43, 48, 52, 57], isPlus: true, nameKey: "tuner_tuning_a_standard"),
-        Tuning(id: "baritone_c_standard", instrument: .baritoneGuitar, strings: [36, 41, 46, 51, 55, 60], isPlus: true, nameKey: "tuner_tuning_c_standard"),
-        Tuning(id: "bass_standard", instrument: .bass, strings: [28, 33, 38, 43], nameKey: "tuner_tuning_standard"),
-        Tuning(id: "bass_drop_d", instrument: .bass, strings: [26, 33, 38, 43], nameKey: "tuner_tuning_drop_d"),
-        Tuning(id: "bass5_standard", instrument: .bass5, strings: [23, 28, 33, 38, 43], nameKey: "tuner_tuning_standard"),
-        Tuning(id: "ukulele_standard", instrument: .ukulele, strings: [67, 60, 64, 69], nameKey: "tuner_tuning_standard"),
-        Tuning(id: "ukulele_low_g", instrument: .ukulele, strings: [55, 60, 64, 69], isPlus: true, nameKey: "tuner_tuning_low_g"),
-        Tuning(id: "banjo_open_g", instrument: .banjo, strings: [67, 50, 55, 59, 62], nameKey: "tuner_tuning_open_g"),
-        Tuning(id: "tenor_banjo_standard", instrument: .tenorBanjo, strings: [48, 55, 62, 69], nameKey: "tuner_tuning_standard"),
-        Tuning(id: "mandolin_standard", instrument: .mandolin, strings: [55, 62, 69, 76], isPlus: true, nameKey: "tuner_tuning_standard"),
-        Tuning(id: "violin_standard", instrument: .violin, strings: [55, 62, 69, 76], isPlus: true, nameKey: "tuner_tuning_standard"),
-        Tuning(id: "viola_standard", instrument: .viola, strings: [48, 55, 62, 69], isPlus: true, nameKey: "tuner_tuning_standard"),
-        Tuning(id: "cello_standard", instrument: .cello, strings: [36, 43, 50, 57], isPlus: true, nameKey: "tuner_tuning_standard"),
-    ]
-
-    /// `TuningPresets.current`: the saved tuning, or a free one in its place when it needs Pro the user doesn't have
-    public static func current(savedId: String?, customTunings: [Tuning], isPlus: Bool) -> Tuning {
-        let saved = all.first { $0.id == savedId } ?? customTunings.first { $0.id == savedId } ?? guitarStandard
-        return saved.isAvailable(isPlus: isPlus) ? saved : freeFallback(saved)
-    }
-
-    /// `TuningPresets.freeFallback`: the instrument's first free tuning, or 6-string guitar standard if the
-    /// instrument needs Pro
-    public static func freeFallback(_ selected: Tuning) -> Tuning {
-        if selected.instrument.isPlus { return guitarStandard }
-        return all.first { $0.instrument == selected.instrument && !$0.isPlus } ?? guitarStandard
-    }
 }
 
 // MARK: - Account
@@ -247,12 +206,24 @@ public enum TabFileFormat: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+/// `com.gbros.tabslite.data.PlaylistExportFormat`: what a playlist can be exported as, a file for each tab except for
+/// `songList`, one file with each song's title and artist
+public enum PlaylistExportFormat: CaseIterable, Hashable, Sendable {
+    case pdf, chordPro, ultimateGuitar, plainText, songList
+}
+
 // MARK: - Messages
 
 /// The messages ViewModels show, replacing Android string resource IDs (`R.string.*`) in UI state. Each raw
 /// value is the Android string's name, which is also its key in `Localizable.xcstrings`.
 public enum MessageKey: String, CaseIterable, Hashable, Sendable {
-    case accountError = "account_error"
+    case messageAccountDeleteFailed = "message_account_delete_failed"
+    case messageEmailInvalid = "message_email_invalid"
+    case messageSignInEmailFailed = "message_sign_in_email_failed"
+    case messageSignInFailed = "message_sign_in_failed"
+    case messageSignInLinkExpired = "message_sign_in_link_expired"
+    case messageSignInLinkOtherAddress = "message_sign_in_link_other_address"
+    case messageTooManyAttempts = "message_too_many_attempts"
     case messageAccessRemoveFailed = "message_access_remove_failed"
     case messageAddToPlaylistFailed = "message_add_to_playlist_failed"
     case messageCastAppMissing = "message_cast_app_missing"
@@ -283,6 +254,7 @@ public enum MessageKey: String, CaseIterable, Hashable, Sendable {
     case messageNoteFailed = "message_note_failed"
     case messagePasskeyAlreadyAdded = "message_passkey_already_added"
     case messagePasskeyFailed = "message_passkey_failed"
+    case messagePasskeyNeedsScreenLock = "message_passkey_needs_screen_lock"
     case messagePasskeyNotFound = "message_passkey_not_found"
     case messagePasskeyNotWorking = "message_passkey_not_working"
     case messagePasskeySignInAgain = "message_passkey_sign_in_again"
@@ -290,6 +262,13 @@ public enum MessageKey: String, CaseIterable, Hashable, Sendable {
     case messagePdfExportFailed = "message_pdf_export_failed"
     case messagePdfExportSuccess = "message_pdf_export_success"
     case messagePeopleLoadFailed = "message_people_load_failed"
+    case messageBackupNewerVersion = "message_backup_newer_version"
+    case messageBackupSettingsNeedPro = "message_backup_settings_need_pro"
+    case messagePlaylistsChanged = "message_playlists_changed"
+    case messagePlaylistsChangeFailed = "message_playlists_change_failed"
+    case messageTagsChanged = "message_tags_changed"
+    case messageTagsChangeFailed = "message_tags_change_failed"
+    case messageTagsFull = "message_tags_full"
     case messagePlaylistExportSuccess = "message_playlist_export_success"
     case messagePlaylistImportDelayedInternetAccess = "message_playlist_import_delayed_internet_access"
     case messagePlaylistImportEmptyFile = "message_playlist_import_empty_file"
@@ -311,19 +290,26 @@ public enum MessageKey: String, CaseIterable, Hashable, Sendable {
     case messagePrivateTabInSharedPlaylist = "message_private_tab_in_shared_playlist"
     case messageRatingFailed = "message_rating_failed"
     case messageSearchNoInternet = "message_search_no_internet"
+    case messageSavedSearchDeleted = "message_saved_search_deleted"
+    case messageSavedSearchesFull = "message_saved_searches_full"
+    case messageSearchSaved = "message_search_saved"
+    case messageSearchSaveFailed = "message_search_save_failed"
     case messageSearchTimeout = "message_search_timeout"
     case messageSearchUnexpectedError = "message_search_unexpected_error"
     case messageSharingNoInternet = "message_sharing_no_internet"
     case messageSharingQueued = "message_sharing_queued"
     case messageSongsAddedToFavorites = "message_songs_added_to_favorites"
     case messageSongsAddedToPlaylist = "message_songs_added_to_playlist"
+    case messageSongsRemovedFromPlaylist = "message_songs_removed_from_playlist"
     case messageStorageStillFull = "message_storage_still_full"
+    case messageDraftDeleted = "message_draft_deleted"
     case messageTablatureDeleted = "message_tablature_deleted"
     case messageTabAccessLost = "message_tab_access_lost"
     case messageTabCreationFailed = "message_tab_creation_failed"
     case messageTabCreationFailedMissingArguments = "message_tab_creation_failed_missing_arguments"
     case messageTabJoinToOpen = "message_tab_join_to_open"
     case messageTabDeleteFailed = "message_tab_delete_failed"
+    case messageTabImported = "message_tab_imported"
     case messageTabLoadFromPlaylistUnexpectedError = "message_tab_load_from_playlist_unexpected_error"
     case messageTabLoadNoInternet = "message_tab_load_no_internet"
     case messageTabLoadUnexpectedError = "message_tab_load_unexpected_error"
@@ -340,10 +326,12 @@ public enum MessageKey: String, CaseIterable, Hashable, Sendable {
     case messageTabReloadedResetZoomTranspose = "message_tab_reloaded_reset_zoom_transpose"
     case messageTabReloadedResetSpeedTranspose = "message_tab_reloaded_reset_speed_transpose"
     case messageTabReloadedResetAll = "message_tab_reloaded_reset_all"
+    case messageTabDraftSaved = "message_tab_draft_saved"
     case messageTabSaveFailed = "message_tab_save_failed"
     case messageTabStatusChangeFailed = "message_tab_status_change_failed"
     case messageTabUnavailableForLegalReasons = "message_tab_unavailable_for_legal_reasons"
     case messageTuningDeleted = "message_tuning_deleted"
+    case messagePageTurnerProNeeded = "message_page_turner_pro_needed"
     case messageVolumeKeysTip = "message_volume_keys_tip"
     case messageAlreadySignedIn = "message_already_signed_in"
     case messageGoogleSignInFailed = "message_google_sign_in_failed"
@@ -359,6 +347,41 @@ public enum ReviewOutcome: String, CaseIterable, Hashable, Sendable {
     case tabApproved, tabDeclined, fixApproved, fixDeclined
 
     public var isApproved: Bool { self == .tabApproved || self == .fixApproved }
+}
+
+/// `data.tab.DraftKind`: what an unfinished tab will be once it's finished
+public enum DraftKind: String, CaseIterable, Hashable, Sendable {
+    case newTab, newVersion, fix, ownTab
+}
+
+/// `data.tab.DraftSummary`: what a list of drafts shows about one
+public struct DraftSummary: Hashable, Sendable, Identifiable {
+    /// What the draft is saved under, which opens it
+    public var editor: String
+    public var kind: DraftKind
+    /// The song (for a new tab) or the tab (otherwise) the editor was open for; nil for a new tab started without a song
+    public var startedFrom: String?
+    /// nil if no song is picked, or it's a new one that hasn't been added yet
+    public var songId: String?
+    /// Empty if no song is picked, or its name hadn't loaded
+    public var songName: String
+    public var artistName: String
+    /// The first line of what's written, as plain text; may be empty
+    public var firstLine: String
+    /// When it was last saved; nil if that was before the app kept it
+    public var editedAt: Date?
+    public var id: String { editor }
+
+    public init(editor: String, kind: DraftKind, startedFrom: String? = nil, songId: String? = nil, songName: String = "", artistName: String = "", firstLine: String = "", editedAt: Date? = nil) {
+        self.editor = editor
+        self.kind = kind
+        self.startedFrom = startedFrom
+        self.songId = songId
+        self.songName = songName
+        self.artistName = artistName
+        self.firstLine = firstLine
+        self.editedAt = editedAt
+    }
 }
 
 /// `data.tab.ReviewResponse`: the moderators' latest answer about one of the user's tabs or fixes

@@ -4,13 +4,21 @@
 
     <!-- Translatable resources -->
     <string name="app_about" translation_description="A one-line credit shown in small text at the bottom of the About dialog. Keep it short." tools:ignore="TypographyOther">Free and open source, from More Than Solitaire, Inc, a 501(c)(3) nonprofit.</string>
-    <string name="app_action_export_playlists" translation_description="The button text to export playlists">Export favorites and playlists</string>
-    <string name="app_action_import_playlists" translation_description="The button text to export playlists">Import favorites and playlists</string>
-    <string name="menu_description_import_playlists" translation_description="Small text under Import favorites and playlists in the main menu, saying which file to pick">From a Tabs Lite backup file</string>
+    <string name="app_action_export_playlists" translation_description="Button in the main menu, and the title of the dialog it opens: saves favorites, playlists and optionally settings to a backup file">Export backup</string>
+    <string name="app_action_import_playlists" translation_description="Button in the main menu, and the title of the dialog it opens: restores favorites, playlists and optionally settings from a backup file">Import backup</string>
+    <string name="menu_description_export_playlists" translation_description="Small text under Export backup in the main menu, saying what is in the file">Favorites, playlists, tags, saved searches and settings</string>
+    <string name="message_export_backup" translation_description="In the dialog shown before exporting a backup, above the option to include settings">Your favorites and playlists will be saved to a file.</string>
+    <string name="backup_include_settings" translation_description="Checkbox in the dialog shown before exporting a backup">Include settings</string>
+    <string name="backup_include_settings_description" translation_description="Small text under the Include settings checkbox, with examples of the settings">Theme, chords, autoscroll, tuner, and each tab\'s text size and speed</string>
+    <string name="message_import_backup" translation_description="In the dialog shown before importing a backup that has settings in it, above the option to restore them">This backup has settings as well as favorites and playlists.</string>
+    <string name="backup_restore_settings" translation_description="Checkbox in the dialog shown before importing a backup that has settings in it">Restore settings</string>
+    <string name="backup_restore_settings_description" translation_description="Small text under the Restore settings checkbox">Replaces the settings on this device</string>
+    <string name="action_export" translation_description="Button that goes on to choose where to save the backup">Export</string>
+    <string name="action_import" translation_description="Button that imports the backup">Import</string>
+    <string name="menu_description_import_playlists" translation_description="Small text under Import backup in the main menu, saying which file to pick">From a Tabs Lite backup file</string>
     <string name="menu_action_create_tab" translation_description="Button at the top of the main menu that starts writing a new tab">Create tab</string>
     <string name="menu_action_account" translation_description="Row in the main menu that opens the account screen, to sign in and get Tabs Lite Pro. Pro is short for Tabs Lite Pro, the paid subscription.">Account &amp; Pro</string>
     <string name="menu_action_import_tab" translation_description="Button at the top of the main menu that picks a tab file to start a new tab from">Import tab</string>
-    <string name="menu_description_import_tab" translation_description="Small text under the Create tab and Import tab buttons in the main menu, saying what files Import tab reads. ChordPro and Ultimate Guitar are names; don't translate them.">Import reads ChordPro and Ultimate Guitar files</string>
     <string name="title_import_tab_formats" translation_description="Title of the popup shown when the user taps Import tab in the main menu, before the file picker opens, listing the kinds of files that can be imported">Files you can import</string>
     <string name="message_import_tab_formats" translation_description="First line of the popup shown before the file picker opens for Import tab, above the list of file formats">Pick a text file with a tab in one of these formats:</string>
     <string name="import_tab_format_chordpro" translation_description="Item in the list of file formats Import tab reads. ChordPro is a name; don't translate it. The file name endings in brackets stay as they are.">ChordPro (.cho, .chordpro, .crd, .pro)</string>
@@ -19,11 +27,11 @@
     <string name="message_import_tab_formats_not_supported" translation_description="Last line of the popup listing the file formats Import tab reads, saying which common files it can't read. Guitar Pro is a name; don't translate it.">PDFs, images and Guitar Pro files can\'t be imported. You can check the tab in the editor before submitting it.</string>
     <string name="generic_action_ok">OK</string>
     <string name="action_dont_show_again" translation_description="Button in a popup that closes it and carries on, and stops the popup from being shown again">Don\'t show again</string>
-    <string name="menu_section_backup" translation_description="Heading in the main menu above the options to import and export favorites and playlists">Backup</string>
+    <string name="menu_section_backup" translation_description="Heading in the main menu above the options to import and export a backup of favorites, playlists and settings">Backup</string>
     <string name="menu_section_settings" translation_description="Name of the app settings: the button that opens the main menu in the navigation rail at the side of wide screens, and on iPhone the Settings tab and its heading">Settings</string>
     <string name="smart_scroll_title" translation_description="Switch in Advanced settings. When on, autoscroll listens through the microphone to the chords being played and scrolls to keep up with them, instead of scrolling at a set speed. Smart Scroll is the feature's name.">Smart Scroll</string>
     <string name="smart_scroll_description" translation_description="Explanation under the Smart Scroll switch in Advanced settings. Smart Scroll is a beta, so it says it's still being worked on">Autoscroll follows the chords you play. It\'s still in progress, so it may lose your place.</string>
-    <string name="smart_scroll_sign_in" translation_description="Button under the Smart Scroll setting in Advanced settings, shown when signed out since Smart Scroll needs an account; opens the account screen">Sign in to use Smart Scroll</string>
+    <string name="smart_scroll_sign_in_prompt" translation_description="In the popup shown when someone signed out turns on Smart Scroll, under the heading Accounts are free and above the ways to sign in. Smart Scroll is the name of a feature">Create a free account to use Smart Scroll.</string>
     <string name="beta_badge" translation_description="Short label next to a feature that is still in progress (a beta). Keep it very short">Beta</string>
     <string name="beta_badge_description" translation_description="Screen reader label on the Beta badge next to a feature that is still in progress">Beta, still in progress</string>
     <string name="app_action_leave_review" translation_description="The button text to leave a review">Leave review</string>
@@ -61,13 +69,22 @@
     <string name="plus_setting_locked" translation_description="Screen reader label on the Pro badge next to a setting that needs a Tabs Lite Pro subscription the user doesn't have">Tabs Lite Pro feature, needs Tabs Lite Pro</string>
     <string name="plus_badge" translation_description="Short label on the small badge that marks Tabs Lite Pro features. Usually left untranslated.">Pro</string>
     <string name="plus_badge_unlocked_description" translation_description="Screen reader label on the Pro badge next to a Tabs Lite Pro feature when the user has Pro">Tabs Lite Pro feature, included in your subscription</string>
-    <string name="autoscroll_hide_system_bars_title" translation_description="Title of the setting that hides the phone's status bar and navigation bar on the tab screen while autoscroll is running">Full screen while autoscrolling</string>
-    <string name="autoscroll_hide_system_bars_description" translation_description="Explanation under the setting that hides the phone's status bar and navigation bar while autoscroll is running">Hide the status bar and navigation bar while autoscroll is running. Swipe in from the edge of the screen to show them for a moment.</string>
+    <string name="immersive_mode_title" translation_description="Name of the setting that hides the phone's status bar and navigation bar while a tab is open, or only while it autoscrolls">Immersive mode</string>
+    <string name="immersive_mode_description" translation_description="Explanation under the Immersive mode setting">Hide the status bar and navigation bar on tabs. Swipe in from the edge of the screen to show them for a moment.</string>
+    <string name="immersive_mode_off" translation_description="Immersive mode option: never hide the status bar and navigation bar">Off</string>
+    <string name="immersive_mode_while_autoscrolling" translation_description="Immersive mode option: hide the status bar and navigation bar only while a tab is autoscrolling. This is the default option.">While autoscrolling</string>
+    <string name="immersive_mode_always" translation_description="Immersive mode option: hide the status bar and navigation bar whenever a tab is open">Always</string>
     <string name="volume_keys_speed_title" translation_description="Title of the setting that makes the phone's volume buttons change how fast autoscroll goes">Volume buttons set autoscroll speed</string>
     <string name="volume_keys_speed_description" translation_description="Explanation under the setting that makes the phone's volume buttons change how fast autoscroll goes">While autoscroll is running, press volume up to scroll faster and volume down to scroll slower. The rest of the time they change the volume.</string>
-    <string name="volume_keys_turn_off" translation_description="Button on the message shown the first time the volume buttons change the autoscroll speed: makes them change the volume again">Turn off</string>
+    <string name="volume_keys_turn_off" translation_description="Button on a message about a feature that was just used, which turns that feature off: the volume buttons changing the autoscroll speed, or page turner support">Turn off</string>
     <string name="chord_notation_title" translation_description="Title of the setting that picks how chord and note names are written (e.g. B, H, or Si)">Chord names</string>
     <string name="chord_notation_description" translation_description="Explanation under the chord names setting. The chord names in a tab's text are not changed, only how they are shown">How chords and notes are named in tabs, chord diagrams, and the tuner.</string>
+    <string name="play_history_title" translation_description="Title of the setting that makes the app remember which guitar tabs were opened and played">Keep play history</string>
+    <string name="play_history_description" translation_description="Explanation under the Keep play history setting">Remember which songs you open and play, so you can find them again. Your history stays on this device.</string>
+    <string name="play_history_clear" translation_description="Button under the Keep play history setting that deletes the list of songs opened and played">Clear play history</string>
+    <string name="play_history_clear_confirm_title" translation_description="Title of the question asked before deleting the list of songs opened and played, also when the user turns the play history off">Clear play history?</string>
+    <string name="play_history_clear_confirm_message" translation_description="Text of the question asked before deleting the list of songs opened and played">The list of songs you\'ve opened and played will be deleted. Your playlists and favorites aren\'t affected.</string>
+    <string name="play_history_keep" translation_description="Button that closes the Clear play history question without deleting anything">Keep history</string>
     <string name="admin_mode_title" translation_description="Title of a switch in the advanced settings that only the app's admins see. It turns on what only admins can do.">Admin mode</string>
     <string name="admin_mode_description" translation_description="Under the Admin mode switch, which only the app's admins see">Publish your tabs and fixes without review, and open private and taken-down tabs from their links. While it\'s off, the app works as it does for everyone else.</string>
     <string name="advanced_settings_copyright" translation_description="Title of the row at the bottom of Advanced settings that opens the website's copyright (DMCA) policy">Copyright and DMCA</string>
@@ -82,7 +99,7 @@
     <string name="title_favorites_playlist" translation_description="The title of the Favorites playlist/home tab">Favorites</string>
     <string name="title_popular_playlist" translation_description="The title of the Popular playlist/home tab">Popular</string>
     <string name="title_playlists_page" translation_description="The title of the Playlists home tab">Playlists</string>
-    <string name="title_add_to_playlist_dialog" translation_description="The title of the Add To Playlist dialog">Add to playlist</string>
+    <string name="title_add_to_playlist_dialog" translation_description="Title of the list of the user's playlists with a check mark at each that has the song (or the picked songs), where they add it to playlists and remove it; also the menu item and button that open it">Playlists</string>
     <string name="title_create_playlist_dialog" translation_description="Title for the Create Playlist dialog">Create playlist</string>
 
     <string name="placeholder_playlist_title" translation_description="Placeholder text for Playlist Title entry field">Playlist Title</string>
@@ -93,11 +110,14 @@
     <string name="message_songs_added_to_favorites" translation_description="Short confirmation shown after the songs the user picked from a list were added to Favorites">Added to favorites</string>
     <string name="message_songs_added_to_playlist" translation_description="Short confirmation shown after the songs the user picked from a list were added to a playlist. %1$s is the playlist's title">Added to %1$s</string>
     <string name="message_add_to_playlist_failed" translation_description="Error shown when a song couldn't be added to a playlist, for example because the playlist was deleted. %1$s is the playlist's title">Couldn\'t add to %1$s</string>
-    <string name="select_playlist_dialog_no_selection" translation_description="The playlist text shown when there's no playlist selected in the Add To Playlist dialog. This can happen when no playlists have been created yet.">Select a playlist…</string>
+    <string name="song_playlists_some" translation_description="Screen reader state of a playlist that has only some of the songs the user picked">Some of these songs</string>
+    <string name="message_songs_removed_from_playlist" translation_description="Short confirmation shown after a song, or the songs the user picked from a list, were removed from a playlist. %1$s is the playlist's title">Removed from %1$s</string>
+    <string name="message_playlists_changed" translation_description="Short confirmation shown after the user changed which of their playlists have a song, when it was more than one playlist">Playlists updated</string>
+    <string name="message_playlists_change_failed" translation_description="Error shown when saving which of the user's playlists have a song failed">Couldn\'t change your playlists</string>
     <string name="song_not_selected" translation_description="Screen reader label of the empty circle in front of a song that isn't picked, while other songs in the playlist are picked">Not selected</string>
     <string name="playlist_search_label" translation_description="Label of the field on the Playlists page for searching the user's playlists by name">Search playlists</string>
     <string name="playlist_search_no_results" translation_description="Shown on the Playlists page when no playlist matches what the user searched for">No playlists match your search.</string>
-    <string name="playlist_menu_more" translation_description="Screen reader label of the three dot button on a playlist's screen, which opens a menu with Delete and Send feedback">More options</string>
+    <string name="playlist_menu_more" translation_description="Screen reader label of the three dot button on a playlist's screen and the tuner, which opens a menu with options like Delete and Send feedback">More options</string>
     <string name="empty_favorites" translation_description="The text shown on the Favorites page when no songs have been favorited">Select the heart icon on any song to save it offline in this list.</string>
     <string name="empty_popular" translation_description="The text shown on the Popular page when no popular songs have been loaded from the internet (yet).">Today\'s popular songs will load when you\'re connected to the internet.</string>
 
@@ -135,6 +155,7 @@
     <string name="generic_action_preview">Preview</string>
     <string name="generic_action_done">Done</string>
     <string name="generic_action_not_now" translation_description="Button that declines a request for now, e.g. to allow the microphone">Not now</string>
+    <string name="action_load_more" translation_description="Button at the end of the list of popular songs that adds more songs to the list">Load more</string>
     <string name="generic_action_try_again" translation_description="Button text to retry an action that failed">Try again</string>
     <string name="generic_action_cancel" translation_description="Button that closes a dialog without doing anything">Cancel</string>
     <string name="error">Error</string>
@@ -183,9 +204,13 @@
 
     <string name="sort_by" translation_description="Formatted string used in conjunction with the following options to display a button to choose what order songs should be sorted by. %s represents one of the options below (e.g. Date Added)">Sort by: %s</string>
     <string name="sort_by_date_added" translation_description="Used to pick what order to show songs and playlists in - most recent first">Date Added</string>
+    <string name="sort_by_newly_added" translation_description="Used to pick what order to show songs on the Popular page in - the songs that were last added to Tabs Lite by its users first">Newly Added</string>
     <string name="sort_by_popularity" translation_description="Used to pick what order to show songs in - most popular first">Popularity</string>
     <string name="sort_by_date_modified" translation_description="Used to pick what order to show playlists in - most recently modified first">Date Modified</string>
     <string name="sort_by_artist_name" translation_description="Used to pick what order to show songs in - artist name, a to z">Artist Name</string>
+    <string name="sort_by_not_played_recently" translation_description="Used to pick what order to show the user's favorite songs in - the ones they last played longest ago first">Not Played Recently</string>
+    <string name="sort_by_most_played" translation_description="Used to pick what order to show the user's favorite songs in - the ones they played the most times first">Most Played</string>
+    <string name="sort_by_playlist_order" translation_description="Used to pick what order to show a playlist's songs in - the order the user put them in, which is the default">Playlist Order</string>
     <string name="sort_by_title" translation_description="Used to pick what order to show songs and playlists in - song title, a to z">Title</string>
 
     <string name="message_chord_load_failed" translation_description="Error message shown when chord could not be loaded. %s represents the name of the chord that couldn\'t be loaded">Couldn\'t load chord \'%s\'. Please check your internet connection.</string>
@@ -207,7 +232,7 @@
     <string name="message_cast_tab_too_long" translation_description="Shown on the phone's remote when a private tab is too long to send to the TV">This private tab is too long to send to the TV.</string>
     <string name="message_tab_playlist_entry_not_found" translation_description="Error message when loading the selected tab (in a playlist) from the internet returns a NOT FOUND result. This shouldn\'t happen, so the user is directed to report the issue to the developer.">Playlist entry not found. Please report this issue to the developer.</string>
     <string name="message_tab_unavailable_for_legal_reasons" translation_description="Error message shown when a tab can't be downloaded, usually because it was taken down (e.g. a copyright takedown). It may still appear in search results and in the user's playlists, but the tab itself is not available. Other versions of the same song may still work.">This tab isn\'t available. It may have been taken down at the copyright holder\'s request. Try another version of this song.</string>
-    <string name="message_playlist_import_export_unexpected_error" translation_description="Error message shown when an import or export operation failed">Unexpected error importing/exporting playlists. Please report this to the developer.</string>
+    <string name="message_playlist_import_export_unexpected_error" translation_description="Error message shown when importing or exporting a backup failed">Unexpected error importing or exporting the backup. Please report this to the developer.</string>
     <string name="message_pdf_export_success" translation_description="Short confirmation shown after a tab was successfully exported to a PDF file">Exported to PDF</string>
     <string name="message_tab_reloaded" translation_description="Short confirmation shown after the user tapped Reload and the tab was downloaded again">Tab reloaded</string>
     <string name="message_tab_reloaded_reset_zoom" translation_description="Shown after the user tapped Reload and the tab was downloaded again, which put back to their defaults the settings named here; it has an Undo button">Reloading reset your saved zoom.</string>
@@ -227,6 +252,7 @@
     <string name="chord_follow_permission_settings_body" translation_description="Shown when the user picks follow chords autoscroll after refusing the microphone twice, so Android will not ask again; a button opens the app's Android settings">Android won\'t ask for the microphone again. To follow the chords you play, allow it in Tabs Lite\'s settings under Permissions, then Microphone.</string>
     <string name="message_chord_follow_struggling" translation_description="Message shown while following the chords the user plays when it can't tell where they are; its button starts calibrating">Chord following not working well?</string>
     <string name="message_chord_follow_tap_tip" translation_description="Message shown the first time the user taps a chord while the app follows the chords they play, since a tap there moves the followed position instead of opening the chord's chart">Tap a chord to follow from it. Long press a chord to see its chart.</string>
+    <string name="message_page_turner_pro_needed" translation_description="Message shown when someone without Tabs Lite Pro presses a page turner or foot pedal while a tab is open. Pro is the name of the subscription. Its buttons are Get Pro and Turn off">Page turner support is a Pro feature</string>
     <string name="message_volume_keys_tip" translation_description="Message shown the first time the user presses a volume button while autoscroll is running, which changes the scrolling speed instead of the volume; its button turns that off">The volume buttons change the speed while autoscroll is running</string>
     <string name="chord_follow_action_follow_from_here" translation_description="Accessibility label for tapping a chord while the app follows the chords the user plays: moves the followed position to that chord">Follow from here</string>
     <string name="chord_follow_action_show_chart" translation_description="Accessibility label for long pressing a chord while the app follows the chords the user plays: opens that chord's chart">Show chord chart</string>
@@ -249,8 +275,10 @@
     <string name="message_storage_full_changes_not_saved" translation_description="Warning banner on the home screen when the device has no free storage left. The app still works, using a copy of the saved playlists in memory, but nothing the user changes is saved. Shown with a Try again button that reopens the app once space has been freed">Your device is out of storage, so changes you make won\'t be saved. Free up some space, then tap Try again.</string>
     <string name="message_storage_still_full" translation_description="Message shown when the user taps Try again on the storage full banner but the device still has no free storage">Your device is still out of storage</string>
     <string name="message_playlist_import_delayed_internet_access" translation_description="Informational message shown when playlists have been imported but no internet connection is available to complete the download. The tabs are downloaded automatically once the device is connected to the internet again.">No internet connection. Playlist tabs have been added, and will be downloaded once you\'re back online.</string>
-    <string name="message_playlist_import_success" translation_description="Short confirmation shown after playlists and favorites were imported from a backup file">Playlists and favorites imported</string>
-    <string name="message_playlist_export_success" translation_description="Short confirmation shown after playlists and favorites were exported to a backup file">Playlists and favorites exported</string>
+    <string name="message_backup_newer_version" translation_description="Error message shown when the backup file chosen was made by a newer version of the app, in a format this version can\'t read">This backup was made by a newer version of Tabs Lite. Update the app, then import it again.</string>
+    <string name="message_backup_settings_need_pro" translation_description="Shown after a backup was imported, when some of the settings in it need Tabs Lite Pro, which the user doesn\'t have. Tabs Lite Pro is a name; don\'t translate it.">Backup imported, except the settings that need Tabs Lite Pro.</string>
+    <string name="message_playlist_import_success" translation_description="Short confirmation shown after a backup file was imported">Backup imported</string>
+    <string name="message_playlist_export_success" translation_description="Short confirmation shown after a backup file was exported">Backup exported</string>
     <string name="message_playlist_import_empty_file" translation_description="Error message shown when the file chosen for a playlist import is empty or couldn\'t be opened">The selected file is empty or couldn\'t be opened.</string>
     <string name="message_playlist_import_not_a_backup" translation_description="Error message shown when the file chosen for a playlist import isn\'t a backup exported from Tabs Lite">The selected file isn\'t a Tabs Lite backup.</string>
     <string name="message_playlist_import_unreadable" translation_description="Error message shown when the file chosen for a playlist import looks like a Tabs Lite backup but couldn\'t be read, most likely because it was exported by a newer version of the app">This backup couldn\'t be read. It may have been made by a newer version of Tabs Lite. Update the app and try again.</string>
@@ -359,8 +387,24 @@
     <string name="problem_song_not_loaded" translation_description="Shown on the review sheet before submitting a tab when the song's name and artist couldn't be loaded">The song\'s details haven\'t loaded. Check your connection.</string>
     <string name="problem_no_song" translation_description="Shown on the review sheet before submitting a new tab while no song has been picked for it">Pick the song this is a tab of</string>
     <string name="title_save_tab_draft" translation_description="Title of the dialog shown when leaving the create-tab editor with changes that haven't been submitted or saved, which offers to keep them as a draft">Save as a draft?</string>
-    <string name="message_save_tab_draft" translation_description="Text of the dialog shown when leaving the create-tab editor with changes that haven't been submitted or saved">A draft stays on this device, and opens the next time you come back to write this tab.</string>
+    <string name="message_save_tab_draft" translation_description="Text of the dialog shown when leaving the create-tab editor with changes that haven't been submitted or saved">A draft stays on this device. To go on with it, open Drafts in the main menu.</string>
     <string name="action_save_tab_draft" translation_description="Button in the dialog shown when leaving the create-tab editor, which keeps what was written as a draft and leaves">Save draft</string>
+    <string name="message_tab_draft_saved" translation_description="Message shown after the user saved what they're writing as a draft with a keyboard shortcut, and carries on writing">Draft saved</string>
+    <string name="title_drafts" translation_description="Title of the screen listing the user's drafts: the tabs, versions and fixes they started writing and saved without submitting">Drafts</string>
+    <string name="menu_action_drafts" translation_description="Main menu row under Create tab that opens the list of the user's drafts (tabs they started writing). %1$d is how many there are">Drafts (%1$d)</string>
+    <plurals name="message_you_have_drafts" translation_description="Line at the top of the empty create-tab editor that opens the list of the user's drafts (tabs they started writing)">
+        <item quantity="one">You have %d draft</item>
+        <item quantity="other">You have %d drafts</item>
+    </plurals>
+    <string name="message_no_drafts" translation_description="Shown instead of the list of drafts when there are none">You have no drafts. When you leave a tab before it\'s finished, you can save it as a draft.</string>
+    <string name="draft_no_song" translation_description="Shown in the list of drafts instead of the song's name, for a new tab the user hasn't picked a song for">No song picked yet</string>
+    <string name="draft_kind_new_tab" translation_description="In the list of drafts: this draft is a new tab">New tab</string>
+    <string name="draft_kind_fix" translation_description="In the list of drafts and a song's menu of versions: this draft is a fix (a correction) to suggest to someone's tab">Fix to a tab</string>
+    <string name="draft_kind_own_tab" translation_description="In the list of drafts and a song's menu of versions: this draft is a change to the user's own tab">Change to your tab</string>
+    <string name="time_just_now" translation_description="When a draft was last edited, if that was less than a minute ago. Later it says e.g. 5 minutes ago">Just now</string>
+    <string name="label_draft" translation_description="Marks an unfinished tab of the user's in a song's menu of versions, followed by what it is, e.g. Draft · New version">Draft</string>
+    <string name="action_delete_draft" translation_description="Accessibility text of the button that deletes a draft in the list of drafts. %1$s is the draft's song, e.g. Wonderwall · Oasis">Delete draft: %1$s</string>
+    <string name="message_draft_deleted" translation_description="Message shown after the user deleted a draft, with a button to undo it">Draft deleted</string>
     <string name="message_saved_draft" translation_description="Shown above the create-tab editor when it opened with the draft the user saved earlier. Beside it is a button to discard the draft.">You\'re carrying on from your saved draft.</string>
     <string name="message_tab_changed_since_draft" translation_description="Shown above the create-tab editor when it opened with the draft the user saved of changes to a tab, and someone has changed the tab since. Beside it is the button action_load_latest_version.">This tab has changed since you saved this draft.</string>
     <string name="action_load_latest_version" translation_description="Button beside message_tab_changed_since_draft, which drops the user's draft and shows the tab as it is now">Load latest version</string>
@@ -393,6 +437,8 @@
     <string name="problem_tuning_does_not_fit_type" translation_description="Listed when reviewing a tab before submitting it, when its tuning is for another instrument than its type (a guitar tuning on a bass tab)">Choose a tuning for this type of tab</string>
     <string name="action_set_tuning" translation_description="The label of the tuning chip above the tab editor while no tuning has been chosen">Set tuning</string>
     <string name="message_fret_pad_hint" translation_description="Help text above the pad of keys for writing guitar tablature: tapping two digits quickly writes one two-digit fret number">Tap two digits quickly for frets 10 and up.</string>
+    <string name="message_fret_pad_hidden" translation_description="Shown in the tab editor in place of the on-screen pad of keys for writing guitar tablature, once the user types on a physical keyboard. A Show button is beside it.">Keyboard detected, fret pad hidden</string>
+    <string name="action_show_fret_pad" translation_description="Button beside the message that the pad of keys for writing guitar tablature is hidden: shows it again">Show</string>
     <string name="action_edit_as_text" translation_description="Menu item on a block of guitar tablature in the tab editor: edit it by typing instead of with the fret pad">Edit as text</string>
     <string name="action_change_instrument_or_tuning" translation_description="Menu item on a block of tablature in the tab editor, and the title of the sheet it opens: choose the instrument and tuning the tablature is for">Change instrument or tuning</string>
     <string name="action_change_tuning" translation_description="Menu item on a block of tablature in the tab editor, and the title of the sheet it opens, when the instrument can’t be changed">Change tuning</string>
@@ -416,7 +462,7 @@
     <string name="problem_nothing_changed" translation_description="Shown on the review sheet before suggesting a fix to a tab while the user hasn't changed anything">Change something in the tab to suggest a fix</string>
     <string name="problem_tab_not_loaded" translation_description="Shown on the review sheet before suggesting a fix to a tab, or saving changes to the user's own tab, when the tab couldn't be loaded, so there's nothing to change">The tab didn\'t load. Go back and open it again to change it.</string>
     <string name="action_fix_problem" translation_description="Button next to something missing on the review sheet before submitting a tab, that opens the place to fill it in">Fix</string>
-    <string name="message_visual_editor_hint_hold" translation_description="Hint shown above the visual tab editor explaining how to add and move chords. The bar is a row of buttons under the text, with the chords already in the tab and a Chord button">To add a chord, place the cursor and use the bar below. Hold a chord to move, change, or delete it.</string>
+    <string name="message_visual_editor_hint_hold" translation_description="Hint shown above the visual tab editor explaining how to add and move chords. The bar is a row of buttons under the text, with the chords already in the tab and a Chord button">To add a chord, place the cursor and use the bar below. Tap a chord to change, move, or delete it, or hold it to drag it.</string>
     <string name="hint_visual_editor_line" translation_description="Placeholder shown in an empty line of the visual tab editor">Type lyrics or text</string>
     <string name="action_add_section" translation_description="Button in the visual tab editor that adds a section header such as Verse or Chorus">Section</string>
     <string name="action_add_tablature" translation_description="Button in the visual tab editor that adds a block of empty guitar tablature staff lines">Tablature</string>
@@ -444,7 +490,9 @@
     <string name="tab_tv_artist_tabs" translation_description="Item in the TV's tab settings panel that opens the list of the artist's songs. %1$s is the artist's name">Other tabs by %1$s</string>
     <string name="tab_tv_versions" translation_description="Heading in the TV's tab settings panel above the song's other versions">Other versions</string>
     <string name="tab_your_rating" translation_description="Label before the stars the user taps to rate the tab they're viewing">Your rating:</string>
-    <string name="tab_sign_in_to_rate" translation_description="Button on the tab screen, shown when signed out, that opens the account screen so the user can sign in and rate the tab">Sign in to rate</string>
+    <string name="sign_in_prompt_rate" translation_description="In the popup shown when someone signed out taps a star to rate a tab, under the heading Accounts are free and above the ways to sign in. The rating is saved once they've signed in">Sign in to rate this tab.</string>
+    <string name="sign_in_prompt_note" translation_description="In the popup that opens after saving a note on a tab signed out, under the heading Accounts are free and above the ways to sign in">Your note is saved on this device. Sign in to have it on your other devices too. The notes you wrote here are added to your account.</string>
+    <string name="tab_sign_in_to_rate" translation_description="Button on an Apple TV's tab screen, shown when signed out, that opens the account screen so the user can sign in and rate the tab">Sign in to rate</string>
     <plurals name="tab_rate_stars" translation_description="Accessibility text for one of the five stars the user taps to rate a tab. %d is the number of stars (1-5).">
         <item quantity="one">Rate %d star</item>
         <item quantity="other">Rate %d stars</item>
@@ -456,19 +504,78 @@
     </plurals>
     <string name="tab_not_rated" translation_description="What a screen reader says for the stars of a tab nobody has rated">Not rated yet</string>
     <string name="message_rating_failed" translation_description="Error message shown when saving the user's rating of a tab failed">Couldn\'t save your rating. Please try again.</string>
-    <string name="tab_add_note" translation_description="Menu item on the tab screen that opens a dialog to write a private note on the tab">Add note</string>
-    <string name="tab_edit_note" translation_description="Menu item on the tab screen that opens a dialog to change the user's private note on the tab, and accessibility text for the note shown on the tab">Edit note</string>
+    <string name="tab_add_note" translation_description="Read by screen readers for the small Note button above a tab, which opens a box to write a private note on the tab">Add note</string>
+    <string name="tab_add_note_chip" translation_description="Small button after a note icon, above a tab, that adds a private note to it. As short as possible.">Note</string>
+    <string name="tab_edit_note" translation_description="Accessibility description of what a tap on the user's private note above a tab does: opens a box to change it">Edit note</string>
     <string name="tab_use_flats" translation_description="Switch menu item on the tab screen, and in the chord settings menu of the chord sheet. When checked, chords are written with flats (Bb) instead of sharps (A#)">Use flats</string>
-    <string name="tab_use_monospace" translation_description="Switch menu item on the tab screen. When checked, the tab is shown in a monospace font instead of the modern font">Monospace font</string>
+    <string name="tab_use_monospace" translation_description="Switch in the tab screen's Text and layout sheet, and in the TV's settings. When checked, the tab is shown in a monospace font instead of the modern font">Monospace font</string>
+    <string name="tab_text_and_layout" translation_description="Menu item on the tab screen, and the title of the sheet it opens, with how the tab's text is shown: columns, fitting it to the page, and font">Text and layout</string>
+    <string name="tab_columns" translation_description="Label in the Text and layout sheet, beside buttons to pick how many columns songs are shown in">Columns</string>
+    <string name="tab_columns_description" translation_description="Under the Columns label, when some of the buttons beside it are greyed out because the screen is too narrow for that many columns">More columns fit on a wider screen</string>
+    <string name="tab_columns_auto" translation_description="Button that lets the app pick how many columns to show a song in. It's beside buttons that say 1, 2 and 3, so keep it short">Auto</string>
+    <string name="tab_spacing" translation_description="Label in the Text and layout sheet, beside buttons to pick how much space there is between a song\'s lines and sections: Normal or Compact">Spacing</string>
+    <string name="tab_spacing_normal" translation_description="Button for the usual space between a song\'s lines and sections. It\'s beside a button that says Compact, so keep it short">Normal</string>
+    <string name="tab_spacing_compact" translation_description="Button for less space between a song\'s lines and sections, to fit more on the screen. It\'s beside a button that says Normal, so keep it short">Compact</string>
+    <string name="tab_compact_spacing" translation_description="Switch in the TV\'s settings. When checked, there\'s less space between a song\'s lines and sections, to fit more on the screen">Compact spacing</string>
+    <string name="tab_fit_text" translation_description="Switch in the Text and layout sheet. When checked, the text of each song is sized so the whole song fits on the screen without scrolling">Fit song on page</string>
+    <string name="tab_fit_text_description" translation_description="Shown below the switch Fit song on page. Zooming means pinching the song to change its text size">Sizes each song to show all of it. Zooming turns this off.</string>
+    <string name="tab_too_long_to_fit" translation_description="Shown below the switch Fit song on page while it\'s checked, when the whole song doesn\'t fit on the screen even with the smallest text">This song is too long to fit on the page</string>
+    <string name="tab_view_mode_item" translation_description="Item in the tab screen\'s menu that opens a picker of how much of the tab is shown (iOS). The placeholder is the choice now: Chords and lyrics, Lyrics only or Chord map">View mode: %1$s</string>
+    <string name="tab_view_mode_title" translation_description="Title of the sheet where the user picks how much of the tab is shown">View mode</string>
+    <string name="tab_view_mode_all_tabs" translation_description="Under the title of the view mode sheet: the choice is for every tab, not only this one">Used for every tab</string>
+    <string name="tab_view_mode_default" translation_description="View mode that shows the whole tab. Also the item in the tab screen\'s menu that opens the picker of view modes, while this one is picked">Chords and lyrics</string>
+    <string name="tab_view_mode_default_description" translation_description="Describes the Chords and lyrics view mode">The whole tab, with any tablature</string>
+    <string name="tab_view_mode_lyrics_only" translation_description="View mode that hides the tab\'s chords and tablature">Lyrics only</string>
+    <string name="tab_view_mode_lyrics_only_description" translation_description="Describes the Lyrics only view mode">Without chords and tablature, for singing</string>
+    <string name="tab_view_mode_lyrics_only_unavailable" translation_description="Under the Lyrics only view mode, which can\'t be picked for a tab that is only chords or tablature">This tab has no lyrics</string>
+    <string name="tab_view_mode_chord_map" translation_description="View mode that lists each section of the song (verse, chorus) with the chords it\'s played with">Chord map</string>
+    <string name="tab_view_mode_chord_map_description" translation_description="Describes the Chord map view mode">Just each section\'s chords, for when you know the words</string>
+    <string name="tab_view_mode_chord_map_unavailable" translation_description="Under the Chord map view mode, which can\'t be picked for a tab without chords">This tab has no chords</string>
     <string name="chord_settings_action" translation_description="Accessibility text for the gear button in the chord sheet (shown when a chord is tapped) that opens a menu of chord settings: use flats, simplify chords, and chord names">Chord settings</string>
-    <string name="tab_sign_in_to_add_note" translation_description="Menu item on the tab screen, shown when signed out, that opens the account screen so the user can sign in and write a note on the tab">Sign in to add a note</string>
-    <string name="tab_note_title" translation_description="Title of the dialog where the user writes a private note on a tab, and the label above that note on the tab screen">Your note</string>
-    <string name="tab_note_loading" translation_description="Menu item on the tab screen, greyed out, shown while the user's private note on the tab is loading">Loading your note…</string>
-    <string name="tab_note_reload" translation_description="Menu item on the tab screen, shown when the user's private note on the tab couldn't be loaded, that tries loading it again">Load your note again</string>
+    <string name="tab_note_title" translation_description="Label of the box where the user writes a private note on a tab, and what screen readers call the icon beside that note on the tab screen">Your note</string>
+    <string name="tab_note_loading" translation_description="Shown greyed out on the tab screen while the user's private note on the tab is loading (iOS)">Loading your note…</string>
     <string name="tab_note_load_failed" translation_description="Shown above the tab, in place of the user's private note, when it couldn't be loaded (for example with no internet); a Try again button is next to it">Couldn\'t load your note</string>
     <string name="tab_note_hint" translation_description="Hint text in the empty note field, explaining that the note is private to the user">Only you can see this note</string>
+    <string name="tab_note_save_on_device" translation_description="Button in the popup that asks to sign in after saving a note on a tab signed out: keeps this note and later ones on this device, without asking again">Save only on this device</string>
+    <string name="tab_note_on_device" translation_description="Heading above a note on a tab that was written signed out and couldn't be added to the account's note yet">Note on this device</string>
+    <string name="tab_note_on_device_description" translation_description="Under the heading Note on this device, why the note isn't in the account's note: there was no connection, or the two notes together are longer than a note can be">Not in your account yet: there was no connection, or the two notes are too long to combine.</string>
     <string name="message_note_failed" translation_description="Error message shown when saving the user's note on a tab failed">Couldn\'t save your note. Please try again.</string>
     <string name="tab_transpose">Transpose: %d</string>
+    <string name="tab_transpose_by" translation_description="A row in the menu of easier keys for a tab that doesn't say its key: how many half steps it transposes by, like +2 or -3">Transpose %s</string>
+    <string name="tab_easier_key" translation_description="Under a tab's title, after its key: the key it's easiest to play in (like G), or how many half steps to transpose it by (like -3). Tapping it opens a menu of easier keys. Keep it short.">Easier: %s</string>
+    <string name="tab_easier_keys" translation_description="Row in the TV's settings panel that shows the keys a tab is easier to play in">Easier keys</string>
+    <string name="tab_no_easier_key" translation_description="In the menu that opens from a tab's key, when no other key has chords that are clearly easier to play on a guitar">No other key is clearly easier on guitar</string>
+    <string name="tab_show_all_keys" translation_description="Last row in the menu of easier keys that opens from a tab's key: adds every other key to the menu">Show all keys</string>
+    <string name="tab_show_fewer_keys" translation_description="Replaces Show all keys once every key is in the menu: goes back to only the easier keys">Show fewer keys</string>
+    <string name="tab_choose_key" translation_description="Accessibility description of what tapping a tab's key does: opens a menu of easier keys">Choose a key</string>
+    <string name="tab_capo_for_key" translation_description="Which fret a capo goes on to make a transposed tab sound in its original key. %1$d is the fret, %2$s the original key, like Bb. Keep it short.">Capo %1$d for %2$s</string>
+    <string name="tab_capo_for_original_key" translation_description="Which fret a capo goes on to make a transposed tab sound in its original key, for a tab whose key isn't known. Keep it short.">Capo %d for original key</string>
+    <string name="tab_no_capo_for_original_key" translation_description="A tab written for a capo, transposed so that it sounds in its original key without one. Keep it short.">No capo for original key</string>
+    <string name="tab_as_written" translation_description="A row in the menu of easier keys: the tab as its author wrote it, not transposed">As written</string>
+    <string name="tab_key_as_written" translation_description="A row in the menu of easier keys: the key the tab is written in, like Bb">Key of %s, as written</string>
+    <string name="tab_key_transposed" translation_description="A row in the menu of easier keys. %1$s is the key, like G, and %2$s how many half steps it transposes the tab by, like +2 or -3">Key of %1$s (%2$s)</string>
+    <string name="tab_key_all_easy" translation_description="In the menu of easier keys, under a key whose chords all have an easy open shape on a guitar">All easy chords</string>
+    <string name="tab_key_harder_chords" translation_description="In the menu of easier keys, under a key's chords: the ones without an easy open shape on a guitar, like Bb, F">Harder: %s</string>
+    <string name="key_calculator" translation_description="Item in the tab screen's menu, and the title of the sheet it opens, which works out which key (in music) the user is playing in">Key calculator</string>
+    <string name="key_calculator_major" translation_description="The name of a major key; %s is its note, like G">%s major</string>
+    <string name="key_calculator_minor" translation_description="The name of a minor key; %s is its note, like E">%s minor</string>
+    <string name="key_calculator_or" translation_description="Keys the song could be in, like: G major or E minor">%1$s or %2$s</string>
+    <string name="key_calculator_written" translation_description="Label in the key calculator, before the key the tab's author gave, like G major">Key on the tab</string>
+    <string name="key_calculator_not_given" translation_description="In the key calculator, in place of the tab's key when its author didn't give one">Not given</string>
+    <string name="key_calculator_transposed" translation_description="Label in the key calculator, before how many half steps the tab is transposed by, like +2, -3 or 0, usually with buttons to change it">Transposed by</string>
+    <string name="key_calculator_chords" translation_description="Label in the key calculator, before the names of the song's chords">Chords</string>
+    <string name="key_calculator_chords_fit" translation_description="Label in the key calculator, before the key or keys the song's chords belong to, like G major">Chords fit</string>
+    <string name="key_calculator_guess" translation_description="In the key calculator, for a song with only one or two different chords">With so few chords, the key is a guess.</string>
+    <string name="key_calculator_same_notes" translation_description="In the key calculator, when the song's key is given as one of these keys but its chords fit the other best. Both are keys, like G major and E minor">%1$s and %2$s use the same notes, so the same chords fit both.</string>
+    <string name="key_calculator_no_chords" translation_description="In the key calculator, for a tab without chords">This tab has no chords to check its key against.</string>
+    <string name="key_calculator_wrong_title" translation_description="Title of a warning in the key calculator: the key given for the tab doesn't match its chords">The key on this tab looks wrong</string>
+    <string name="key_calculator_wrong" translation_description="Warning in the key calculator. %1$s is the key given for the tab and %2$s the one its chords fit, like G major">The tab says %1$s, but its chords as written fit %2$s. The keys below come from the chords.</string>
+    <string name="key_calculator_wrong_with_capo" translation_description="Warning in the key calculator for a tab with a capo. %1$s is the key given for the tab, %2$s the one its chords fit, %3$d the capo's fret and %4$s the key heard with it">The tab says %1$s, but its chords as written fit %2$s, or %4$s with its capo on fret %3$d. The keys below come from the chords.</string>
+    <string name="key_calculator_transpose_hint" translation_description="Under the buttons in the key calculator that transpose the tab, unlike the ones for the capo">This changes the chords on the tab too.</string>
+    <string name="key_calculator_capo_hint" translation_description="Under the capo in the key calculator, which the user can change to try others">Try any fret. The tab keeps its own capo.</string>
+    <string name="key_calculator_playing" translation_description="Label in the key calculator, above the key of the chord shapes the user's fingers make, like G major">You play the chords of</string>
+    <string name="key_calculator_sounding" translation_description="Label in the key calculator, above the key that's heard with the capo on, like A major">It sounds in</string>
+    <string name="key_calculator_sounds_original" translation_description="In the key calculator, when the transposition and capo make the song sound in the key it was written in">This is the tab\'s original key</string>
     <string name="tab_transpose_reset" translation_description="Accessibility description of the button beside the transposition that sets it back to 0">Reset transposition</string>
     <string name="tab_transpose_down" translation_description="Accessibility description of the button that transposes the tab down a half step">Transpose down</string>
     <string name="tab_transpose_up" translation_description="Accessibility description of the button that transposes the tab up a half step">Transpose up</string>
@@ -542,7 +649,7 @@
     <string name="simplify_customize_description" translation_description="Explains the Customize section of the simplify chords sheet">Pick the kinds of chord to keep, starting from the slider\'s level. Other chords become the closest kind you keep.</string>
     <string name="simplify_keep_bass" translation_description="Checkbox: keep the bass notes of slash chords like D/F#. The bold part is the bass note">Keep bass notes (D<b>/F#</b>)</string>
     <string name="simplify_keep_repeats" translation_description="Checkbox: when simplifying turns two chords in a row into the same chord, keep both instead of removing the second">Keep repeated chords</string>
-    <string name="simplify_plus_needed" translation_description="Shown in the simplify chords sheet to someone without Tabs Lite Pro">Customizing needs Tabs Lite Pro. Until then, the slider\'s level is used.</string>
+    <string name="simplify_plus_needed" translation_description="Shown in a popup when someone without Tabs Lite Pro tries to customize which chords are simplified">Customizing needs Tabs Lite Pro. Until then, the slider\'s level is used.</string>
     <string name="simplify_quality_info_action" translation_description="Accessibility action on a chord kind in the simplify chords sheet (long press): opens a short explanation of that kind of chord">About this chord</string>
     <string name="chord_quality_major" translation_description="Name of the major chord kind (like C), shown when the user long-presses it in the simplify chords sheet">Major</string>
     <string name="chord_quality_major_description" translation_description="Explains the major chord kind, shown when the user long-presses it in the simplify chords sheet">The root, a major third and a fifth. The bright, settled sound most songs are built on. Simplified chords always keep it.</string>
@@ -679,28 +786,84 @@
     <string name="description_add_new_version" translation_description="Explains the Add a new version option in the Edit this tab dialog: a separate tab of the same song that's listed alongside this one">Different wording, chords or verse arrangement. Appears next to this one as its own version.</string>
 
     <!-- Importing and exporting a single tab -->
-    <string name="action_import_export" translation_description="Option in the tab screen's three-dot menu that opens a dialog for exporting the tab to a file or importing one">Import / export</string>
-    <string name="title_import_export" translation_description="Title of the dialog for exporting the tab to a file (PDF, ChordPro, Ultimate Guitar, plain text) or importing a tab from a file">Import or export this tab</string>
-    <string name="label_export" translation_description="Heading above the export options in the Import or export this tab dialog">Export</string>
-    <string name="label_import" translation_description="Heading above the import option in the Import or export this tab dialog">Import</string>
-    <string name="description_export_pdf" translation_description="Explains the Export to PDF option in the Import or export this tab dialog">For printing or sharing. Chords as you see them, transposed.</string>
-    <string name="action_export_chordpro" translation_description="Option in the Import or export this tab dialog. ChordPro is the name of a file format for songs with chords; don't translate it.">Export to ChordPro</string>
+    <string name="label_export" translation_description="Option in the tab screen's three-dot menu that opens a dialog for exporting the tab to a file">Export</string>
+    <string name="title_export_tab" translation_description="Title of the dialog for exporting the tab to a file (PDF, ChordPro, Ultimate Guitar, plain text)">Export this tab</string>
+    <string name="description_export_pdf" translation_description="Explains the Export to PDF option in the Export this tab dialog">For printing or sharing. Chords as you see them, transposed.</string>
+    <string name="action_export_chordpro" translation_description="Option in the Export this tab dialog. ChordPro is the name of a file format for songs with chords; don't translate it.">Export to ChordPro</string>
     <string name="description_export_chordpro" translation_description="Explains the Export to ChordPro option. ChordPro is the name of a file format; don't translate it.">A .cho file that many songbook apps can open.</string>
-    <string name="action_export_ultimate_guitar" translation_description="Option in the Import or export this tab dialog. Ultimate Guitar is the name of a website; don't translate it.">Export to Ultimate Guitar format</string>
+    <string name="action_export_ultimate_guitar" translation_description="Option in the Export this tab dialog. Ultimate Guitar is the name of a website; don't translate it.">Export to Ultimate Guitar format</string>
     <string name="description_export_ultimate_guitar" translation_description="Explains the Export to Ultimate Guitar format option: a text file with chords marked up the way Ultimate Guitar's tab editor writes them, like [ch]Am[/ch]">A text file with chords marked up like [ch]Am[/ch], as Ultimate Guitar writes them.</string>
-    <string name="action_export_plain_text" translation_description="Option in the Import or export this tab dialog for exporting the tab as a plain text file">Export to plain text</string>
+    <string name="action_export_plain_text" translation_description="Option in the Export this tab dialog for exporting the tab as a plain text file">Export to plain text</string>
     <string name="description_export_plain_text" translation_description="Explains the Export to plain text option: a text file with the chords written on the line above the lyrics">A text file with the chords above the lyrics.</string>
-    <string name="action_import_from_file" translation_description="Option in the Import or export this tab dialog for picking a file to import">Import from a file</string>
-    <string name="description_import_from_file" translation_description="Explains the Import from a file option: the file's tab fills in the editor for a fix to this tab or a new version of the song, which the user checks before submitting. ChordPro and Ultimate Guitar are names; don't translate them.">A ChordPro or Ultimate Guitar file, as a fix to this tab or a new version. You can check it before submitting.</string>
-    <string name="title_import_as" translation_description="Title of the dialog shown after the user picked a file to import, where they choose between suggesting it as a fix to this tab and adding it as a new version of the song">Import this file as</string>
+    <string name="action_import_from_file" translation_description="Option in the tab editor's three-dot menu for picking a tab file, which replaces what's in the editor">Import from a file</string>
+    <string name="message_tab_imported" translation_description="Shown in the tab editor after a file the user picked replaced what was written there, with an Undo button">Imported. The file replaced what was here.</string>
     <string name="message_export_success" translation_description="Short confirmation shown after a tab was exported to a file">Exported</string>
     <string name="message_export_failed" translation_description="Error message shown when exporting a tab to a file failed">Couldn\'t export the tab. Please try again.</string>
     <string name="message_import_failed" translation_description="Error message shown in the tab editor when a file the user picked to import couldn't be read as a tab. %s is the error message from the system.">Couldn\'t import the file. %s</string>
 
+    <!-- Importing a folder of tab files, and exporting a playlist's songs -->
+    <string name="menu_action_import_folder" translation_description="Row in the main menu that picks a folder and imports all the tab files in it into a new playlist">Import a folder of tabs</string>
+    <string name="menu_description_import_folder" translation_description="Small text under Import a folder of tabs in the main menu">Makes a playlist from your tab files</string>
+    <string name="title_import_folder" translation_description="Title of the dialog about importing a folder of tab files">Import a folder</string>
+    <string name="message_import_folder_sign_in" translation_description="In the popup shown when someone signed out wants to import a folder of tab files, above the ways to sign in">Sign in first. Imported tabs are saved to your account as private tabs, so only you can see them.</string>
+    <string name="message_import_folder_scanning" translation_description="Shown while the app looks for tab files in the folder the user picked">Looking for tab files…</string>
+    <string name="message_import_folder_unreadable" translation_description="Error shown when the folder the user picked to import couldn't be read">Couldn\'t read that folder. Try another one.</string>
+    <plurals name="import_folder_found" translation_description="How many tab files the folder the user picked has, before importing them. %1$d is the number and %2$s the folder's name.">
+        <item quantity="one">%1$d tab file in “%2$s”.</item>
+        <item quantity="other">%1$d tab files in “%2$s”.</item>
+    </plurals>
+    <string name="message_import_folder_private" translation_description="Explains, before importing a folder of tab files, what happens to them. Private is the badge on a tab only the user can see (label_private_tab).">They\'ll be saved to your account as private tabs, which only you can see, and added to a new playlist named after the folder. If Tabs Lite doesn\'t have a song yet, its title and artist are added to the song catalog, but not your tab.</string>
+    <string name="message_import_folder_empty" translation_description="Shown when the folder the user picked has no tab files in it. %s is the folder's name. ChordPro and Ultimate Guitar are names; don't translate them. The file name endings stay as they are.">No tab files found in “%s”. You can import ChordPro (.cho, .pro, .crd), Ultimate Guitar and plain text (.txt) files.</string>
+    <plurals name="import_folder_skipped" translation_description="How many files in the folder were or will be left out of the import because they aren't tabs">
+        <item quantity="one">%d other file isn\'t a tab, so it\'s skipped.</item>
+        <item quantity="other">%d other files aren\'t tabs, so they\'re skipped.</item>
+    </plurals>
+    <string name="action_import_folder_start" translation_description="Button that starts importing the tab files found in a folder">Import</string>
+    <string name="message_import_folder_progress" translation_description="Shown while a folder of tab files is imported. %1$d is how many files are done and %2$d how many there are.">%1$d of %2$d files</string>
+    <string name="message_import_folder_background" translation_description="Shown while a folder of tab files is imported, above the Hide and Stop buttons">You can hide this and keep using the app.</string>
+    <string name="action_hide_progress" translation_description="Button that hides the progress of an import or export, which carries on">Hide</string>
+    <string name="action_stop_progress" translation_description="Button that stops an import or export, keeping what's done so far">Stop</string>
+    <string name="message_stopping" translation_description="Shown after the user stopped an import or export, until the song it's on is finished">Stopping…</string>
+    <plurals name="import_folder_imported" translation_description="How many tabs were imported from a folder. %1$d is the number and %2$s the title of the new playlist.">
+        <item quantity="one">Imported %1$d tab into the playlist “%2$s”.</item>
+        <item quantity="other">Imported %1$d tabs into the playlist “%2$s”.</item>
+    </plurals>
+    <string name="import_folder_none_imported" translation_description="Shown after importing a folder of tab files when none could be imported">No tabs were imported.</string>
+    <plurals name="import_folder_failed" translation_description="How many tab files of a folder couldn't be imported, above a list of their names">
+        <item quantity="one">%d file couldn\'t be imported:</item>
+        <item quantity="other">%d files couldn\'t be imported:</item>
+    </plurals>
+    <plurals name="import_folder_not_read" translation_description="How many tab files of a folder weren't imported because the user stopped the import, or the internet connection was lost">
+        <item quantity="one">%d file wasn\'t imported.</item>
+        <item quantity="other">%d files weren\'t imported.</item>
+    </plurals>
+    <string name="message_import_folder_offline" translation_description="Shown after importing a folder of tab files when it ended early because the server couldn't be reached">The import ended early because the internet connection was lost.</string>
+    <string name="action_open_playlist" translation_description="Button after importing a folder of tab files, or above Favorites filtered by a playlist, that opens the playlist the text before it is about">Open playlist</string>
+    <string name="action_export_playlist" translation_description="Item in the menu on a playlist's screen that opens a dialog for exporting its songs to files. It's not the backup of all playlists (app_action_export_playlists).">Export songs</string>
+    <string name="title_export_playlist" translation_description="Title of the dialog for exporting the songs of a playlist to files">Export songs</string>
+    <string name="message_export_playlist" translation_description="Explains the export formats in the Export songs dialog, except the song list">Pick a folder, and each song becomes a file in it, in a new folder named after the playlist.</string>
+    <string name="action_export_song_list" translation_description="Option in the Export songs dialog that saves a text file with only the title and artist of each song">Song list</string>
+    <string name="description_export_song_list" translation_description="Explains the Song list option in the Export songs dialog">One text file with just the titles and artists, in order.</string>
+    <string name="message_export_playlist_progress" translation_description="Shown while a playlist's songs are exported. %1$d is how many songs are done and %2$d how many there are.">%1$d of %2$d songs</string>
+    <plurals name="export_playlist_exported" translation_description="How many songs of a playlist were exported">
+        <item quantity="one">Exported %d song.</item>
+        <item quantity="other">Exported %d songs.</item>
+    </plurals>
+    <string name="export_playlist_none_exported" translation_description="Shown after exporting a playlist when no song could be exported">No songs were exported.</string>
+    <plurals name="export_playlist_failed" translation_description="How many songs of a playlist couldn't be exported, above a list of their names">
+        <item quantity="one">%d song couldn\'t be exported:</item>
+        <item quantity="other">%d songs couldn\'t be exported:</item>
+    </plurals>
+    <string name="message_export_playlist_offline" translation_description="Shown after exporting a playlist when some songs weren't downloaded yet and there was no internet connection">Some songs aren\'t downloaded yet. Connect to the internet and try again.</string>
+    <string name="message_export_playlist_not_written" translation_description="Error shown when the files of a playlist's export couldn't be saved where the user chose">Couldn\'t save there. Try another folder.</string>
+    <string name="export_playlist_unknown_song" translation_description="Stands for a song whose title isn't known in the list of songs that couldn't be exported">Unknown song</string>
+
     <!-- Sponsoring Tabs Lite Pro for everyone -->
     <string name="sponsor_notice_title" translation_description="Title of the dialog shown the first time someone uses a Tabs Lite Pro feature that another person paid for on everyone\'s behalf">This is a Pro feature</string>
+    <string name="sponsor_notice_title_account" translation_description="Title of the dialog shown when the app opens, the first time after someone gave Tabs Lite Pro to only this user">You have Tabs Lite Pro</string>
     <string name="sponsor_notice_message" translation_description="Body of that dialog. %1$s is the name of the person who paid for Pro for everyone (or several names), %2$s is a date">Pro has been sponsored for everyone by %1$s, until %2$s.</string>
-    <string name="sponsor_notice_message_account" translation_description="Body of that dialog when someone gave Pro to only this user. %1$s is the name of the person who gave it, %2$s is a date">Pro has been sponsored for you by %1$s, until %2$s.</string>
+    <string name="sponsor_notice_message_account" translation_description="Body of the dialog shown when someone gave Pro to only this user. %1$s is the name of the person who gave it, %2$s is a date">Pro has been sponsored for you by %1$s, until %2$s.</string>
+    <string name="sponsor_notice_whats_included" translation_description="Button that lists what Tabs Lite Pro adds, in the dialog that says someone gave this user Pro and on the account screen of a user who has it">What\'s included</string>
     <string name="sponsor_notice_thanks" translation_description="Button in that dialog: thanks the sponsor and closes it">Thanks!</string>
     <string name="sponsor_names_and" translation_description="A list of names. %1$s is one name, or several separated by commas, and %2$s is the last one">%1$s and %2$s</string>
     <string name="sponsor_active" translation_description="Subscription status when someone else paid for Tabs Lite Pro for everyone. %1$s is a date">Pro is sponsored for everyone until %1$s</string>
@@ -741,7 +904,7 @@
     <!-- Tabs Lite Pro and accounts -->
     <string name="plus_title" translation_description="The name of the paid Tabs Lite subscription. Usually left untranslated.">Tabs Lite Pro</string>
     <string name="plus_intro" translation_description="Short pitch shown at the top of the Tabs Lite Pro screen">Support Tabs Lite and unlock:</string>
-    <string name="plus_benefit_sync" translation_description="Tabs Lite Pro benefit: favorites and playlists sync between the user's devices">Sync favorites and playlists</string>
+    <string name="plus_benefit_sync" translation_description="Tabs Lite Pro benefit: favorites, playlists, tags (the user's own labels for songs, NOT guitar tabs) and saved searches sync between the user's devices">Sync favorites, playlists, tags and saved searches</string>
     <string name="plus_benefit_share" translation_description="Tabs Lite Pro benefit: playlists, and tabs only the user can see, can be shared with other people">Share playlists and private tabs</string>
     <string name="plus_benefit_pedal" translation_description="Tabs Lite Pro benefit: Bluetooth page turner and foot pedal support">Bluetooth page turner and foot pedal support</string>
     <string name="plus_benefit_support" translation_description="Tabs Lite Pro benefit: support requests are answered first">Priority support</string>
@@ -751,6 +914,7 @@
     <string name="plus_action_subscribe_monthly" translation_description="Button to buy the monthly Tabs Lite Pro subscription, under the yearly one. %1$s is the localized monthly price, e.g. $1.00">Subscribe for %1$s / month</string>
     <string name="plus_action_get" translation_description="Short button that opens the Tabs Lite Pro screen, shown next to features that need Pro">Get Pro</string>
     <string name="account_title" translation_description="Title of the screen to sign in or out, and to get Tabs Lite Pro">Account</string>
+    <string name="pro_prompt_sign_in_first" translation_description="In the popup shown when someone signed out taps something that needs Tabs Lite Pro, after a line saying so and above the ways to sign in">Sign in first. Accounts are free, and you can decide about Pro after that.</string>
     <string name="account_free_title" translation_description="Heading above the sign-in options, telling signed out users that an account costs nothing">Accounts are free</string>
     <string name="account_free_prompt" translation_description="Shown under the heading Accounts are free, above the sign-in options. Tabs Lite Pro is the paid subscription, which an account doesn't need">You don\'t need Tabs Lite Pro to sign in, rate tabs, keep notes on them, or submit your own.</string>
     <string name="account_sign_in_prompt" translation_description="Shown on an Apple TV above the code to sign in with. Accounts are free; Tabs Lite Pro is bought after signing in">Sign in with a free account to rate tabs, keep notes on them, and submit your own. You can subscribe to Tabs Lite Pro after signing in.</string>
@@ -796,12 +960,19 @@
     <string name="account_link_other_account" translation_description="Shown when this device's Google Play subscription is already attached to a different Tabs Lite account">This Google Play subscription is already used by a different Tabs Lite account. Sign out and sign in with that account instead.</string>
     <string name="account_action_retry" translation_description="Button to try confirming the purchase again">Try again</string>
     <string name="account_action_manage_subscription" translation_description="Button that opens Google Play\'s subscription management page">Manage subscription</string>
-    <string name="account_action_contact_support" translation_description="Button that emails Tabs Lite Pro priority support">Contact priority support</string>
+    <string name="account_action_contact_support" translation_description="Button that opens a form for writing to Tabs Lite Pro priority support, and that form's title">Contact priority support</string>
+    <string name="account_action_email_support" translation_description="Link under the Contact priority support button that writes an email instead. %1$s is the email address.">Or email %1$s</string>
     <string name="account_action_sign_out" translation_description="Button to sign out of the Tabs Lite account">Sign out</string>
     <string name="account_action_delete" translation_description="Button to permanently delete the Tabs Lite account">Delete account</string>
     <string name="account_delete_confirm_title" translation_description="Title of the dialog that confirms deleting the account">Delete account?</string>
-    <string name="account_delete_confirm_message" translation_description="Body of the dialog that confirms deleting the account">This permanently deletes your account, the playlists synced to it, and your private tabs. Favorites, playlists and tabs saved on this device are kept. Your Google Play subscription isn\'t cancelled automatically; cancel it in Google Play.</string>
-    <string name="account_error" translation_description="Generic error shown on the account screen. %1$s is the error details">Something went wrong: %1$s</string>
+    <string name="account_delete_confirm_message" translation_description="Body of the dialog that confirms deleting the account. Tags are the user's own labels for songs, NOT guitar tabs.">This permanently deletes your account, the playlists, tags and saved searches synced to it, and your private tabs. Favorites, playlists and tabs saved on this device are kept. Your Google Play subscription isn\'t cancelled automatically; cancel it in Google Play.</string>
+    <string name="message_account_delete_failed" translation_description="Shown on the account screen when deleting the account failed">Couldn\'t delete your account. Try again.</string>
+    <string name="message_email_invalid" translation_description="Shown on the account screen when a sign-in link couldn't be emailed because the address isn't valid">That isn\'t a valid email address.</string>
+    <string name="message_sign_in_email_failed" translation_description="Shown on the account screen when the email with a sign-in link couldn't be sent">Couldn\'t send the email. Try again.</string>
+    <string name="message_sign_in_failed" translation_description="Shown when signing in didn't work, sometimes after “Couldn't sign in:”">Something went wrong. Try again.</string>
+    <string name="message_sign_in_link_expired" translation_description="Shown when an emailed sign-in link is too old or was used before, sometimes after “Couldn't sign in:”">This sign-in link has expired or was already used. Ask for a new one.</string>
+    <string name="message_sign_in_link_other_address" translation_description="Shown when the address the user entered to finish signing in isn't the one the link was emailed to">The sign-in link was sent to a different email address.</string>
+    <string name="message_too_many_attempts" translation_description="Shown on the account screen when the device tried to sign in too many times">Too many attempts. Wait a while, then try again.</string>
     <string name="message_already_signed_in" translation_description="Shown when an emailed sign-in link was opened while someone is signed in">You\'re already signed in.</string>
     <string name="message_google_sign_in_failed" translation_description="Shown on the account screen when signing in with Google failed">Google sign-in didn\'t work. Try again, or sign in with an email link.</string>
     <string name="message_google_sign_in_no_account" translation_description="Shown on the account screen when the user tried to sign in with Google and the device has no Google account">No Google account found on this device. Add one in system settings, or sign in with an email link.</string>
@@ -817,6 +988,7 @@
     <string name="passkeys_remove_message" translation_description="Body of the dialog that confirms removing a passkey; %1$s is its name, usually a device">“%1$s” will no longer sign in to your account. You can also delete it from the device or password manager it\'s saved in.</string>
     <string name="message_passkey_already_added" translation_description="Shown on the account screen when adding a passkey on a device that already has one">This device already has a passkey for your account.</string>
     <string name="message_passkey_failed" translation_description="Shown on the account screen when adding, removing or signing in with a passkey failed">That didn\'t work. Check your internet connection and try again.</string>
+    <string name="message_passkey_needs_screen_lock" translation_description="Shown on the account screen when adding a passkey on a device that has no screen lock (PIN, pattern, password or fingerprint)">Passkeys need a screen lock. Set one in your device\'s settings, then try again.</string>
     <string name="message_passkey_not_found" translation_description="Shown on the account screen when signing in with a passkey and the device has none">No Tabs Lite passkey found on this device. Sign in another way, then you can add one here.</string>
     <string name="message_passkey_not_working" translation_description="Shown on the account screen when signing in with a passkey that was removed from the account">That passkey doesn\'t work for Tabs Lite any more. Sign in another way.</string>
     <string name="message_passkey_sign_in_again" translation_description="Shown on the account screen when adding a passkey long after signing in">For your security, sign out and sign in again, then add the passkey within 10 minutes.</string>
@@ -895,6 +1067,7 @@
     <string name="tuner_current_tuning" translation_description="Shown under the instrument the tuner is set to, in the list of instruments. %1$s is the tuning's name, %2$s its notes, e.g. Drop D · D A D G B E">%1$s · %2$s</string>
     <string name="tuner_custom_tunings" translation_description="Heading above the list of tunings the user created">Custom tunings</string>
     <string name="message_tuning_deleted" translation_description="Message shown for a few seconds after deleting one of the user's own tunings for the instrument tuner, with an Undo button">Tuning deleted</string>
+    <string name="tuner_action_favorite" translation_description="Screen reader label of the star beside a tuning in the tuner's list of tunings, which is on or off: the tunings with a star are offered on the tuner, to switch between quickly">Favorite tuning</string>
     <string name="tuner_action_create_custom" translation_description="Button to create a new custom tuning">Create custom tuning</string>
     <string name="tuner_action_edit_custom" translation_description="Button to edit a custom tuning">Edit tuning</string>
     <string name="tuner_custom_title_new" translation_description="Title of the dialog for creating a custom tuning">New tuning</string>
@@ -921,6 +1094,7 @@
     <string name="shared_playlist_read_only" translation_description="Explains that a shared playlist can be viewed but not edited, and can be copied to the user's own playlists">This playlist is read-only. Save a copy to add it to your playlists.</string>
     <string name="shared_playlist_action_save_copy" translation_description="Button that copies a shared playlist into the user's own playlists">Save a copy</string>
     <string name="shared_playlist_empty" translation_description="Shown for a shared playlist with no songs in it">This playlist is empty.</string>
+    <string name="shared_playlist_details_failed" translation_description="Shown in a shared playlist when its songs couldn't be downloaded, which is needed to sort or filter them the way the user chose; a Try again button is next to it">Couldn\'t download these songs to sort and filter them. Check your internet connection and try again.</string>
     <string name="shared_playlist_unnamed_tab" translation_description="Shown in a shared playlist for a song whose name isn't known yet">Song name unavailable</string>
     <string name="message_access_remove_failed" translation_description="Error shown when the user couldn't remove someone from a private tab or playlist they shared, or couldn't leave one shared with them">Couldn\'t change who has access. Check your internet connection and try again.</string>
     <string name="message_invite_expired" translation_description="Shown when the user opens an invite link to a private tab or playlist more than 7 days after it was made">This invite has expired. Invites last 7 days, so ask whoever sent it for a new link.</string>
@@ -939,6 +1113,9 @@
     <string name="message_playlist_share_pro_needed" translation_description="Error shown when someone without Tabs Lite Pro tries to share a playlist">Sharing playlists needs Tabs Lite Pro.</string>
     <string name="message_instrument_pro_needed" translation_description="Shown when someone without Tabs Lite Pro picks an instrument for chord diagrams that needs it">This instrument needs Tabs Lite Pro.</string>
     <string name="message_tuning_pro_needed" translation_description="Shown when someone without Tabs Lite Pro picks a tuning, for chord diagrams or the tuner, that needs it">This tuning needs Tabs Lite Pro.</string>
+    <string name="message_button_opacity_pro_needed" translation_description="Shown when someone without Tabs Lite Pro tries to change the setting Autoscroll button visibility">Changing the autoscroll button\'s visibility needs Tabs Lite Pro.</string>
+    <string name="message_immersive_pro_needed" translation_description="Shown when someone without Tabs Lite Pro picks to always hide the status bar and navigation bar on the tab screen">Always hiding the system bars needs Tabs Lite Pro.</string>
+    <string name="message_reference_pitch_pro_needed" translation_description="Shown when someone without Tabs Lite Pro tries to change the tuner's reference pitch (the frequency of the note A4)">Changing the reference pitch needs Tabs Lite Pro.</string>
     <string name="message_custom_tuning_pro_needed" translation_description="Shown when someone without Tabs Lite Pro tries to create their own tuning in the tuner">Custom tunings need Tabs Lite Pro.</string>
     <string name="message_playlist_share_sign_in_needed" translation_description="Error shown when someone who isn't signed in tries to share a playlist">Sign in to share playlists.</string>
     <string name="message_playlist_unshare_failed" translation_description="Error shown when stopping sharing a playlist failed or timed out">Couldn\'t stop sharing the playlist. Check your internet connection and try again.</string>
@@ -1024,14 +1201,24 @@
     <string name="feedback_discard_keep" translation_description="Button that goes back to writing the feedback">Keep writing</string>
     <string name="message_feedback_sent" translation_description="Message shown after the user sent feedback">Thanks, your feedback was sent</string>
 
-    <string name="shortcut_group_tab" translation_description="Heading in Android's keyboard shortcuts list (Meta+/) above the shortcuts that work while a tab is open">Tab</string>
+    <string name="shortcut_group_tab" translation_description="Heading in Android's keyboard shortcuts list (Ctrl+/) above the shortcuts that work while a tab is open">Tab</string>
     <string name="shortcut_text_bigger" translation_description="Keyboard shortcut list entry: make the tab's text bigger">Bigger text</string>
     <string name="shortcut_text_smaller" translation_description="Keyboard shortcut list entry: make the tab's text smaller">Smaller text</string>
+    <string name="shortcut_text_reset" translation_description="Keyboard shortcut list entry: put the tab's text back to its normal size">Normal text size</string>
     <string name="shortcut_transpose_up" translation_description="Keyboard shortcut list entry: transpose the tab's chords up a half step">Transpose up</string>
     <string name="shortcut_transpose_down" translation_description="Keyboard shortcut list entry: transpose the tab's chords down a half step">Transpose down</string>
     <string name="shortcut_toggle_autoscroll" translation_description="Keyboard shortcut list entry: start autoscroll, or pause it if it's running">Start or pause autoscroll</string>
+    <string name="shortcut_autoscroll_faster" translation_description="Keyboard shortcut list entry: make autoscroll faster">Faster autoscroll</string>
+    <string name="shortcut_autoscroll_slower" translation_description="Keyboard shortcut list entry: make autoscroll slower">Slower autoscroll</string>
+    <string name="shortcut_favorite" translation_description="Keyboard shortcut list entry: add the tab to Favorites, or remove it if it's there">Add or remove favorite</string>
     <string name="shortcut_next_song" translation_description="Keyboard shortcut list entry: open the next song in the playlist the tab was opened from">Next song in playlist</string>
     <string name="shortcut_previous_song" translation_description="Keyboard shortcut list entry: open the previous song in the playlist the tab was opened from">Previous song in playlist</string>
+    <string name="shortcut_back" translation_description="Keyboard shortcut list entry: close what's open, or go back a screen">Close or go back</string>
+    <string name="shortcut_list" translation_description="Keyboard shortcut list entry, for the shortcut that opens the list itself, and the row in the app's menu that opens it while a keyboard is connected">Keyboard shortcuts</string>
+    <string name="shortcut_group_selection" translation_description="Heading in the keyboard shortcuts list above the shortcuts that work while songs are selected in a list">Selected songs</string>
+    <string name="shortcut_select_all" translation_description="Keyboard shortcut list entry: select every song in the list">Select all</string>
+    <string name="shortcut_remove_selected" translation_description="Keyboard shortcut list entry: remove the selected songs from the list, after asking">Remove</string>
+    <string name="shortcut_group_editor" translation_description="Heading in the keyboard shortcuts list above the shortcuts that work while writing a tab">Tab editor</string>
 
     <string name="chord_optimize_shapes">Optimize chord shapes</string>
     <string name="chord_optimize_short">Optimize</string>
@@ -1096,4 +1283,114 @@
     <string name="pinned_chords_fullscreen">Full screen</string>
     <string name="pinned_chords_open_fullscreen">Open full-screen chord overview</string>
     <string name="pinned_chords_exit_fullscreen">Exit full-screen chord overview</string>
+    <!-- Finding and filtering songs in Favorites, and the row of buttons above the keyboard -->
+    <string name="action_filter" translation_description="Button beside the Sort by button above Favorites, Playlists or a playlist, which opens a field to find songs in it and ways to filter it">Filter</string>
+    <string name="favorites_find_hint" translation_description="Hint in the field that finds songs in the user's Favorites">Find in Favorites</string>
+    <string name="favorites_filter_no_results" translation_description="Shown in place of the list when no song in Favorites matches what the user typed and picked">No favorites match</string>
+    <plurals name="favorites_filter_count" translation_description="Above the filtered Favorites: how many songs match. %1$d is how many match and %2$d how many favorites there are, which the plural is for">
+        <item quantity="one">%1$d of %2$d favorite</item>
+        <item quantity="other">%1$d of %2$d favorites</item>
+    </plurals>
+    <string name="action_more_filters" translation_description="Button after the filters of a shared playlist's songs, such as Tags. It downloads the songs, and then filters that need them, such as Difficulty and Capo, take its place">More filters</string>
+    <string name="playlist_find_hint" translation_description="Hint in the field that finds songs in the playlist that's open">Find in this playlist</string>
+    <string name="playlist_filter_no_results" translation_description="Shown in place of the list when no song in the open playlist matches what the user typed and picked">No songs match</string>
+    <plurals name="playlist_filter_count" translation_description="Above the filtered songs of a playlist: how many match. %1$d is how many match and %2$d how many songs the playlist has, which the plural is for">
+        <item quantity="one">%1$d of %2$d song</item>
+        <item quantity="other">%1$d of %2$d songs</item>
+    </plurals>
+    <plurals name="favorites_filter_more_in_playlist" translation_description="Shown when Favorites is filtered by a playlist that has songs that aren't favorites, before a button that opens the playlist. %1$d is how many, %2$s the playlist's title">
+        <item quantity="one">%1$d more song in %2$s isn\'t a favorite</item>
+        <item quantity="other">%1$d more songs in %2$s aren\'t favorites</item>
+    </plurals>
+    <string name="action_remove_filter" translation_description="Accessibility description of the X on something Favorites is filtered by, which stops filtering by it. %1$s is its name, like Novice or a playlist's title">Remove filter: %1$s</string>
+    <string name="filter_value_with_count" translation_description="Something to filter songs by, with how many songs that would leave. %1$s is its name, like Novice or a playlist's title">%1$s (%2$d)</string>
+    <string name="filter_kind" translation_description="Button that filters songs by the kind of tab: Chords, Tabs, Ukulele, Bass or Drums">Kind</string>
+    <string name="filter_no_capo" translation_description="Filters songs to the ones played without a capo, beside ones like Capo 2">No capo</string>
+    <string name="search_text_song" translation_description="Button above the keyboard while searching: the next words must be in the song's title, not the artist's name">Title</string>
+    <string name="search_suggestions_below" translation_description="Read by screen readers when the search field is open and suggestions are listed under it">Suggestions below</string>
+    <string name="search_text_artist" translation_description="Button above the keyboard while searching: the next words must be in the artist's name">Artist</string>
+    <string name="search_text_lyrics" translation_description="Button above the keyboard while searching: the next words must be in the song's lyrics">Lyrics</string>
+    <string name="search_text_phrase" translation_description="Button above the keyboard while searching: types quotation marks, for words that must be next to each other">Exact phrase</string>
+    <string name="search_text_leave_out" translation_description="Button above the keyboard while searching: songs with the next word are left out of the results">Leave out</string>
+    <!-- a tag is a personal label the user puts on songs, like Campfire; it isn't a guitar tab -->
+    <string name="title_tags" translation_description="The user's own labels for songs, like Campfire or Easy (NOT guitar tabs, which are called Tabs): title of the list of them, and the buttons that open it or filter songs by them">Tags</string>
+    <string name="tags_find_or_create" translation_description="Label of the field in the list of the user's own labels for songs (NOT guitar tabs), which finds one by its name or names a new one">Find or create a tag</string>
+    <string name="tags_about" translation_description="Shown in the list of the user's own labels for songs (NOT guitar tabs) while there are none">Tags are your own labels for songs, like Campfire or Easy. You can filter Favorites and search by them.</string>
+    <string name="title_new_tag" translation_description="Title of the dialog that asks for the color of a new label for songs (NOT a guitar tab), and the accessibility description of the plus button that opens it">New tag</string>
+    <string name="action_create_tag" translation_description="Button that makes a new label for songs (NOT a guitar tab), after choosing its color">Create</string>
+    <string name="tags_create_hint" translation_description="Shown when none of the user's labels for songs (NOT guitar tabs) has the name they typed, %1$s, in it. The + is a button in the field above">Tap + to make a tag called \"%1$s\".</string>
+    <string name="action_manage_tags" translation_description="Button that opens the list where the user changes and deletes their labels for songs (NOT guitar tabs), and that list's title">Manage tags</string>
+    <string name="action_edit_tags" translation_description="Accessibility description of what a tap on a song's labels (NOT guitar tabs) does">Change tags</string>
+    <string name="action_add_tag" translation_description="Read by screen readers for the small + Tag button above a tab, which puts the user's own labels on the song (NOT guitar tabs)">Add tag</string>
+    <string name="action_add_tag_chip" translation_description="Small button after a plus sign, above a tab, that puts one of the user's own labels on the song (NOT a guitar tab). As short as possible.">Tag</string>
+    <string name="song_tags_description" translation_description="Read by screen readers for the labels the user put on a song (NOT guitar tabs). %1$s is their names, with commas between them">Tags: %1$s</string>
+    <plurals name="tag_song_count" translation_description="How many songs have one of the user's labels">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <string name="title_edit_tag" translation_description="Title of the dialog that changes the name and color of one of the user's labels for songs (NOT a guitar tab)">Edit tag</string>
+    <string name="action_combine_tags" translation_description="Button that turns two of the user's labels for songs (NOT guitar tabs) into one, when they give one the other's name">Combine tags</string>
+    <string name="tag_combine_message" translation_description="Shown when the user gives one of their labels for songs (NOT guitar tabs) a name another one already has. %1$s is that name">You already have a tag called \"%1$s\". Combine them into one tag? It will be on the songs of both.</string>
+    <string name="action_edit_tag" translation_description="Accessibility description of the button that changes the name and color of one of the user's labels for songs. %1$s is its name">Edit %1$s</string>
+    <string name="tag_color_red" translation_description="A color to choose for one of the user's labels for songs, read by screen readers">Red</string>
+    <string name="tag_color_orange" translation_description="A color to choose for one of the user's labels for songs, read by screen readers">Orange</string>
+    <string name="tag_color_yellow" translation_description="A color to choose for one of the user's labels for songs, read by screen readers">Yellow</string>
+    <string name="tag_color_green" translation_description="A color to choose for one of the user's labels for songs, read by screen readers">Green</string>
+    <string name="tag_color_teal" translation_description="A color to choose for one of the user's labels for songs, read by screen readers">Teal</string>
+    <string name="tag_color_blue" translation_description="A color to choose for one of the user's labels for songs, read by screen readers">Blue</string>
+    <string name="tag_color_purple" translation_description="A color to choose for one of the user's labels for songs, read by screen readers">Purple</string>
+    <string name="tag_color_pink" translation_description="A color to choose for one of the user's labels for songs, read by screen readers">Pink</string>
+    <string name="tag_color_brown" translation_description="A color to choose for one of the user's labels for songs, read by screen readers">Brown</string>
+    <string name="tag_color_gray" translation_description="A color to choose for one of the user's labels for songs, read by screen readers">Gray</string>
+    <string name="tag_on_some_songs" translation_description="Read by screen readers for one of the user's labels for songs (NOT guitar tabs), while several songs are picked and only some of them have it">On some of the songs</string>
+    <string name="tag_color_custom" translation_description="Read by screen readers for a label's color that isn't one of the ones to choose from">Other color</string>
+    <string name="action_delete_tag" translation_description="Accessibility description of the button that deletes one of the user's labels for songs. %1$s is its name">Delete %1$s</string>
+    <string name="tag_delete_confirm_title" translation_description="Title of the dialog that asks whether to delete one of the user's labels for songs. %1$s is its name">Delete %1$s?</string>
+    <string name="tag_delete_confirm_message" translation_description="Text of the dialog that asks whether to delete one of the user's labels for songs (NOT a guitar tab)">The tag is removed from all your songs. The songs stay.</string>
+    <string name="message_tags_changed" translation_description="Short confirmation shown after the user changed the labels on a song or several (NOT guitar tabs)">Tags updated</string>
+    <string name="message_tags_change_failed" translation_description="Error shown when saving the labels on a song failed (NOT guitar tabs)">Couldn\'t change the tags</string>
+    <string name="message_tags_full" translation_description="Error shown when the user has the most labels for songs there can be, or one is on the most songs it can be on (NOT guitar tabs)">You have too many tags to add all of these</string>
+    <string name="message_no_tagged_songs" translation_description="Shown when none of the songs with the user's label match what they searched for">None of your tagged songs match</string>
+
+    <!-- Saved searches and the play history -->
+    <string name="filter_recent" translation_description="Button that filters a search by songs the user opened or played lately">Recent</string>
+    <string name="filter_recent_opened" translation_description="Filter that finds only songs the user opened in this app lately">Opened</string>
+    <string name="filter_recent_played" translation_description="Filter that finds only songs the user played lately, which means the song was open for a minute or more">Played</string>
+    <string name="search_opened_songs" translation_description="What a saved search finds: songs the user opened lately. Shown on its own or in a list like oasis · Opened songs · Chords">Opened songs</string>
+    <string name="search_played_songs" translation_description="What a saved search finds: songs the user played lately. Shown on its own or in a list like oasis · Played songs · Chords">Played songs</string>
+    <string name="song_opened_at" translation_description="Under a song in the list of recently opened songs. %1$s is how long ago or a date, like 2 hours ago or Dec 3">Opened %1$s</string>
+    <string name="song_played_at" translation_description="Under a song in the list of recently played songs. %1$s is how long ago or a date, like 2 hours ago or Dec 3">Played %1$s</string>
+    <string name="song_last_played" translation_description="Under a favorite song, when they are sorted by when they were last played. %1$s is how long ago, like 3 months ago">Last played %1$s</string>
+    <string name="song_no_plays" translation_description="Under a favorite song, in place of when it was last played or how many times, if the app has no record of it being played. The user may have played it before the app kept a record, so it doesn't say never.">No recorded plays</string>
+    <string name="song_no_plays_added" translation_description="Under a favorite song, in place of when it was last played, if the app has no record of it being played. %1$s is how long ago the song was added to the favorites, like 3 months ago">No recorded plays · Added %1$s</string>
+    <plurals name="song_times_played" translation_description="Under a favorite song, when they are sorted by how often they were played. The app keeps a record of the past 365 days.">
+        <item quantity="one">Played %d time in the past year</item>
+        <item quantity="other">Played %d times in the past year</item>
+    </plurals>
+    <string name="play_history_remove_song" translation_description="Menu item that takes one song off the list of songs the user opened or played">Remove from history</string>
+    <string name="play_history_off" translation_description="Above the list of songs the user played, when the Keep play history setting is off">Play history is off, so new songs aren\'t added.</string>
+    <string name="play_history_turn_on" translation_description="Button that turns the Keep play history setting on">Turn on</string>
+    <string name="message_no_played_songs" translation_description="Shown when the list of recently played songs is empty">Songs you play will show up here.</string>
+    <string name="message_no_opened_songs" translation_description="Shown when the list of recently opened songs is empty">Songs you open will show up here.</string>
+    <string name="message_no_recent_songs" translation_description="Shown when none of the songs the user opened or played lately match what they searched for">None of your recent songs match</string>
+    <string name="search_save" translation_description="Button on the search results that saves the search, so it can be opened again from the Playlists page">Save search</string>
+    <string name="search_save_title" translation_description="Title of the dialog that asks what to call a search that is being saved">Save search</string>
+    <string name="saved_search_name" translation_description="Label of the field for the name of a saved search">Name</string>
+    <string name="saved_search_label" translation_description="Accessibility description of the icon that marks a saved search in the list of playlists">Saved search</string>
+    <string name="saved_search_recently_played" translation_description="Name of the saved search every user starts with, which lists the songs they played last">Recently played</string>
+    <string name="saved_search_rename_title" translation_description="Title of the dialog that renames a saved search">Rename saved search</string>
+    <string name="action_rename" translation_description="Button that saves the new name of a saved search, and the menu item that asks for one">Rename</string>
+    <string name="saved_search_update" translation_description="Button that saves the changed filters to the saved search that is open">Update</string>
+    <string name="saved_search_save_as_new" translation_description="Button that saves the changed filters as another saved search, leaving the open one as it was">Save as new</string>
+    <string name="saved_search_missing_tag" translation_description="Shown on a saved search that looked for songs with one of the user\'s own labels, which was deleted">A tag this search used was deleted, so it finds songs without it.</string>
+    <string name="saved_search_nothing_left" translation_description="Shown instead of results on a saved search whose only filter was one of the user\'s own labels, which was deleted">The tag this search looked for was deleted. Search for something else above, or delete this saved search.</string>
+    <string name="saved_search_delete_confirm_title" translation_description="Title of the dialog that asks whether to delete a saved search">Delete saved search?</string>
+    <string name="saved_search_delete_confirm_message" translation_description="Text of the dialog that asks whether to delete a saved search">Only the search is deleted. The songs it finds aren\'t affected.</string>
+    <string name="saved_searches_about" translation_description="Menu item that explains what saved searches are">About saved searches</string>
+    <string name="saved_searches_title" translation_description="Title of the dialog that explains what saved searches are">Saved searches</string>
+    <string name="saved_searches_explanation" translation_description="Explains what saved searches are and how to make one, in a dialog shown the first time one is opened. Save search is a button in the app, translated as search_save">A saved search finds its songs again each time you open it. To make your own, search for songs and tap Save search.</string>
+    <string name="message_search_saved" translation_description="Message after a search was saved. Playlists is the name of a page in the app">Search saved to Playlists</string>
+    <string name="message_search_save_failed" translation_description="Error message when a change to a saved search couldn\'t be stored">Couldn\'t save your change. Please try again.</string>
+    <string name="message_saved_searches_full" translation_description="Error message when the user already has as many saved searches as they can have">You have too many saved searches. Delete one to save another.</string>
+    <string name="message_saved_search_deleted" translation_description="Message after a saved search was deleted, with an Undo button">Saved search deleted</string>
 </resources>

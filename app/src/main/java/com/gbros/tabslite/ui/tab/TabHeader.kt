@@ -1,5 +1,21 @@
 package com.gbros.tabslite.ui.tab
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import com.gbros.tabslite.data.tag.SongTag
+import com.gbros.tabslite.ui.common.TagLabel
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -28,8 +46,6 @@ import com.gbros.tabslite.data.FontStyle
 import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.tab.ReviewOutcome
 import com.gbros.tabslite.data.tab.Tab
-import com.gbros.tabslite.data.tab.TabLink
-import com.gbros.tabslite.platform.EditionServices
 import com.gbros.tabslite.ui.common.InfoCard
 import com.gbros.tabslite.utilities.AppLog
 import com.gbros.tabslite.utilities.LocalIsTv
@@ -89,10 +105,14 @@ internal fun TabHeader(
     actions: TabActions,
     chordActions: TabChordActions,
     ownTabActions: OwnTabActions,
+    /** Opens the share dialog of a private tab, which shares it with people rather than with its link */
+    onSharePrivateTab: () -> Unit,
     onReportProblem: () -> Unit,
     /** Replaces the Back button */
     navigationIcon: (@Composable () -> Unit)?,
     titleModifier: Modifier = Modifier,
+    /** The box the user writes their note in was laid out here, or closed (null) */
+    onNoteEditorMoved: (LayoutCoordinates?) -> Unit,
 ) {
     val isTv = LocalIsTv.current
     val tab = state.tab
@@ -101,7 +121,7 @@ internal fun TabHeader(
         Spacer(Modifier.height(TV_TOP_BAR_HEIGHT))
     } else {
         Box(modifier = Modifier.focusGroup()) {
-            HeaderTopBar(state, title.toString(), chordsPinned, landscape, sheets, navigation, actions, chordActions, onReportProblem, navigationIcon)
+            TabTopAppBar(state, title.toString(), chordsPinned, landscape, sheets, navigation, actions, chordActions, onSharePrivateTab, onReportProblem, navigationIcon)
         }
     }
 
@@ -139,31 +159,75 @@ internal fun TabHeader(
         tuning = if (state.chords.instrument == Instrument.Piano) "" else tab?.tuning.orEmpty(),
         capo = state.displayedCapo,
         key = if (state.chords.instrument == Instrument.Piano) "" else tab?.tonalityName.orEmpty(),
+        keyPicker = keyPicker(state, chordActions, canChoose = !isTv),
         version = tab?.version ?: 0,
         tabId = tab?.tabId.orEmpty(),
         versionGroups = state.versionGroups,
         versionMarks = state.versionMarks,
         onNavigateToTabById = navigation.toVersion,
-        onVersionsOpened = actions.onVersionsOpened,
+        drafts = state.drafts,
+        onNavigateToDraft = navigation.toDraft,
+        onVersionsOpened = actions::onVersionsOpened,
         showVersions = !isTv,
         description = description.takeUnless { isTv }.orEmpty(),
-        instrumentControl = if (state.hasChords && !isTv) {{ TabInstrumentButton(state, chordActions.onInstrumentSelected) }} else null,
-    ) {
-        TabChordControls(state, chordActions, sheets)
-    }
+        instrumentControl = if (state.hasChords && !isTv) {{ TabInstrumentButton(state, chordActions::onInstrumentSelected) }} else null,
+        chips = {
+            if (tab != null) {
+                TagAndNoteChips(
+                    tags = state.tagChecklist.onAll,
+                    onTagsClick = { sheets.tags = true },
+                    noteChip = when {
+                        state.noteState != NoteState.Loaded || sheets.noteDraft != null -> null
+                        state.myNote == null -> NoteChip(stringResource(R.string.tab_add_note)) { sheets.openNote(null) }
+                        else -> null
+                    },
+                )
+            }
+        },
+        controls = { TabChordControls(state, chordActions, sheets) },
+    )
 
-    // notes need a keyboard, so the TV leaves them to the phone
-    if (!isTv && state.canEditNote) {
-        val note = state.myNote
-        if (state.noteState == NoteState.Failed) {
-            // not "no note": one may be there, which a new note would replace
-            NoteLoadFailed(onRetry = actions.onRetryNote, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-        } else if (note != null) {
-            TabNote(
-                note = note,
-                onClick = { sheets.note = true },
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+    // notes and tags need a keyboard, so the TV leaves them (and the chips above) to the phone
+    if (tab != null && !isTv) {
+        TabNoteArea(
+            note = state.myNote,
+            noteState = state.noteState,
+            draft = sheets.noteDraft,
+            onDraftChange = { sheets.noteDraft = it },
+            onEdit = { sheets.openNote(state.myNote) },
+            onSave = { text ->
+                sheets.noteDraft = null
+                actions.onSaveNote(text)
+            },
+            onCancel = { sheets.noteDraft = null },
+            onRetry = actions::onRetryNote,
+            onEditorMoved = onNoteEditorMoved,
+        )
+        state.leftoverNote?.let { LeftoverNote(it, onDelete = actions::onDeleteLeftoverNote, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
+    }
+}
+
+/** The chip to write a note, which screen readers call [description] */
+private class NoteChip(val description: String, val onClick: () -> Unit)
+
+/** The user's [tags] on the tab, each of which opens them to change, then a chip to add one with [noteChip] (null if there's none) always beside it; for the caller to lay out */
+@Composable
+private fun TagAndNoteChips(tags: List<SongTag>, onTagsClick: () -> Unit, noteChip: NoteChip?) {
+    val editTags = stringResource(R.string.action_edit_tags)
+    for (tag in tags) {
+        TagLabel(
+            name = tag.name,
+            color = tag.color,
+            modifier = Modifier
+                .clip(MaterialTheme.shapes.small)
+                .clickable(onClickLabel = editTags, role = Role.Button, onClick = onTagsClick),
+        )
+    }
+    // one item, so the note chip never wraps to a line of its own
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        AddChip(Icons.Default.Add, stringResource(R.string.action_add_tag_chip), stringResource(R.string.action_add_tag), onTagsClick)
+        if (noteChip != null) {
+            AddChip(Icons.AutoMirrored.Filled.Notes, stringResource(R.string.tab_add_note_chip), noteChip.description, noteChip.onClick)
         }
     }
 }
@@ -171,17 +235,51 @@ internal fun TabHeader(
 /** Shared transpose and chord mode controls, used in the song header and full-screen overview. */
 @Composable
 internal fun TabChordControls(state: TabUiState, chordActions: TabChordActions, sheets: TabSheets) {
-    if (!state.hasChords) return
+    if (!state.showsChords) return
     TabTransposeControls(
         currentTransposition = state.transpose,
-        onTransposeResetClick = chordActions.onTransposeReset,
-        onTransposeUpClick = chordActions.onTransposeUp,
-        onTransposeDownClick = chordActions.onTransposeDown,
+        onTransposeResetClick = chordActions::onTransposeResetClick,
+        onTransposeUpClick = chordActions::onTransposeUpClick,
+        onTransposeDownClick = chordActions::onTransposeDownClick,
         noCapoSteps = state.tab?.capo?.takeIf { state.canToggleCapo },
         noCapoSelected = state.capoRemoved,
-        onNoCapoClick = chordActions.onToggleCapo,
+        onNoCapoClick = chordActions::onToggleCapo,
     )
-    ChordPlayabilityButton(state, chordActions, { sheets.openSimplify(chordActions.simplify) })
+    ChordPlayabilityButton(state, chordActions, { sheets.openSimplify(chordActions) })
+}
+
+/** A chip the size of a tag, with an [icon] before its [text], which screen readers call [description] */
+@Composable
+private fun AddChip(icon: ImageVector, text: String, description: String, onClick: () -> Unit) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = description }
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)
+            .padding(start = 4.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, modifier = Modifier.padding(start = 2.dp))
+    }
+}
+
+/** What to show about the tab's key, or null if it has no chords; a TV picks the key in its settings panel instead of the header ([canChoose] false) */
+internal fun keyPicker(state: TabUiState, chordActions: TabChordActions, canChoose: Boolean = true): KeyPickerState? = state.keys?.let {
+    KeyPickerState(
+        keys = it,
+        choices = when {
+            !canChoose -> emptyList()
+            state.hasNoEasierKey -> it.all
+            else -> state.keyChoices
+        },
+        noEasierKey = state.hasNoEasierKey,
+        showCapo = state.chords.tuning != null,
+        notation = state.chords.chordNotation,
+        onKeyChosen = chordActions::onKeyChosen,
+    )
 }
 
 /** The previous and next buttons of the playlist the tab was opened from */
@@ -192,70 +290,8 @@ internal fun PlaylistNavigation(playlist: TabPlaylistUiState, navigation: TabNav
         title = playlist.title,
         nextSongButtonEnabled = playlist.nextEntryId != null,
         previousSongButtonEnabled = playlist.previousEntryId != null,
-        onNextSongClick = navigation.toNextSong,
-        onPreviousSongClick = navigation.toPreviousSong,
-    )
-}
-
-/** The [TabTopAppBar] for [state], opening its dialogs from [sheets] */
-@Composable
-private fun HeaderTopBar(
-    state: TabUiState,
-    title: String,
-    chordsPinned: Boolean,
-    landscape: Boolean,
-    sheets: TabSheets,
-    navigation: TabNavigation,
-    actions: TabActions,
-    chordActions: TabChordActions,
-    onReportProblem: () -> Unit,
-    navigationIcon: (@Composable () -> Unit)?,
-) {
-    val tab = state.tab
-    TabTopAppBar(
-        title = title,
-        allPlaylists = state.addToPlaylist.playlists,
-        shareUrl = TabLink.link(tab?.tabId.orEmpty()),
-        onShareClick = if (state.sharesPrivateTab) actions.onSharePrivateTab else null,
-        canShare = tab != null,
-        canExport = state.canExport,
-        isFavorite = state.isFavorite,
-        chordsPinned = chordsPinned,
-        onNavigateBack = navigation.onBack,
-        castButton = if (state.cast.available) { { EditionServices.CastButton() } } else null,
-        canFavorite = !state.isCopyFromPhone,
-        navigationIcon = navigationIcon,
-        onReloadClick = actions.onReload,
-        onFavoriteButtonClick = actions.onFavorite,
-        onAddToPlaylist = actions.onAddToPlaylist,
-        onCreatePlaylist = actions.onCreatePlaylist,
-        onPlaylistSelectionChange = actions.onPlaylistPicked,
-        onExport = actions.onExport,
-        onChordsPinnedToggled = { chordActions.onPinnedToggled(it, landscape) },
-        onEditTabClick = {
-            if (tab != null) sheets.openEditChoice(importUri = null) else AppLog.w(LOG_TAG, "onEditTabClick called before the tab loaded")
-        },
-        onImportFile = { file ->
-            if (tab != null) sheets.openEditChoice(importUri = file.toString()) else AppLog.w(LOG_TAG, "onImportFile called before the tab loaded")
-        },
-        hasNote = state.myNote != null,
-        canEditNote = state.canEditNote,
-        noteState = state.noteState,
-        onNoteClick = {
-            when {
-                !state.canEditNote -> navigation.toSignIn()
-                state.noteState == NoteState.Failed -> actions.onRetryNote()
-                state.noteState == NoteState.Loaded -> sheets.note = true
-            }
-        },
-        hasChords = state.hasChords,
-        useFlats = state.chords.useFlats,
-        onUseFlatsToggled = { chordActions.onUseFlatsToggled(it, UseFlatsToggleLocation.Menu) },
-        monospace = state.fontStyle == FontStyle.Mono,
-        onMonospaceToggled = { actions.onFontStyleChange(if (it) FontStyle.Mono else FontStyle.Modern) },
-        onReportProblemClick = onReportProblem,
-        showImport = state.showImport,
-        showNote = state.showNote,
+        onNextSongClick = { navigation.toNextSong(playlist) },
+        onPreviousSongClick = { navigation.toPreviousSong(playlist) },
     )
 }
 
@@ -266,14 +302,14 @@ private fun TabReviewStatus(state: TabUiState, tab: Tab, navigation: TabNavigati
         ReviewResponseCard(
             card = card,
             isBusy = state.isChangingStatus,
-            onShown = ownTabActions.onReviewCardShown,
+            onShown = ownTabActions::onReviewCardShown,
             onResubmit = {
-                if (card.outcome == ReviewOutcome.FixDeclined) navigation.toSuggestFix(tab.songId, tab.tabId, null)
-                else navigation.toEditOwn(tab.songId, tab.tabId, null)
+                if (card.outcome == ReviewOutcome.FixDeclined) navigation.toSuggestFix(tab.songId, tab.tabId)
+                else navigation.toEditOwn(tab.songId, tab.tabId)
             },
-            onKeepPrivate = ownTabActions.onCancelReview,
-            onDiscardFix = ownTabActions.onDiscardDeclinedFix,
-            onDismiss = ownTabActions.onDismissReviewCard,
+            onKeepPrivate = ownTabActions::onCancelReview,
+            onDiscardFix = ownTabActions::onDiscardDeclinedFix,
+            onDismiss = ownTabActions::onDismissReviewCard,
             modifier = Modifier.padding(vertical = 8.dp),
             showsOwnFix = state.ownFix == OwnFixStatus.Declined,
         )
@@ -288,11 +324,11 @@ private fun TabReviewStatus(state: TabUiState, tab: Tab, navigation: TabNavigati
         isOwnTab = state.isOwnTab,
         sharedWithCount = if (tab.isPrivate) (tab.readers.size - 1).coerceAtLeast(0) else 0,
         isChangingStatus = state.isChangingStatus,
-        onSubmitForReview = ownTabActions.onSubmitForReview,
-        onCancelReview = ownTabActions.onCancelReview,
-        onPublish = ownTabActions.onPublish.takeIf { state.isAdmin },
+        onSubmitForReview = ownTabActions::onSubmitForReview,
+        onCancelReview = ownTabActions::onCancelReview,
+        onPublish = (ownTabActions::onPublish).takeIf { state.isAdmin },
         isSeenAsAdmin = state.isSeenAsAdmin,
-        onDelete = ownTabActions.onDelete,
+        onDelete = ownTabActions::onDeleteTab,
         modifier = Modifier.padding(bottom = 4.dp),
     )
 }

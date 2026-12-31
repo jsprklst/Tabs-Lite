@@ -10,10 +10,12 @@ import com.gbros.tabslite.data.chord.ChordProfile
 import com.gbros.tabslite.data.chord.ChordTuning
 import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.tab.TabType
+import com.gbros.tabslite.data.tab.TabViewMode
 import com.gbros.tabslite.data.tuner.Note
 import com.gbros.tabslite.data.tuner.StoredCustomTuning
 import com.gbros.tabslite.data.tuner.TunerMode
 import com.gbros.tabslite.data.tuner.Tuning
+import com.gbros.tabslite.data.tuner.TuningPresets
 import com.gbros.tabslite.ui.common.PlaylistsSortBy
 import com.gbros.tabslite.ui.common.SortBy
 import kotlinx.coroutines.flow.Flow
@@ -24,7 +26,7 @@ import kotlinx.serialization.json.Json
 
 /** Stored as rows in the [Preference] table; a missing or unreadable row means the default. */
 data class Settings(
-    /** The order Favorites is shown in */
+    /** The order Favorites is shown in; one that needs a play history ([SortBy.usesPlayHistory]) only applies while a play history is kept */
     val favoritesSort: SortBy = SortBy.DateAdded,
     /** The order Popular is shown in */
     val popularSort: SortBy = SortBy.Popularity,
@@ -58,6 +60,14 @@ data class Settings(
     val pinnedChordScale: Float = 1f,
     /** The font tab content is shown in */
     val fontStyle: FontStyle = FontStyle.Modern,
+    /** How many columns songs are shown in, where there's room for more than one. Android phones and tablets only. */
+    val songColumns: SongColumns = SongColumns.One,
+    /** Whether songs have less space between their lines and sections, to fit more on the screen. Android only. */
+    val compactSpacing: Boolean = false,
+    /** Whether each song's text is sized so the whole song fits on the page, rather than as zoomed. Android phones and tablets only. */
+    val fitSongOnPage: Boolean = false,
+    /** How much of a tab is shown; a tab with nothing to show that way is shown whole */
+    val tabViewMode: TabViewMode = TabViewMode.Default,
     /** What a page turner, foot pedal or keyboard press does on the tab screen */
     val pageTurnerMode: PageTurnerMode = PageTurnerMode.Autoscroll,
     /** How autoscroll moves through a tab */
@@ -66,8 +76,8 @@ data class Settings(
     /** From 0 to 1. A Tabs Lite Pro setting, so read it with [autoscrollButtonOpacity] (isPlus). */
     val autoscrollButtonOpacity: Float = DEFAULT_AUTOSCROLL_BUTTON_OPACITY,
 
-    /** A Tabs Lite Pro setting, so read it with [autoscrollHideSystemBars] (isPlus) */
-    val autoscrollHideSystemBars: Boolean = false,
+    /** When the system bars are hidden on the tab screen. [ImmersiveMode.Always] needs Pro, so read it with [immersiveMode] (isPlus). */
+    val immersiveMode: ImmersiveMode = DEFAULT_IMMERSIVE_MODE,
     /** Whether the volume keys change the autoscroll speed while autoscroll runs. Android phones and tablets only. */
     val volumeKeysSetSpeed: Boolean = true,
     /** Whether the message that the volume keys change the autoscroll speed, which offers to turn that off, has been shown */
@@ -82,6 +92,8 @@ data class Settings(
     val tunerHaptics: Boolean = true,
     /** The tunings the user made for the tuner; ones that can't be read are left out */
     val customTunings: List<Tuning> = emptyList(),
+    /** The IDs of the tunings starred in the tuner, in the order they were starred; one may no longer exist ([TuningPresets.favorites]) */
+    val favoriteTuningIds: List<String> = emptyList(),
 
     /** Never empty */
     val searchTabTypes: Set<TabType> = TabType.DEFAULT_SEARCH_TYPES,
@@ -109,6 +121,14 @@ data class Settings(
     /** Whether an admin's account does what only admins can. It means nothing for other accounts, so read [AccountRepository.isAdmin]. */
     val adminMode: Boolean = false,
     val adaptiveAutoscroll: Boolean = true,
+    /** Whether the tabs opened and played are remembered on this device */
+    val keepPlayHistory: Boolean = true,
+    /** Whether the "Recently played" saved search was added, so it isn't added again once it's deleted */
+    val recentlyPlayedAdded: Boolean = false,
+    /** Whether the dialog that says what saved searches are has been shown */
+    val savedSearchesExplained: Boolean = false,
+    /** Whether the user chose to keep the notes they write signed out on this device, so saving one no longer asks to sign in */
+    val savesNotesOnDevice: Boolean = false,
 ) {
     /** Null for every chord as written */
     fun chordProfile(isPlus: Boolean): ChordProfile? =
@@ -123,8 +143,9 @@ data class Settings(
     fun autoscrollButtonOpacity(isPlus: Boolean): Float =
         if (isPlus) autoscrollButtonOpacity else DEFAULT_AUTOSCROLL_BUTTON_OPACITY
 
-    /** Whether the system bars are hidden while autoscroll runs: as chosen with Tabs Lite Pro, and never without it */
-    fun autoscrollHideSystemBars(isPlus: Boolean): Boolean = isPlus && autoscrollHideSystemBars
+    /** The default in place of a mode that needs Pro without it; the choice is kept, so it's back if Pro is */
+    fun immersiveMode(isPlus: Boolean): ImmersiveMode =
+        if (immersiveMode.needsPro && !isPlus) DEFAULT_IMMERSIVE_MODE else immersiveMode
 
     companion object {
         /** Log tag */
@@ -133,12 +154,15 @@ data class Settings(
         /** The autoscroll button's opacity until one is chosen, and always without Tabs Lite Pro */
         private const val DEFAULT_AUTOSCROLL_BUTTON_OPACITY = 0.5f
 
+        /** When the system bars are hidden until the user chooses, and in place of a mode that needs Pro without it */
+        private val DEFAULT_IMMERSIVE_MODE = ImmersiveMode.WhileAutoscrolling
+
         /** Settings from stored values keyed by [Preference] name; a missing or unreadable value is the default */
         fun fromPreferences(values: Map<String, String>): Settings {
             val defaults = Settings()
             return Settings(
                 favoritesSort = values[Preference.FAVORITES_SORT].toEnumOr(defaults.favoritesSort),
-                popularSort = values[Preference.POPULAR_SORT].toEnumOr(defaults.popularSort),
+                popularSort = values[Preference.POPULAR_SORT].toEnumOr(defaults.popularSort).takeIf { it in SortBy.FOR_POPULAR } ?: defaults.popularSort,
                 playlistSort = values[Preference.PLAYLIST_SORT].toEnumOr(defaults.playlistSort),
                 autoscrollSpeed = values[Preference.AUTOSCROLL_DELAY]?.toFloatOrNull() ?: defaults.autoscrollSpeed,
                 instrument = values[Preference.INSTRUMENT].toEnumOr(defaults.instrument),
@@ -152,13 +176,16 @@ data class Settings(
                 adaptiveChords = values["ADAPTIVE_CHORDS"]?.toBooleanStrictOrNull() ?: false,
                 pinnedChordScale = values["PINNED_CHORD_SCALE"]?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0.5f, 1.25f) ?: 1f,
                 fontStyle = values[Preference.FONT_STYLE].toEnumOr(defaults.fontStyle),
+                songColumns = values[Preference.SONG_COLUMNS].toEnumOr(defaults.songColumns),
+                compactSpacing = values[Preference.COMPACT_SPACING]?.toBooleanStrictOrNull() ?: defaults.compactSpacing,
+                fitSongOnPage = values[Preference.FIT_SONG_ON_PAGE]?.toBooleanStrictOrNull() ?: defaults.fitSongOnPage,
+                tabViewMode = values[Preference.TAB_VIEW_MODE].toEnumOr(defaults.tabViewMode),
                 pageTurnerMode = values[Preference.PAGE_TURNER_MODE].toEnumOr(defaults.pageTurnerMode),
                 autoscrollMode = values[Preference.AUTOSCROLL_MODE].toEnumOr(defaults.autoscrollMode),
                 adaptiveAutoscroll = values[Preference.ADAPTIVE_AUTOSCROLL]?.toBooleanStrictOrNull() ?: defaults.adaptiveAutoscroll,
                 autoscrollButtonOpacity = values[Preference.AUTOSCROLL_BUTTON_OPACITY]?.toFloatOrNull()?.takeIf { !it.isNaN() }?.coerceIn(0f, 1f)
                     ?: defaults.autoscrollButtonOpacity,
-                autoscrollHideSystemBars = values[Preference.AUTOSCROLL_HIDE_SYSTEM_BARS]?.toBooleanStrictOrNull()
-                    ?: defaults.autoscrollHideSystemBars,
+                immersiveMode = parseImmersiveMode(values[Preference.IMMERSIVE_MODE]) ?: defaults.immersiveMode,
                 volumeKeysSetSpeed = values[Preference.VOLUME_KEYS_SET_SPEED]?.toBooleanStrictOrNull() ?: defaults.volumeKeysSetSpeed,
                 volumeKeysTipShown = values[Preference.VOLUME_KEYS_TIP_SHOWN]?.toBooleanStrictOrNull() ?: defaults.volumeKeysTipShown,
                 tunerTuningId = values[Preference.TUNER_TUNING_ID],
@@ -166,6 +193,7 @@ data class Settings(
                 tunerA4Hz = values[Preference.TUNER_A4]?.toDoubleOrNull()?.coerceIn(Note.MIN_A4_HZ, Note.MAX_A4_HZ) ?: defaults.tunerA4Hz,
                 tunerHaptics = values[Preference.TUNER_HAPTICS]?.toBooleanStrictOrNull() ?: defaults.tunerHaptics,
                 customTunings = parseCustomTunings(values[Preference.TUNER_CUSTOM_TUNINGS]),
+                favoriteTuningIds = parseFavoriteTunings(values[Preference.TUNER_FAVORITE_TUNINGS]),
                 searchTabTypes = parseTabTypes(values[Preference.SEARCH_TAB_TYPES]) ?: defaults.searchTabTypes,
                 chordSimplifyLevel = values[Preference.CHORD_SIMPLIFY_LEVEL]?.toIntOrNull()?.takeIf { it in 0..ChordProfile.ORIGINAL_LEVEL }
                     ?: defaults.chordSimplifyLevel,
@@ -181,27 +209,46 @@ data class Settings(
                     ?: defaults.chordFollowTapTipShown,
                 savedAppleTvs = parseSavedAppleTvs(values[Preference.SAVED_APPLE_TVS]),
                 adminMode = values[Preference.ADMIN_MODE]?.toBooleanStrictOrNull() ?: defaults.adminMode,
+                keepPlayHistory = values[Preference.KEEP_PLAY_HISTORY]?.toBooleanStrictOrNull() ?: defaults.keepPlayHistory,
+                recentlyPlayedAdded = values[Preference.RECENTLY_PLAYED_ADDED]?.toBooleanStrictOrNull() ?: defaults.recentlyPlayedAdded,
+                savedSearchesExplained = values[Preference.SAVED_SEARCHES_EXPLAINED]?.toBooleanStrictOrNull() ?: defaults.savedSearchesExplained,
+                savesNotesOnDevice = values[Preference.SAVES_NOTES_ON_DEVICE]?.toBooleanStrictOrNull() ?: defaults.savesNotesOnDevice,
             )
         }
 
-        /** The known tunings in a JSON map of instrument name to notes; unknown instruments and tunings are left out */
-        private fun parseChordTunings(json: String?): Map<Instrument, String> {
-            if (json.isNullOrBlank()) return emptyMap()
+        /**
+         * What [convert] makes of the value [format] reads from [json], or [default] if it's missing or unreadable, which is logged as [what].
+         * [format] is strict unless given, so a value with fields a newer version added counts as unreadable.
+         */
+        private inline fun <reified Stored, T> parseJson(json: String?, what: String, default: T, format: Json = Json, convert: (Stored) -> T): T {
+            if (json.isNullOrBlank()) return default
             return try {
-                Json.decodeFromString<Map<String, String>>(json).mapNotNull { (name, notes) ->
-                    val instrument = Instrument.entries.firstOrNull { it.name == name } ?: return@mapNotNull null
-                    if (ChordTuning.forInstrument(instrument).none { it.notes == notes }) return@mapNotNull null
-                    instrument to notes
-                }.toMap()
+                convert(format.decodeFromString<Stored>(json))
             } catch (ex: Exception) {
-                AppLog.w(TAG, "Couldn't read chord tunings: ${ex.message}", ex)
-                emptyMap()
+                AppLog.w(TAG, "Couldn't read $what: ${ex.message}", ex)
+                default
             }
+        }
+
+        /** The known tunings in a JSON map of instrument name to notes; unknown instruments and tunings are left out */
+        private fun parseChordTunings(json: String?): Map<Instrument, String> = parseJson(json, "chord tunings", default = emptyMap()) { stored: Map<String, String> ->
+            stored.mapNotNull { (name, notes) ->
+                val instrument = Instrument.entries.firstOrNull { it.name == name } ?: return@mapNotNull null
+                if (ChordTuning.forInstrument(instrument).none { it.notes == notes }) return@mapNotNull null
+                instrument to notes
+            }.toMap()
         }
 
         /** The constant named by this, or [default] if there's none */
         private inline fun <reified T : Enum<T>> String?.toEnumOr(default: T): T =
             enumValues<T>().firstOrNull { it.name == this } ?: default
+
+        /** Null if it's missing or unknown. Up to 5.2.0 it was on or off, which people who chose one of them still have stored. */
+        private fun parseImmersiveMode(value: String?): ImmersiveMode? = when (value) {
+            "true" -> ImmersiveMode.Always
+            "false" -> ImmersiveMode.Off
+            else -> ImmersiveMode.entries.firstOrNull { it.name == value }
+        }
 
         /** Null if it names none */
         private fun parseTabTypes(names: String?): Set<TabType>? {
@@ -210,51 +257,27 @@ data class Settings(
         }
 
         /** The custom tunings in [json]; empty if it's missing or unreadable */
-        private fun parseCustomTunings(json: String?): List<Tuning> {
-            if (json.isNullOrBlank()) return emptyList()
-            return try {
-                Json.decodeFromString<List<StoredCustomTuning>>(json).mapNotNull { it.toTuning() }
-            } catch (ex: Exception) {
-                AppLog.w(TAG, "Couldn't read custom tunings: ${ex.message}", ex)
-                emptyList()
-            }
-        }
+        private fun parseCustomTunings(json: String?): List<Tuning> =
+            parseJson(json, "custom tunings", default = emptyList()) { stored: List<StoredCustomTuning> -> stored.mapNotNull { it.toTuning() } }
+
+        /** The tuning IDs in [json]; empty if it's missing or unreadable */
+        private fun parseFavoriteTunings(json: String?): List<String> =
+            parseJson(json, "favorite tunings", default = emptyList()) { ids: List<String> -> ids.distinct() }
 
         /** The Apple TVs in [json]; empty if it's missing or unreadable */
-        private fun parseSavedAppleTvs(json: String?): List<SavedTv> {
-            if (json.isNullOrBlank()) return emptyList()
-            return try {
-                lenientJson.decodeFromString<List<SavedTv>>(json)
-            } catch (ex: Exception) {
-                AppLog.w(TAG, "Couldn't read the saved Apple TVs: ${ex.message}", ex)
-                emptyList()
-            }
-        }
+        private fun parseSavedAppleTvs(json: String?): List<SavedTv> =
+            parseJson(json, "the saved Apple TVs", default = emptyList(), lenientJson) { tvs: List<SavedTv> -> tvs }
 
         /** The calibration in [json], or the default if it's missing or unreadable */
-        internal fun parseChordFollowCalibration(json: String?): ChordFollowCalibration {
-            if (json.isNullOrBlank()) return ChordFollowCalibration.DEFAULT
-            return try {
-                lenientJson.decodeFromString<ChordFollowCalibration>(json)
-            } catch (ex: Exception) {
-                AppLog.w(TAG, "Couldn't read the chord following calibration: ${ex.message}", ex)
-                ChordFollowCalibration.DEFAULT
-            }
-        }
+        internal fun parseChordFollowCalibration(json: String?): ChordFollowCalibration =
+            parseJson(json, "the chord following calibration", ChordFollowCalibration.DEFAULT, lenientJson) { calibration: ChordFollowCalibration -> calibration }
 
         /** Skips fields a newer version added, so going back a version keeps the rest of the calibration */
         private val lenientJson = Json { ignoreUnknownKeys = true }
 
         /** The customization in [json], or no changes if it's missing or unreadable */
-        internal fun parseChordCustomization(json: String?): ChordCustomization {
-            if (json.isNullOrBlank()) return ChordCustomization()
-            return try {
-                Json.decodeFromString<ChordCustomization>(json)
-            } catch (ex: Exception) {
-                AppLog.w(TAG, "Couldn't read chord customization: ${ex.message}", ex)
-                ChordCustomization()
-            }
-        }
+        internal fun parseChordCustomization(json: String?): ChordCustomization =
+            parseJson(json, "chord customization", ChordCustomization()) { customization: ChordCustomization -> customization }
     }
 }
 
@@ -473,6 +496,14 @@ class SettingsRepository(private val dataAccess: DataAccess) {
     suspend fun setPinnedChordScale(scale: Float) = save("PINNED_CHORD_SCALE", (if (scale.isFinite()) scale.coerceIn(0.5f, 1.25f) else 1f).toString())
     /** Saves [Settings.fontStyle] */
     suspend fun setFontStyle(style: FontStyle) = save(Preference.FONT_STYLE, style.name)
+    /** Saves [Settings.songColumns] */
+    suspend fun setSongColumns(columns: SongColumns) = save(Preference.SONG_COLUMNS, columns.name)
+    /** Saves [Settings.compactSpacing] */
+    suspend fun setCompactSpacing(compact: Boolean) = save(Preference.COMPACT_SPACING, compact.toString())
+    /** Saves [Settings.fitSongOnPage] */
+    suspend fun setFitSongOnPage(fit: Boolean) = save(Preference.FIT_SONG_ON_PAGE, fit.toString())
+    /** Saves [Settings.tabViewMode] */
+    suspend fun setTabViewMode(mode: TabViewMode) = save(Preference.TAB_VIEW_MODE, mode.name)
     /** Saves [Settings.pageTurnerMode] */
     suspend fun setPageTurnerMode(mode: PageTurnerMode) = save(Preference.PAGE_TURNER_MODE, mode.name)
     /** Saves [Settings.autoscrollMode] */
@@ -481,8 +512,8 @@ class SettingsRepository(private val dataAccess: DataAccess) {
     /** Saves [Settings.autoscrollButtonOpacity], clamped to 0 to 1 */
     suspend fun setAutoscrollButtonOpacity(opacity: Float) =
         save(Preference.AUTOSCROLL_BUTTON_OPACITY, opacity.coerceIn(0f, 1f).toString())
-    /** Saves [Settings.autoscrollHideSystemBars] */
-    suspend fun setAutoscrollHideSystemBars(hide: Boolean) = save(Preference.AUTOSCROLL_HIDE_SYSTEM_BARS, hide.toString())
+    /** Saves [Settings.immersiveMode] */
+    suspend fun setImmersiveMode(mode: ImmersiveMode) = save(Preference.IMMERSIVE_MODE, mode.name)
     /** Saves [Settings.volumeKeysSetSpeed] */
     suspend fun setVolumeKeysSetSpeed(on: Boolean) = save(Preference.VOLUME_KEYS_SET_SPEED, on.toString())
     /** Saves [Settings.volumeKeysTipShown] */
@@ -498,6 +529,8 @@ class SettingsRepository(private val dataAccess: DataAccess) {
     /** Saves [Settings.customTunings] */
     suspend fun setCustomTunings(tunings: List<Tuning>) =
         save(Preference.TUNER_CUSTOM_TUNINGS, Json.encodeToString(tunings.map { it.toStored() }))
+    /** Saves [Settings.favoriteTuningIds] */
+    suspend fun setFavoriteTuningIds(ids: List<String>) = save(Preference.TUNER_FAVORITE_TUNINGS, Json.encodeToString(ids))
 
     /** Saves [Settings.searchTabTypes]; throws if [types] is empty */
     suspend fun setSearchTabTypes(types: Set<TabType>) {
@@ -537,6 +570,18 @@ class SettingsRepository(private val dataAccess: DataAccess) {
 
     /** Saves [Settings.adminMode] */
     suspend fun setAdminMode(on: Boolean) = save(Preference.ADMIN_MODE, on.toString())
+
+    /** Saves [Settings.recentlyPlayedAdded] */
+    suspend fun setRecentlyPlayedAdded(added: Boolean) = save(Preference.RECENTLY_PLAYED_ADDED, added.toString())
+
+    /** Saves [Settings.savesNotesOnDevice] */
+    suspend fun setSavesNotesOnDevice(on: Boolean) = save(Preference.SAVES_NOTES_ON_DEVICE, on.toString())
+
+    /** Saves [Settings.savedSearchesExplained] */
+    suspend fun setSavedSearchesExplained(explained: Boolean) = save(Preference.SAVED_SEARCHES_EXPLAINED, explained.toString())
+
+    /** Saves [Settings.keepPlayHistory] */
+    suspend fun setKeepPlayHistory(on: Boolean) = save(Preference.KEEP_PLAY_HISTORY, on.toString())
 
     /** Saves [tuning] as the one its instrument's chords are shown in */
     suspend fun setChordTuning(tuning: ChordTuning) {

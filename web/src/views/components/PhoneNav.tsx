@@ -3,13 +3,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useAccount } from '../../account/account';
 import type { AppLayout } from './usePhone';
 import { openSection } from '../../router';
-import { isCurrentLink, isEditorPath, isMainPage, isTabPath, phoneLinks, REVIEW } from '../navigation';
+import { isCurrentLink, isEditorPath, isMainPage, isTabPath, phoneLinks, REVIEW, upFrom } from '../navigation';
 import { ActionRow } from './ActionRow';
 import { BackButton } from './BackButton';
 import { openFeedback } from './Feedback';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { TITLE_SUFFIX } from './usePageChange';
+import { useDrafts } from '../../store/tabDrafts';
+import { DRAFTS_PATH } from '../routes';
 import { NewResponseDot, NewResponsesLink } from './ReviewResponses';
 
 /** How far a page has to be scrolled for its title to show in the bar, in px */
@@ -17,7 +19,7 @@ const TITLE_FROM_PX = 8;
 
 /**
  * What stays at the top of a page as it scrolls: `children`, its button, and once the page's heading has started to
- * scroll away, the heading's text in a bar of its own.
+ * scroll away, a bar with the heading's text, or on the home page with its search field.
  */
 function TopBar({ children }: { children?: ComponentChildren }) {
   const header = useRef<HTMLElement>(null);
@@ -30,8 +32,11 @@ function TopBar({ children }: { children?: ComponentChildren }) {
       // it sticks where the page has moved from
       const isScrolled = header.current.getBoundingClientRect().top - main.getBoundingClientRect().top > TITLE_FROM_PX;
       setScrolled(isScrolled);
+      if (!isScrolled) return;
+      // the home page's search field stays in the bar, where a title would show around it
+      const searchStays = main.querySelector('.hero.compact [data-search-field]') !== null;
       // read each time, as a page can learn its name late, and some have no heading
-      if (isScrolled) setTitle(main.querySelector('h1')?.textContent || document.title.replace(TITLE_SUFFIX, ''));
+      setTitle(searchStays ? '' : main.querySelector('h1')?.textContent || document.title.replace(TITLE_SUFFIX, ''));
     };
     update();
     window.addEventListener('scroll', update, { passive: true });
@@ -61,7 +66,7 @@ export function PhoneHeader({ path, layout }: { path: string; layout: AppLayout 
   if (!isMainPage(path)) {
     return (
       <TopBar>
-        <BackButton up={path.startsWith('/playlist/') ? '/playlists' : '/'} />
+        <BackButton up={upFrom(path)} />
       </TopBar>
     );
   }
@@ -91,7 +96,7 @@ export function PhoneNav({ path, layout }: { path: string; layout: AppLayout }) 
   if (!shown) return null;
   return (
     <nav class={`phone-nav ${layout}`} aria-label="Main" data-move="fade">
-      {tablet && <div class="nav-back">{!isMainPage(path) && <BackButton key={path} up={path.startsWith('/playlist/') ? '/playlists' : '/'} />}</div>}
+      {tablet && <div class="nav-back">{!isMainPage(path) && <BackButton key={path} up={upFrom(path)} />}</div>}
       {layout === 'rail' && <AvatarButton />}
       {phoneLinks(isPlus).map(({ href, label, icon }) => (
         <a
@@ -120,6 +125,7 @@ export function PhoneNav({ path, layout }: { path: string; layout: AppLayout }) 
 /** The signed-in account's initial, or a person, which opens a sheet with the account, the settings and the site's other pages. */
 function AvatarButton() {
   const { user, isPlus, isAdmin } = useAccount();
+  const drafts = useDrafts().length;
   const [open, setOpen] = useState(false);
   const name = user && (user.displayName || user.email);
   return (
@@ -154,6 +160,11 @@ function AvatarButton() {
             <ActionRow icon="edit" href="/create">
               Contribute a tab
             </ActionRow>
+            {drafts > 0 && (
+              <ActionRow icon="edit" href={DRAFTS_PATH} detail="Tabs you haven’t finished">
+                Drafts ({drafts})
+              </ActionRow>
+            )}
             <ActionRow
               icon="feedback"
               detail="Report a bug or suggest an idea"

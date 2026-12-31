@@ -18,6 +18,22 @@ import kotlin.test.Test
 /** Tests of reading [Settings] from stored preferences ([Settings.fromPreferences]) */
 class SettingsTest {
     @Test
+    fun onlyFavoritesAreSortedByWhenSongsWerePlayed() {
+        for (sortBy in listOf(SortBy.NotPlayedRecently, SortBy.MostPlayed)) {
+            val settings = Settings.fromPreferences(mapOf(Preference.FAVORITES_SORT to sortBy.name, Preference.POPULAR_SORT to sortBy.name))
+
+            assertEquals(sortBy, settings.favoritesSort)
+            assertEquals(SortBy.Popularity, settings.popularSort)
+        }
+    }
+
+    /** Popular could be sorted by date added until version 5.3.0, which listed it by popularity */
+    @Test
+    fun popularSortedByDateAddedIsStillByPopularity() {
+        assertEquals(SortBy.Popularity, Settings.fromPreferences(mapOf(Preference.POPULAR_SORT to SortBy.DateAdded.name)).popularSort)
+    }
+
+    @Test
     fun aFreshInstallUsesTheDefaults() {
         val settings = Settings.fromPreferences(emptyMap())
 
@@ -35,10 +51,13 @@ class SettingsTest {
         assertEquals(null, settings.pinnedChordColumns)
         assertEquals(null, settings.pinnedChordRows)
         assertEquals(FontStyle.Modern, settings.fontStyle)
+        assertEquals(SongColumns.One, settings.songColumns)
+        assertEquals(false, settings.compactSpacing)
+        assertEquals(false, settings.fitSongOnPage)
         assertEquals(PageTurnerMode.Autoscroll, settings.pageTurnerMode)
         assertEquals(AutoscrollMode.Timed, settings.autoscrollMode)
         assertEquals(0.5f, settings.autoscrollButtonOpacity)
-        assertEquals(false, settings.autoscrollHideSystemBars)
+        assertEquals(ImmersiveMode.WhileAutoscrolling, settings.immersiveMode)
         assertEquals(true, settings.volumeKeysSetSpeed)
         assertEquals(false, settings.volumeKeysTipShown)
         assertEquals(false, settings.importTabFormatsDismissed)
@@ -64,10 +83,13 @@ class SettingsTest {
             Preference.PIN_CHORDS_LANDSCAPE to "false",
             Preference.PINNED_CHORD_COLUMNS to "3",
             Preference.PINNED_CHORD_ROWS to "2",
+            Preference.SONG_COLUMNS to "Auto",
+            Preference.COMPACT_SPACING to "true",
+            Preference.FIT_SONG_ON_PAGE to "true",
             Preference.PAGE_TURNER_MODE to "PageDown",
             Preference.AUTOSCROLL_MODE to "FollowChords",
             Preference.AUTOSCROLL_BUTTON_OPACITY to "0.0",
-            Preference.AUTOSCROLL_HIDE_SYSTEM_BARS to "true",
+            Preference.IMMERSIVE_MODE to "Always",
             Preference.VOLUME_KEYS_SET_SPEED to "false",
             Preference.VOLUME_KEYS_TIP_SHOWN to "true",
             Preference.IMPORT_TAB_FORMATS_DISMISSED to "true",
@@ -89,10 +111,13 @@ class SettingsTest {
         assertEquals(false, settings.pinChordsInLandscape)
         assertEquals(3, settings.pinnedChordColumns)
         assertEquals(2, settings.pinnedChordRows)
+        assertEquals(SongColumns.Auto, settings.songColumns)
+        assertEquals(true, settings.compactSpacing)
+        assertEquals(true, settings.fitSongOnPage)
         assertEquals(PageTurnerMode.PageDown, settings.pageTurnerMode)
         assertEquals(AutoscrollMode.FollowChords, settings.autoscrollMode)
         assertEquals(0f, settings.autoscrollButtonOpacity)
-        assertEquals(true, settings.autoscrollHideSystemBars)
+        assertEquals(ImmersiveMode.Always, settings.immersiveMode)
         assertEquals(false, settings.volumeKeysSetSpeed)
         assertEquals(true, settings.volumeKeysTipShown)
         assertEquals(true, settings.importTabFormatsDismissed)
@@ -115,6 +140,7 @@ class SettingsTest {
             Preference.AUTOSCROLL_DELAY to "fast",
             Preference.APP_THEME to "",
             Preference.TUNER_CUSTOM_TUNINGS to "not json",
+            Preference.TUNER_FAVORITE_TUNINGS to "not json",
             Preference.CHORD_TUNINGS to "not json",
             Preference.CHORD_FOLLOW_CALIBRATION to "not json",
         ))
@@ -125,6 +151,7 @@ class SettingsTest {
         assertEquals(0.5f, settings.autoscrollSpeed)
         assertEquals(ThemeSelection.System, settings.appTheme)
         assertEquals(emptyList<Any>(), settings.customTunings)
+        assertEquals(emptyList<Any>(), settings.favoriteTuningIds)
         assertEquals(emptyMap<Instrument, String>(), settings.chordTunings)
         assertEquals(ChordFollowCalibration.DEFAULT, settings.chordFollowCalibration)
     }
@@ -174,12 +201,29 @@ class SettingsTest {
     }
 
     @Test
-    fun theAutoscrollButtonOpacityAndHidingTheSystemBarsOnlyApplyWithPro() {
-        val chosen = Settings(autoscrollButtonOpacity = 0.2f, autoscrollHideSystemBars = true)
+    fun immersiveModeChosenWhenItWasOnOrOffIsKept() {
+        assertEquals(ImmersiveMode.Always, Settings.fromPreferences(mapOf(Preference.IMMERSIVE_MODE to "true")).immersiveMode)
+        assertEquals(ImmersiveMode.Off, Settings.fromPreferences(mapOf(Preference.IMMERSIVE_MODE to "false")).immersiveMode)
+        for (mode in ImmersiveMode.entries) {
+            assertEquals(mode, Settings.fromPreferences(mapOf(Preference.IMMERSIVE_MODE to mode.name)).immersiveMode)
+        }
+        assertEquals(ImmersiveMode.WhileAutoscrolling, Settings.fromPreferences(mapOf(Preference.IMMERSIVE_MODE to "later")).immersiveMode)
+    }
+
+    @Test
+    fun theBarsAreHiddenAsImmersiveModeSays() {
+        assertEquals(listOf(false, false, true), ImmersiveMode.entries.map { it.hidesBars(autoscrolling = false) })
+        assertEquals(listOf(false, true, true), ImmersiveMode.entries.map { it.hidesBars(autoscrolling = true) })
+    }
+
+    @Test
+    fun theAutoscrollButtonOpacityAndAlwaysHidingTheSystemBarsOnlyApplyWithPro() {
+        val chosen = Settings(autoscrollButtonOpacity = 0.2f, immersiveMode = ImmersiveMode.Always)
         assertEquals(0.2f, chosen.autoscrollButtonOpacity(isPlus = true))
-        assertEquals(true, chosen.autoscrollHideSystemBars(isPlus = true))
+        assertEquals(ImmersiveMode.Always, chosen.immersiveMode(isPlus = true))
         assertEquals(0.5f, chosen.autoscrollButtonOpacity(isPlus = false))
-        assertEquals(false, chosen.autoscrollHideSystemBars(isPlus = false))
+        assertEquals(ImmersiveMode.WhileAutoscrolling, chosen.immersiveMode(isPlus = false))
+        assertEquals(ImmersiveMode.Off, Settings(immersiveMode = ImmersiveMode.Off).immersiveMode(isPlus = false))
     }
 
     @Test

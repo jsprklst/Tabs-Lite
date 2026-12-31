@@ -1,16 +1,18 @@
-import type { ComponentChildren, RefObject } from 'preact';
+import type { ComponentChildren, ComponentProps, RefObject } from 'preact';
 import { useState } from 'preact/hooks';
-import { returnAfterSignIn } from '../../account/account';
 import { artistUrl } from '../../data/songs';
-import { PRIVATE, REJECTED, type Tab } from '../../model/tab';
+import type { StatusAction } from '../../model/sharing';
+import type { Tab } from '../../model/tab';
 import { linkify } from '../../model/tabContent';
+import { tabMenuItemPicked, type TabMenuItem } from '../../usage';
 import { songUrl } from '../routes';
-import type { PlaylistPlace, TabActionsState, TabNoteState } from '../TabPage';
 import { ActionRow } from './ActionRow';
 import { BackButton } from './BackButton';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
+import type { PlaylistPlace } from './PlaylistNavigation';
 import type { FadingBars } from './useFadingBars';
+import type { TabActionsState } from './useTabActions';
 
 /** What's written on a tab besides its music, as it's shown. `tuning` and `key` are blank when it doesn't say. */
 export interface TabFacts {
@@ -19,6 +21,13 @@ export interface TabFacts {
   tuning: string;
   key: string;
 }
+
+/** The More sheet's rows for the author's changes to the tab's review */
+const STATUS_ROWS: Record<StatusAction, { item: TabMenuItem; icon: 'check' | 'close'; text: string; detail?: string }> = {
+  publish: { item: 'publish', icon: 'check', text: 'Publish' },
+  submit: { item: 'submit_for_review', icon: 'check', text: 'Submit for review' },
+  takeBack: { item: 'take_back', icon: 'close', text: 'Take back from review', detail: 'Makes it private again' },
+};
 
 /** The sheets this screen opens itself; the others belong to the tab page */
 type Sheet = 'more' | 'details' | 'text';
@@ -56,10 +65,13 @@ export function PhoneTab({
   facts,
   ratingText,
   status,
+  keyPicker,
+  onKeyCalculator,
   versionPicker,
   isPlus,
   actions,
-  note,
+  tagsAndNote,
+  writingNote,
   rating,
   place,
   transposeControl,
@@ -89,11 +101,18 @@ export function PhoneTab({
   ratingText: string | null;
   /** Whether it's private or waiting for review, and what moderators answered */
   status: ComponentChildren;
+  /** Shows the key and capo and chooses another key, or null for a tab without chords */
+  keyPicker: ComponentChildren;
+  /** Opens the key calculator, or null for a tab without a key or chords */
+  onKeyCalculator: (() => void) | null;
   /** Switches to the song's other versions, or null without Pro */
   versionPicker: ComponentChildren;
   isPlus: boolean;
   actions: TabActionsState;
-  note: TabNoteState;
+  /** The user's tags and note, and the chips to add them */
+  tagsAndNote: ComponentChildren;
+  /** Whether the user is writing their note, which autoscroll's button would cover on a phone's side */
+  writingNote: boolean;
   /** The tab's rating and the user's own, or false for a private tab */
   rating: ComponentChildren;
   /** Where the tab is in the playlist it was opened from, or null */
@@ -120,7 +139,7 @@ export function PhoneTab({
     /** Chooses the diagrams' instrument and tuning */
     picker: ComponentChildren;
   } | null;
-  /** The note and the music, with `controls` at the end of them */
+  /** The music, with `controls` at the end of it */
   body: (controls?: ComponentChildren) => ComponentChildren;
   /** The sheets the tab page opens */
   dialogs: ComponentChildren;
@@ -132,7 +151,7 @@ export function PhoneTab({
     close();
     action();
   };
-  const meta = [facts.type, facts.capo, facts.key && `Key ${facts.key}`, ratingText].filter(Boolean).join(' · ');
+  const meta = [facts.type, !keyPicker && facts.capo, !keyPicker && facts.key && `Key ${facts.key}`, ratingText].filter(Boolean).join(' · ');
 
   const playlistLink = (step: 'previous' | 'next') => {
     const href = place?.[step];
@@ -214,19 +233,23 @@ export function PhoneTab({
           <span>{meta}</span>
           <Icon name="down" />
         </button>
+        {keyPicker}
         <div class="tab-key">
           {transposeControl}
           {versionPicker}
         </div>
+        {tagsAndNote}
       </div>
       {status}
       {castMessage}
 
       {body(
-        <div class="tab-float" data-bar {...barEvents}>
-          {scrolling && <div class="speed">{speedSlider}</div>}
-          {playButton}
-        </div>,
+        !writingNote && (
+          <div class="tab-float" data-bar {...barEvents}>
+            {scrolling && <div class="speed">{speedSlider}</div>}
+            {playButton}
+          </div>
+        ),
       )}
       {rating}
 
@@ -246,55 +269,41 @@ export function PhoneTab({
       {sheet === 'more' && (
         <Modal title="More" hideTitle onClose={close}>
           <div class="action-list">
-            <ActionRow icon="add" onClick={closeAnd(actions.addToPlaylist)}>
-              Add to playlist
-            </ActionRow>
-            <ActionRow icon="share" onClick={closeAnd(actions.share)}>
+            <MenuRow item="playlists" icon="playlistAdd" onClick={closeAnd(actions.choosePlaylists)}>
+              Playlists
+            </MenuRow>
+            <MenuRow item="share" icon="share" onClick={closeAnd(actions.share)}>
               Share
-            </ActionRow>
-            <NoteRow note={note} close={close} />
-            <ActionRow icon="textSize" onClick={() => setSheet('text')}>
+            </MenuRow>
+            {onKeyCalculator && (
+              <MenuRow item="key_calculator" icon="calculator" onClick={closeAnd(onKeyCalculator)}>
+                Key calculator
+              </MenuRow>
+            )}
+            <MenuRow item="text_and_layout" icon="textSize" onClick={() => setSheet('text')}>
               {chords ? 'Text and chords' : 'Text size'}
-            </ActionRow>
-            <ActionRow icon="info" onClick={() => setSheet('details')}>
-              {rating ? 'Details and rating' : 'Details'}
-            </ActionRow>
-            {isPlus && tab.songId && (
-              <ActionRow icon="playlist" href={songUrl(tab.songId)}>
-                Other versions
-              </ActionRow>
-            )}
+            </MenuRow>
             {actions.editUrl && (
-              <>
-                <ActionRow icon="edit" href={actions.editUrl}>
-                  Edit
-                </ActionRow>
-                {actions.publish && (
-                  <ActionRow icon="check" disabled={actions.statusBusy} onClick={closeAnd(actions.publish)}>
-                    Publish
-                  </ActionRow>
-                )}
-                {tab.status === PRIVATE ? (
-                  !actions.publish && (
-                    <ActionRow icon="check" disabled={actions.statusBusy} onClick={closeAnd(actions.changeStatus)}>
-                      Submit for review
-                    </ActionRow>
-                  )
-                ) : tab.status === REJECTED ? null : (
-                  <ActionRow icon="close" disabled={actions.statusBusy} detail="Makes it private again" onClick={closeAnd(actions.changeStatus)}>
-                    Take back from review
-                  </ActionRow>
-                )}
-              </>
+              <MenuRow item="edit" icon="edit" href={actions.editUrl}>
+                Edit
+              </MenuRow>
             )}
+            {actions.statusActions.map(({ action, run }) => {
+              const { text, ...row } = STATUS_ROWS[action];
+              return (
+                <MenuRow key={action} {...row} disabled={actions.statusBusy} onClick={closeAnd(run)}>
+                  {text}
+                </MenuRow>
+              );
+            })}
             {actions.contribute && (
-              <ActionRow icon="edit" detail="Make your own version, or fix a mistake" onClick={closeAnd(actions.contribute)}>
+              <MenuRow item="edit" icon="edit" detail="Make your own version, or fix a mistake" onClick={closeAnd(actions.contribute)}>
                 Edit tab
-              </ActionRow>
+              </MenuRow>
             )}
-            <ActionRow icon="feedback" onClick={closeAnd(actions.sendFeedback)}>
+            <MenuRow item="feedback" icon="feedback" onClick={closeAnd(actions.sendFeedback)}>
               Send feedback
-            </ActionRow>
+            </MenuRow>
           </div>
         </Modal>
       )}
@@ -391,38 +400,15 @@ function Fact({ name, children }: { name: string; children: ComponentChildren })
   );
 }
 
-/** What the More sheet offers to do with the user's note. `close` closes the sheet. */
-function NoteRow({ note, close }: { note: TabNoteState; close: () => void }) {
-  if (note.ready && !note.signedIn) {
-    return (
-      <ActionRow icon="note" href="/account" onClick={() => returnAfterSignIn(location.pathname + location.search)}>
-        Sign in to add a note
-      </ActionRow>
-    );
-  }
-  if (!note.ready || note.offer === 'wait') {
-    return (
-      <ActionRow icon="note" disabled>
-        Loading your note…
-      </ActionRow>
-    );
-  }
-  if (note.offer === 'retry') {
-    return (
-      <ActionRow icon="note" onClick={note.retry}>
-        Couldn't load your note. Try again
-      </ActionRow>
-    );
-  }
+/** A row of the More sheet, whose picks are counted as `item` */
+function MenuRow({ item, onClick, ...row }: { item: TabMenuItem } & ComponentProps<typeof ActionRow>) {
   return (
     <ActionRow
-      icon="note"
+      {...row}
       onClick={() => {
-        close();
-        note.setDraft(note.note ?? '');
+        tabMenuItemPicked(item);
+        onClick?.();
       }}
-    >
-      {note.offer === 'edit' ? 'Edit your note' : 'Add a note'}
-    </ActionRow>
+    />
   );
 }

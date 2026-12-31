@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,18 +20,25 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,10 +81,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
+import com.gbros.tabslite.ui.common.opaqueScreen
 import kotlinx.serialization.Serializable
 import com.gbros.tabslite.R
 import com.gbros.tabslite.ui.common.BackButton
+import com.gbros.tabslite.ui.common.rememberFeedback
+import com.gbros.tabslite.ui.common.UserMessageSnackbarHost
 import com.gbros.tabslite.ui.common.currentWindowSize
 import com.gbros.tabslite.ui.common.nameRes
 import com.gbros.tabslite.data.chord.ChordNotation
@@ -84,9 +95,12 @@ import com.gbros.tabslite.appContainer
 import com.gbros.tabslite.data.tuner.Note
 import com.gbros.tabslite.data.tuner.TunerInstrument
 import com.gbros.tabslite.data.tuner.TunerMode
+import com.gbros.tabslite.data.tuner.Tuning
+import com.gbros.tabslite.data.tuner.TuningPresets
 import com.gbros.tabslite.ui.theme.AppTheme
 import com.gbros.tabslite.utilities.KeepScreenOn
 import com.gbros.tabslite.utilities.MicrophoneRequest
+import com.gbros.tabslite.utilities.Screenshot
 import com.gbros.tabslite.utilities.hasMicrophonePermission
 import com.gbros.tabslite.utilities.microphoneRequest
 import com.gbros.tabslite.utilities.onMicrophonePermissionGranted
@@ -137,10 +151,10 @@ fun NavGraphBuilder.tunerScreen(
     onNavigateToAccount: () -> Unit,
     onNavigateToTuningPicker: (TunerInstrument) -> Unit,
 ) {
-    composable<TunerRoute> {
+    opaqueScreen<TunerRoute> {
         val context = LocalContext.current
         val app = context.appContainer
-        val viewModel = viewModel { TunerViewModel(app.settings, app.account, app.newAudioInput(), app.newAudioOutput()) }
+        val viewModel = viewModel { app.viewModels.tuner() }
         val state by viewModel.state.collectAsStateWithLifecycle()
 
         var permission by remember { mutableStateOf(context.microphonePermission()) }
@@ -190,11 +204,17 @@ fun NavGraphBuilder.tunerScreen(
             onPlayTone = viewModel::playReferenceTone,
             onA4Change = viewModel::setA4,
             onHapticsChange = viewModel::setHapticsEnabled,
+            onSelectFavorite = viewModel::selectFavorite,
+            onSendFeedback = viewModel::sendFeedback,
+            onUserMessageShown = viewModel::onUserMessageShown,
         )
     }
 }
 
-/** The instrument tuner: a scrolling pitch trail with the detected note, above or beside the string buttons */
+/**
+ * The instrument tuner: a scrolling pitch trail with the detected note, above or beside the string buttons, and the
+ * favorite tunings to switch between if there are any
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TunerScreen(
@@ -211,6 +231,9 @@ fun TunerScreen(
     onPlayTone: (stringIndex: Int?) -> Unit,
     onA4Change: (Double) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
+    onSelectFavorite: (Tuning) -> Unit,
+    onSendFeedback: (message: String, email: String?, screenshot: Screenshot?) -> Unit,
+    onUserMessageShown: () -> Unit,
 ) {
     val reading = state.reading
     val trail = state.trail
@@ -226,6 +249,13 @@ fun TunerScreen(
     val microphoneError = state.microphoneError
 
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    val sendFeedback = rememberFeedback(
+        defaultEmail = state.accountEmail,
+        isPro = isPlus,
+        byEmail = state.sendsFeedbackByEmail,
+        emailAbout = "Screen: Tuner",
+        onSend = onSendFeedback,
+    )
 
     val haptics = LocalHapticFeedback.current
     // strings tuned before this was shown (the screen was rotated, or returned to) don't count
@@ -244,16 +274,20 @@ fun TunerScreen(
                     Text(
                         text = stringResource(R.string.tuner_tuning_label, stringResource(tuning.instrument.nameRes), tuningName(tuning)),
                         style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        // keeps the arrow in sight beside a long name
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Icon(Icons.Default.ArrowDropDown, contentDescription = stringResource(R.string.tuner_action_choose_tuning))
                 }
             },
             navigationIcon = { BackButton(onClick = onNavigateBack) },
             actions = {
-                IconButton(onClick = { showSettings = true }) {
-                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.tuner_action_settings))
-                }
+                TunerMenu(
+                    onOpenSettings = { showSettings = true },
+                    onSendFeedback = sendFeedback,
+                )
             }
         )
 
@@ -311,11 +345,15 @@ fun TunerScreen(
 
         if (currentWindowSize().isWide) {
             Row(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-                trailArea(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp))
+                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    FavoriteTunings(favorites = state.favorites, selected = tuning, onSelect = onSelectFavorite)
+                    trailArea(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp))
+                }
                 controls(Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp))
             }
         } else {
             Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+                FavoriteTunings(favorites = state.favorites, selected = tuning, onSelect = onSelectFavorite)
                 trailArea(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp))
                 Spacer(Modifier.height(8.dp))
                 controls(Modifier.fillMaxWidth())
@@ -337,6 +375,50 @@ fun TunerScreen(
             },
             onDismiss = { showSettings = false }
         )
+    }
+
+    UserMessageSnackbarHost(message = state.userMessage, onMessageShown = onUserMessageShown)
+}
+
+/** The tuner's More button, whose menu opens the settings or sends feedback */
+@Composable
+private fun TunerMenu(onOpenSettings: () -> Unit, onSendFeedback: () -> Unit) {
+    var showing by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { showing = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.playlist_menu_more))
+        }
+        DropdownMenu(expanded = showing, onDismissRequest = { showing = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.tuner_action_settings)) },
+                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                onClick = { showing = false; onOpenSettings() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_action_send_feedback)) },
+                leadingIcon = { Icon(Icons.Default.Feedback, contentDescription = null) },
+                onClick = { showing = false; onSendFeedback() },
+            )
+        }
+    }
+}
+
+/** A scrolling row with a chip for each of the starred tunings, the [selected] one marked; nothing without any */
+@Composable
+private fun FavoriteTunings(favorites: List<Tuning>, selected: Tuning, onSelect: (Tuning) -> Unit) {
+    if (favorites.isEmpty()) return
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(favorites, key = { it.id }) { tuning ->
+            FilterChip(
+                selected = tuning.id == selected.id,
+                onClick = { onSelect(tuning) },
+                label = { Text(stringResource(R.string.tuner_tuning_label, stringResource(tuning.instrument.nameRes), tuningName(tuning)), maxLines = 1) },
+            )
+        }
     }
 }
 
@@ -472,6 +554,7 @@ private fun tunerStateForPreview() = TunerUiState(
     trail = List(140) { i -> 30f * kotlin.math.sin(i / 10f) * (1f - i / 140f) + 4f },
     tunedStrings = setOf(0),
     a4Hz = 440.0,
+    favorites = listOf(TuningPresets.GUITAR_STANDARD, TuningPresets.forInstrument(TunerInstrument.Guitar12).first()),
 )
 
 /** [TunerScreen] with [tunerStateForPreview], for the previews */
@@ -493,6 +576,9 @@ private fun TunerScreenForPreview(permission: MicrophonePermission, microphoneEr
                 onPlayTone = {},
                 onA4Change = {},
                 onHapticsChange = {},
+                onSelectFavorite = {},
+                onSendFeedback = { _, _, _ -> },
+                onUserMessageShown = {},
             )
         }
     }

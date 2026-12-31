@@ -9,6 +9,8 @@ import com.gbros.tabslite.utilities.NotFoundException
 import com.gbros.tabslite.audio.ChordFollowCalibrationReport
 import com.gbros.tabslite.audio.ChordFollowSessionReport
 import com.gbros.tabslite.data.SearchSuggestions
+import com.gbros.tabslite.data.filter.SearchScope
+import com.gbros.tabslite.data.filter.SearchText
 import com.gbros.tabslite.data.TabRepository
 import com.gbros.tabslite.data.chord.ChordTuning
 import com.gbros.tabslite.data.chord.ChordVariation
@@ -24,6 +26,7 @@ import com.gbros.tabslite.data.tab.TabType
 import com.gbros.tabslite.data.tab.tabType
 import com.gbros.tabslite.utilities.OwnTabStatus
 import com.gbros.tabslite.utilities.RatingResult
+import com.gbros.tabslite.utilities.TabSharingBackend
 import com.gbros.tabslite.utilities.TabsBackend
 import com.gbros.tabslite.utilities.AccessDeniedException
 import com.gbros.tabslite.data.sync.SharingRules
@@ -35,7 +38,11 @@ import kotlinx.coroutines.flow.first
  * An in-memory stand-in for the internet: put songs, tabs and chords online with [addTab] and [addChord], and break the network with [failure].
  * It behaves like the real servers rather than recording calls: tests check what the user sees, not what was requested.
  */
-class FakeTabsBackend : TabsBackend {
+class FakeTabsBackend :
+    TabsBackend,
+    TabSharingBackend {
+
+    override val sharing: TabSharingBackend get() = this
 
     /**
      * Ways the network can go wrong. While [failure] is set, every request fails this way.
@@ -103,6 +110,12 @@ class FakeTabsBackend : TabsBackend {
      * Tab IDs in Popular order. Defaults to every tab, most votes first.
      */
     var topTabIds: List<String>? = null
+
+    /** Tab IDs in Newly added order, or null for a server that doesn't have that list yet */
+    var newlyAddedTabIds: List<String>? = emptyList()
+
+    /** Songs per page of Popular and Newly added; 50 like the real server unless a test needs short pages */
+    var topTabsPageSize: Int = 50
 
     /**
      * Songs per page of search results; [SEARCH_PAGE_SIZE] like the real server unless a test needs short pages
@@ -180,6 +193,19 @@ class FakeTabsBackend : TabsBackend {
         )
         tabs[tab.tabId] = tab
         return tab
+    }
+
+    /** Put [online] online in place of every tab there is, with their IDs, songs and artists as they are; songs without a tab stay */
+    @Synchronized
+    fun replaceTabs(online: List<Tab>) {
+        tabs.clear()
+        for (tab in online) {
+            tabs[tab.tabId] = tab
+            artists[tab.artistId] = tab.artistName
+            songs.getOrPut(tab.songId) {
+                SongRequestType(song_id = tab.songId, song_name = tab.songName, artist_name = tab.artistName, artist_id = tab.artistId, status = "approved")
+            }
+        }
     }
 
     /**
@@ -263,6 +289,16 @@ class FakeTabsBackend : TabsBackend {
             tabId = tabId, accountUid = uid, isFix = isFix, isApproved = declinedFor == null, reason = declinedFor.orEmpty(),
             reviewedAt = ++reviewCount, songName = tab.songName, artistName = tab.artistName, fix = fix,
         )
+    }
+
+    /** Makes [answers] the moderators' only ones, to the accounts they name. Returns whether that changed any. */
+    @Synchronized
+    fun replaceReviewResponses(answers: List<ReviewResponse>): Boolean {
+        val replacing = answers.associateBy { it.accountUid to it.tabId }
+        if (responses == replacing) return false
+        responses.clear()
+        responses += replacing
+        return true
     }
 
     /** The moderators' answer to [uid] about the tab with [tabId] as it is online, or null */
@@ -370,34 +406,40 @@ class FakeTabsBackend : TabsBackend {
     }
 
     /** The versions of [types] of each song whose name contains [title], song by song, each song's most voted first */
-    private fun matchingSongs(title: String, artistId: String?, types: Set<TabType>): List<List<Tab>> =
-        tabs.values
+    private fun matchingSongs(title: String, artistId: String?, types: Set<TabType>): List<List<Tab>> {
+        val syntax = SearchText.parse(title)
+        return tabs.values
             .filter { tab ->
                 tab.status == "approved" &&
                     tab.tabType in types &&
-                    tab.songName.contains(title, ignoreCase = true) &&
+                    (if (syntax.hasSyntax) syntax.matches(tab.songName, tab.artistName) { tab.content } else tab.songName.contains(title, ignoreCase = true)) &&
                     (artistId.isNullOrBlank() || artistId == "0" || tab.artistId == artistId)
             }
             .groupBy { it.songId }
             .values
             .map { versions -> versions.sortedByDescending { it.votes } }
+    }
 
     /** Every query search suggestions were asked for, in order */
     val suggestionRequests = mutableListOf<String>()
 
-    override suspend fun searchSuggest(query: String): SearchSuggestions? = respond {
+    override suspend fun searchSuggest(query: String, scope: SearchScope?): SearchSuggestions? = respond {
         suggestionRequests += query
         val key = TabRepository.suggestionKey(query)
         if (key.isBlank()) return@respond null
         val suggestions = suggestionsByQuery[key]
-            ?: songs.values.map { it.song_name }.filter { it.contains(key, ignoreCase = true) }.distinct().take(SUGGESTIONS_PER_QUERY)
+            ?: songs.values.map { if (scope == SearchScope.Artist) it.artist_name else it.song_name }.filter { it.contains(key, ignoreCase = true) }.distinct().take(SUGGESTIONS_PER_QUERY)
         SearchSuggestions(key, suggestions)
     }
 
     /** How many of the next [fetchTabs] can't reach the server, while others at the same time can */
     var unreachableTabFetches = 0
 
+    /** The IDs of every tab [fetchTabs] was asked for, in order */
+    val fetchedTabIds = mutableListOf<String>()
+
     override suspend fun fetchTabs(tabIds: List<String>): List<Tab> = respond {
+        fetchedTabIds += tabIds
         if (unreachableTabFetches > 0) {
             unreachableTabFetches--
             throw TabsBackend.NoInternetException("Fake network lost this request")
@@ -418,10 +460,18 @@ class FakeTabsBackend : TabsBackend {
         if (signedInUid !in admins) emptyList() else tabs.values.filter { it.songId == songId && it.status in setOf(STATUS_TAKEDOWN, Tab.STATUS_PRIVATE) }
     }
 
-    override suspend fun fetchTopTabs(): List<Tab> = respond {
-        val ids = topTabIds ?: tabs.values.filter { !it.isPrivate }.sortedByDescending { it.votes }.distinctBy { it.songId }.map { it.tabId }
-        // like the real server, Popular lists tabs without their content
-        ids.mapNotNull { tabs[it]?.copy(content = "") }
+    override suspend fun fetchTopTabs(page: Int): SearchRequestType = respond {
+        songList(topTabIds ?: tabs.values.filter { !it.isPrivate }.sortedByDescending { it.votes }.distinctBy { it.songId }.map { it.tabId }, page)
+    }
+
+    override suspend fun fetchNewlyAddedTabs(page: Int): SearchRequestType = respond {
+        songList(newlyAddedTabIds ?: throw NotFoundException("tabslite.com has no /new"), page)
+    }
+
+    /** Page [page] of the tabs [ids], without their content, like the real server's lists */
+    private fun songList(ids: List<String>, page: Int): SearchRequestType {
+        val rest = ids.mapNotNull { tabs[it]?.copy(content = "") }.drop((page - 1) * topTabsPageSize)
+        return SearchRequestType(rest.take(topTabsPageSize), hasMore = rest.size > topTabsPageSize)
     }
 
     // like the real one, it never fails, and a view sent while offline still arrives later
@@ -453,7 +503,6 @@ class FakeTabsBackend : TabsBackend {
 
     override suspend fun createSong(song: SongRequestType): String = respond {
         val uid = submitter()
-        require(song.song_genre.isNotBlank()) { "Song genre cannot be blank" }
         val existing = songs.values.firstOrNull {
             it.song_name == song.song_name && it.artist_name == song.artist_name &&
                 it.artist_id == song.artist_id && it.song_genre == song.song_genre
@@ -644,6 +693,14 @@ class FakeTabsBackend : TabsBackend {
         Unit
     }
 
+    override suspend fun mergeNote(uid: String, tabId: String, merge: (current: String?) -> String?): Boolean = respond {
+        if (uid != signedInUid) throw IllegalStateException("Fake server: permission-denied")
+        val merged = merge(notes[uid to tabId]) ?: return@respond false
+        if (merged.length > 2000) throw IllegalArgumentException("Fake server: permission-denied")
+        notes[uid to tabId] = merged
+        true
+    }
+
     override suspend fun submitTabEdit(edit: TabEditRequestType): Unit = respond {
         // like firestore.rules: the signed in user's own edit of a tab that's approved or pending
         val uid = submitter()
@@ -712,7 +769,23 @@ class FakeTabsBackend : TabsBackend {
         Unit
     }
 
-    override suspend fun removeTabReader(tabId: String, uid: String): Unit = respond {
+    /** Whether [removeTabReader] waits, as Firestore's writes do offline, until this is false again, while everything else is answered */
+    var lateReaderRemovals: Boolean
+        get() = readerRemovalsWait.value
+        set(value) {
+            readerRemovalsWait.value = value
+        }
+
+    /** What [lateReaderRemovals] is, for removals waiting for it to change */
+    private val readerRemovalsWait = MutableStateFlow(false)
+
+    override suspend fun removeTabReader(tabId: String, uid: String) {
+        readerRemovalsWait.first { !it }
+        answerRemoval(tabId, uid)
+    }
+
+    /** Takes [uid] off the readers of the tab [tabId] */
+    private suspend fun answerRemoval(tabId: String, uid: String): Unit = respond {
         // like firestore.rules: a reader leaves, or the author of a private or pending tab removes them
         val me = signedInUid ?: deny()
         val tab = tabs[tabId] ?: deny()

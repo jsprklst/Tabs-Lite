@@ -40,6 +40,31 @@ final class AccountAdapter: ViewModelAdapter<Shared.AccountViewModel, Shared.Acc
         kotlin.deleteAccount()
     }
     func dismissError() { kotlin.dismissError() }
+    func sendFeedback(message: String, email: String?) { kotlin.sendFeedback(message: message, email: email, screenshot: nil) }
+    func onUserMessageShown() { kotlin.onUserMessageShown() }
+}
+
+final class SignInPromptAdapter: ViewModelAdapter<Shared.SignInPromptViewModel, Shared.SignInPromptUiState, SharedStubs.SignInPromptUiState>, SignInPromptViewModeling {
+    init(_ kotlin: Shared.SignInPromptViewModel) {
+        super.init(kotlin, ViewModelLifetime(viewModel: kotlin), kotlin.state) { SharedStubs.SignInPromptUiState($0) }
+    }
+
+    func signInWithApple(idToken: String, rawNonce: String) { kotlin.signInWithApple(idToken: idToken, rawNonce: rawNonce) }
+    func signInWithGoogle() { kotlin.signInWithGoogle(host: NoUiHost.shared) }
+    func signInWithPasskey() { kotlin.signInWithPasskey(host: NoUiHost.shared) }
+    func sendEmailLink(email: String) { kotlin.sendEmailLink(email: email) }
+    func onDismiss() { kotlin.onDismiss() }
+}
+
+extension SharedStubs.SignInPromptUiState {
+    init(_ state: Shared.SignInPromptUiState) {
+        self.init()
+        isSignedIn = state.isSignedIn
+        arePasskeysAvailable = state.arePasskeysAvailable
+        emailLinkSentTo = state.emailLinkSentTo
+        isBusy = state.isBusy
+        errorMessage = state.error.map { L.s($0.key) }
+    }
 }
 
 extension SharedStubs.AccountUiState {
@@ -72,7 +97,7 @@ extension SharedStubs.AccountUiState {
         }
         passkeysFailed = state.passkeysFailed
         isBusy = state.isBusy
-        errorMessage = state.error.map { L.s($0.message.key, $0.details ?? "") }
+        errorMessage = state.error.map { L.s($0.key) }
     }
 }
 
@@ -110,6 +135,17 @@ final class SharedPlaylistAdapter: ViewModelAdapter<Shared.SharedPlaylistViewMod
     }
 
     func retry() { kotlin.retry() }
+    func downloadDetails() { kotlin.downloadDetails() }
+    func sort(sortBy: SharedStubs.SortBy) { kotlin.sort(sortBy: sortBy.sameCase(in: Shared.SortBy.self)) }
+    func onShown() { kotlin.onShown() }
+    func openFilter() { kotlin.openFilter() }
+    func closeFilter() { kotlin.closeFilter() }
+    func setFilterText(text: String) { kotlin.setFilterText(text: text) }
+    func toggleFilter(value: SharedStubs.FilterValue) { kotlin.toggleFilter(value: value.kotlin) }
+    func clearFilter() { kotlin.clearFilter() }
+    func onFilterTextButtonUsed(button: SharedStubs.SearchTextButton) {
+        UsageMetrics.shared.searchTextButtonUsed(place: "shared_playlist", button: button.sameCase(in: Shared.SearchTextButton.self).metricName)
+    }
 
     func saveCopy(onSaved: @escaping (Int) -> Void) {
         onSavedCopy.wait(onSaved)
@@ -140,7 +176,9 @@ extension SharedStubs.SharedPlaylistUiState {
         self.init(
             status: status,
             isSaving: state.isSaving,
-            showSharedByPro: state.showSharedByPro
+            showSharedByPro: state.showSharedByPro,
+            list: SharedStubs.SongListUiState(state.list),
+            songDetails: state.songDetails.sameCase(in: SharedStubs.SongDetails.self)
         )
     }
 }

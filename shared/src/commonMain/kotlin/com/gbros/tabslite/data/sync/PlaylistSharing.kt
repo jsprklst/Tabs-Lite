@@ -6,7 +6,7 @@ import com.gbros.tabslite.utilities.AccessDeniedException
 import com.gbros.tabslite.utilities.AppLog
 import com.gbros.tabslite.utilities.ErrorReports
 import com.gbros.tabslite.utilities.TAG
-import com.gbros.tabslite.utilities.TabsBackend
+import com.gbros.tabslite.utilities.TabSharingBackend
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.update
@@ -14,8 +14,6 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +23,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 
 /**
  * The account's shared playlists are found from its own playlist documents, so every signed-in device
@@ -40,7 +37,7 @@ class PlaylistSharing(
     /** The account's playlist documents, with their invites and access records */
     private val store: RemotePlaylistStore,
     /** Shares private tabs through playlists */
-    private val backend: TabsBackend,
+    private val tabSharing: TabSharingBackend,
     /** Where watching the account's playlists and sharing tabs through them run */
     private val scope: CoroutineScope,
     /** The time invites are made and checked at */
@@ -80,19 +77,9 @@ class PlaylistSharing(
                 _shared.value = emptySet()
                 _members.value = emptyMap()
                 if (uid != null) {
-                    var retryDelay = OBSERVE_RETRY_MIN_MS
-                    while (true) {
-                        try {
-                            store.observeOwned(uid).collect { snapshot -> onOwnedPlaylists(uid, snapshot) }
-                            break
-                        } catch (ex: CancellationException) {
-                            throw ex
-                        } catch (ex: Exception) {
-                            // the listener failed (and reported it): start it again
-                            AppLog.w(TAG, "Couldn't watch the shared playlists, trying again in ${retryDelay / 1000}s", ex)
-                            delay(retryDelay)
-                            retryDelay = (retryDelay * 2).coerceAtMost(OBSERVE_RETRY_MAX_MS)
-                        }
+                    // only logged, as the listener reports its own failures
+                    retryWithBackoff(onFailure = { ex, waitMs -> AppLog.w(TAG, "Couldn't watch the shared playlists, trying again in ${waitMs / 1000}s", ex) }) {
+                        store.observeOwned(uid).collect { snapshot -> onOwnedPlaylists(uid, snapshot) }
                     }
                 }
             }
@@ -124,26 +111,26 @@ class PlaylistSharing(
 
     /**
      * Waits for the server to accept the change, so the link works as soon as it's returned.
-     * @throws ShareException if it couldn't be shared
+     * @throws SharingException if the playlist can't be shared with a link
+     * @throws WriteQueuedException if the server didn't answer in time; it's shared once it does
      */
     suspend fun share(playlistId: Int): String {
-        val uid = account.signedInUid.value ?: throw ShareException(ShareProblem.SignInNeeded, "Sign in to share playlists")
-        if (!account.isPlus.value) throw ShareException(ShareProblem.ProNeeded, "Sharing playlists needs Tabs Lite Pro")
+        val uid = account.signedInUid.value ?: throw SharingException(SharingProblem.SignInNeeded, "Sign in to share playlists")
+        if (!account.isPlus.value) throw SharingException(SharingProblem.ProNeeded, "Sharing playlists needs Tabs Lite Pro")
         val playlist = dataAccess.getPlaylist(playlistId)
         if (playlist.syncId == PlaylistSync.FAVORITES_SYNC_ID || !RemotePlaylists.isId(playlist.syncId)) {
-            throw ShareException(ShareProblem.NotShareable, "Playlist $playlistId can't be shared")
+            throw SharingException(SharingProblem.NotShareable, "Playlist $playlistId can't be shared")
         }
         val link = SharedPlaylist.link(playlist.syncId)
         if (playlist.syncId in shared.value) return link
         // anyone with the link could see them
-        if (dataAccess.hasPrivateTab(playlistId)) throw PrivateTabsException()
+        if (dataAccess.hasPrivateTab(playlistId)) throw SharingException(SharingProblem.PrivateTabs, "The playlist has private tabs in it")
         // the rules don't allow both
-        if (members.value[playlist.syncId].orEmpty().isNotEmpty()) throw SharedWithPeopleException()
+        if (members.value[playlist.syncId].orEmpty().isNotEmpty()) throw SharingException(SharingProblem.SharedWithPeople, "The playlist is shared with people")
 
-        val logMessage = "Couldn't share playlist ${playlist.syncId}"
         // read from the server, so it fails at once offline, before anything is written
-        val exists = shareWrite(SERVER_WRITE_TIMEOUT_MS, logMessage, ShareProblem.ShareFailed) { store.existsOnServer(playlist.syncId) }
-        shareWrite(SERVER_WRITE_TIMEOUT_MS, logMessage, ShareProblem.ShareFailed, queuedOnTimeout = true, onQueued = { _shared.update { it + playlist.syncId } }) {
+        val exists = withWriteTimeout { store.existsOnServer(playlist.syncId) }
+        changeShared({ it + playlist.syncId }) {
             if (exists) {
                 store.update(playlist.syncId, RemotePlaylists.VISIBILITY_FIELD, RemotePlaylists.LINK)
             } else {
@@ -162,11 +149,19 @@ class PlaylistSharing(
         return RemotePlaylists.document(uid, playlist.dateCreated, content, dataAccess.loadTabNames(entries.map { it.tabId }))
     }
 
-    /** @throws ShareException if it couldn't be unshared */
+    /** @throws WriteQueuedException if the server didn't answer in time; sharing stops once it does */
     suspend fun stopSharing(syncId: String) {
         if (syncId !in shared.value) return
-        shareWrite(SERVER_WRITE_TIMEOUT_MS, "Couldn't stop sharing playlist $syncId", ShareProblem.UnshareFailed, queuedOnTimeout = true, onQueued = { _shared.update { it - syncId } }) {
-            store.update(syncId, RemotePlaylists.VISIBILITY_FIELD, RemotePlaylists.PRIVATE)
+        changeShared({ it - syncId }) { store.update(syncId, RemotePlaylists.VISIBILITY_FIELD, RemotePlaylists.PRIVATE) }
+    }
+
+    /** Runs [write]; if the server didn't confirm it in time, makes [change] to [shared] already, as the write takes effect once the device is back online */
+    private suspend fun changeShared(change: (Set<String>) -> Set<String>, write: suspend () -> Unit) {
+        try {
+            withQueuedWriteTimeout(write)
+        } catch (ex: WriteQueuedException) {
+            _shared.update(change)
+            throw ex
         }
     }
 
@@ -205,7 +200,7 @@ class PlaylistSharing(
         val tabs = dataAccess.getTabsInPlaylist(playlist.playlistId)
         for (tabId in SharingRules.tabsToShareVia(tabs, syncId, uid)) {
             try {
-                withWriteTimeout { backend.shareTabVia(tabId, syncId) }
+                withWriteTimeout { tabSharing.shareTabVia(tabId, syncId) }
                 val stored = dataAccess.getTabInstance(tabId)
                 dataAccess.upsert(stored.copy(sharedVia = (stored.sharedVia + syncId).distinct()))
             } catch (ex: CancellationException) {
@@ -265,14 +260,8 @@ class PlaylistSharing(
         if (fields != null && (fields[RemotePlaylists.OWNER_FIELD] == uid || SharingRules.isMember(fields, uid))) return
 
         val invite = store.readInvite(shareId, secret)
-        when (val check = SharingRules.checkInvite(invite, clock.now().toEpochMilliseconds())) {
-            SharingRules.InviteCheck.Missing -> throw SharingException(SharingProblem.InviteNotWorking, "No such invite to playlist $shareId")
-            SharingRules.InviteCheck.Expired -> throw SharingException(SharingProblem.InviteExpired, "The invite to playlist $shareId expired")
-            is SharingRules.InviteCheck.Live -> try {
-                withQueuedWriteTimeout { store.join(shareId, uid, SharingRules.accessDocument(uid, name, SharingRules.Via.Invite(secret, check.by))) }
-            } catch (ex: AccessDeniedException) {
-                throw SharingException(SharingProblem.InviteNotWorking, "The server refused joining playlist $shareId", ex)
-            }
+        joinWithInvite("playlist $shareId", secret, invite, clock.now().toEpochMilliseconds()) { via ->
+            store.join(shareId, uid, SharingRules.accessDocument(uid, name, via))
         }
     }
 
@@ -300,70 +289,10 @@ class PlaylistSharing(
         // the rules only let others read a playlist while it's shared
         return store.read(shareId)?.let { fields -> RemotePlaylists.parseShared(fields, account.signedInUid.value) }
     }
-
-    private companion object {
-        /** The first wait before watching the account's playlists again after a failure, in milliseconds; it doubles each time */
-        const val OBSERVE_RETRY_MIN_MS = 5_000L
-        /** The longest of those waits, in milliseconds */
-        const val OBSERVE_RETRY_MAX_MS = 5 * 60_000L
-    }
 }
-
-/**
- * With [queuedOnTimeout], [write] is one Firestore queues offline, so timing out means it was sent and will take
- * effect once the device is back online: then [onQueued] is called and a [WriteQueuedException] is thrown instead.
- */
-internal suspend fun <T> shareWrite(
-    timeoutMs: Long,
-    logMessage: String,
-    problem: ShareProblem,
-    queuedOnTimeout: Boolean = false,
-    onQueued: () -> Unit = {},
-    write: suspend () -> T,
-): T =
-    try {
-        withTimeout(timeoutMs) { write() }
-    } catch (ex: Exception) {
-        if (ex is CancellationException && ex !is TimeoutCancellationException) throw ex
-        if (queuedOnTimeout && ex is TimeoutCancellationException) {
-            AppLog.i("PlaylistSharing", "$logMessage yet: it's sent once the device is back online")
-            onQueued()
-            throw WriteQueuedException(logMessage, ex)
-        }
-        AppLog.w("PlaylistSharing", logMessage, ex)
-        throw ShareException(problem, logMessage, ex)
-    }
 
 /** Only tabs that are on the device */
 internal suspend fun DataAccess.loadTabNames(tabIds: Collection<String>): Map<String, Pair<String, String>> =
     tabIds.distinct().chunked(500) // stay under SQLite's variable limit
         .flatMap { chunk -> getTabNames(chunk) }
         .associate { name -> name.tabId to (name.songName to name.artistName) }
-
-/** Why sharing a playlist with a link, or stopping, didn't happen, so the screen can say so */
-enum class ShareProblem {
-    SignInNeeded,
-
-    ProNeeded,
-
-    NotShareable,
-
-    /** Most likely because the device is offline */
-    ShareFailed,
-
-    /** Most likely because the device is offline */
-    UnshareFailed,
-
-    PrivateTabs,
-
-    SharedWithPeople,
-}
-
-/** The message is only for logs: the screen shows the text for [problem]. */
-open class ShareException(val problem: ShareProblem, message: String, cause: Throwable? = null) : Exception(message, cause)
-
-/** Anyone with the link could see the private tabs */
-class PrivateTabsException : ShareException(ShareProblem.PrivateTabs, "The playlist has private tabs in it")
-
-/** The playlist is shared with people, so it can't also be shared with a link */
-class SharedWithPeopleException : ShareException(ShareProblem.SharedWithPeople, "The playlist is shared with people")

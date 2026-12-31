@@ -1233,7 +1233,7 @@ span.more-versions {
   cursor: pointer;
 }
 
-/* The tab's details, and the button that switches versions (VersionPicker.tsx) */
+/* The tab's details, and the buttons that choose its key and switch versions (MenuPicker.tsx) */
 .tab-summary {
   display: flex;
   flex-wrap: wrap;
@@ -1245,7 +1245,7 @@ span.more-versions {
   min-width: 0;
 }
 
-.version-picker {
+.menu-picker {
   position: relative;
   flex: none;
 }
@@ -1256,13 +1256,164 @@ span.more-versions {
   padding: 0.25rem 0.4rem 0.25rem 0.8rem;
 }
 
-.version-button .icon {
+.version-button .icon,
+.key-button .icon {
+  flex: none;
   width: 1.25rem;
   height: 1.25rem;
 }
 
+/* The key a tab is shown in, which opens a menu of the easier ones (KeyPicker.tsx) */
+.key-button {
+  display: flex;
+  align-items: center;
+  padding: 0.25rem 0;
+  border: none;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--primary);
+  font-weight: 600;
+  text-align: left;
+}
+
+.key-summary {
+  color: var(--muted);
+}
+
+.key-chords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.25rem;
+  margin: 0.2rem 0;
+}
+
+/* Filled if it has an easy open shape, only outlined if it's harder */
+.key-chord {
+  padding: 0 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.key-chord.harder {
+  border-color: currentcolor;
+  background: none;
+  color: inherit;
+}
+
+.key-chords + small,
+.key-chords + small + small {
+  display: block;
+}
+
+.key-note {
+  margin: 0.5rem 0.75rem;
+}
+
+.version-option.key-show-all {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* The key calculator (KeyCalculatorDialog.tsx) */
+.key-calculator {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.key-calculator p {
+  margin: 0;
+}
+
+.key-wrong {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--error);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+}
+
+.key-wrong .icon {
+  flex: none;
+  color: var(--error);
+}
+
+.key-facts {
+  margin: 0;
+}
+
+.key-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+}
+
+.key-facts dt {
+  flex: none;
+  color: var(--muted);
+}
+
+.key-facts dd {
+  margin: 0;
+  text-align: right;
+}
+
+.key-stepper > div {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.key-stepper strong {
+  flex: 1;
+}
+
+.key-stepper button {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  font-size: 1.25rem;
+}
+
+/* wide enough for the values not to move the buttons */
+.key-stepper output {
+  min-width: 5rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.key-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.key-result-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+}
+
+.key-result-keys :is(span, strong) {
+  display: block;
+}
+
+.key-result-keys strong {
+  font-size: 1.4rem;
+}
+
 /* Over the toolbar and pinned chords, which stick */
-.version-menu {
+.picker-menu {
   position: absolute;
   z-index: 3;
   top: calc(100% + 0.25rem);
@@ -1385,7 +1536,7 @@ span.more-versions {
   flex: none;
 }
 
-.version-picker .status {
+.menu-picker .status {
   margin: 0.5rem 0.75rem;
 }
 
@@ -1434,43 +1585,65 @@ span.more-versions {
   color: var(--primary);
 }
 
-/* The user's private note, before the tab content */
+/* The user's private note, under the tab's chips (TabNote.tsx) */
 .tab-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem 0.75rem;
-  /* a button's height, so the tab stays put while the note loads */
-  min-height: 2.25rem;
-  margin: 0.75rem 0;
+  margin: 0.25rem 0 0.5rem;
 }
 
-.tab-note .label {
-  font-weight: 600;
+.tab-note-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border: none;
+  border-radius: 0.65rem;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: 0.9rem;
+  text-align: start;
 }
 
-.tab-note .text {
-  flex-basis: 100%;
-  order: 1;
-  margin: 0;
+.tab-note-card .text {
+  min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.tab-note .status {
-  flex-basis: 100%;
-  order: 2;
+/* centered on the note's first line */
+.tab-note-card .icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1lh;
 }
 
-.tab-note.editing {
+.note-editor {
   flex-direction: column;
   align-items: stretch;
 }
 
-.tab-note.editing .actions {
+/* grows with the note, up to a height that leaves its buttons above a phone's keyboard */
+.note-editor textarea {
+  field-sizing: content;
+  min-height: 4.5rem;
+  max-height: 12rem;
+  resize: vertical;
+}
+
+.note-editor .actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+
+/* so a short tab can be scrolled until the box is above the keyboard (TabNote.tsx) */
+article:has(.note-editor) {
+  padding-bottom: var(--keyboard-height, 0px);
 }
 
 .toolbar {
@@ -1706,6 +1879,31 @@ span.more-versions {
   margin-top: 2em;
 }
 
+/* Compact spacing: COMPACT_* in tabLayout.ts estimate how much shorter this makes a song */
+.compact .block + .block {
+  margin-top: 0.375em;
+}
+
+.compact .block + .block.space-before {
+  margin-top: 1em;
+}
+
+.tab-content.compact {
+  line-height: 1.25;
+}
+
+.compact .line.blank {
+  line-height: 0.625;
+}
+
+.compact .word {
+  line-height: 1.1;
+}
+
+.compact .word-chords {
+  line-height: 0.8;
+}
+
 /* A staff too wide for the screen is cut into rows, every string at the same column (TabContentBlocks) */
 .staff-row {
   font-family: var(--mono);
@@ -1830,6 +2028,11 @@ span.more-versions {
 .modal h2 {
   margin: 0;
   font-size: 1.2rem;
+}
+
+/* Paragraphs of one text, which the dialog's own gap would set too far apart */
+.modal-text p {
+  margin: 0 0 0.75rem;
 }
 
 /* Chord dialog: a narrower modal with its content centred, headed by the chord's name. After the
@@ -2302,6 +2505,24 @@ select {
 
 .row-actions .icon-button {
   color: var(--muted);
+}
+
+/* Save search, and Update for a saved one that was changed */
+.search-page > .actions {
+  margin: 0.25rem 0 0.75rem;
+}
+
+/* Tells a saved search from the playlists it's listed with */
+.saved-search-mark {
+  display: flex;
+  align-self: center;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.saved-search-mark svg {
+  width: 1.4rem;
+  height: 1.4rem;
 }
 
 /* Playlist reordering: drag a row by its handle (or focus the handle and use the arrow keys). */
@@ -3035,6 +3256,10 @@ fieldset.card legend {
 
 .doc-chord.dragging button {
   cursor: grabbing;
+}
+
+.doc-chord.selected button,
+.doc-chord.dragging button {
   background: var(--primary-container);
   color: var(--on-primary-container);
 }
@@ -3179,7 +3404,7 @@ fieldset.card legend {
   font-weight: 700;
 }
 
-/* What to do with the chord being held, while the keyboard is open */
+/* What to do with the chord the cursor is at */
 .chord-menu .chord-bar {
   align-items: center;
 }
@@ -3213,6 +3438,16 @@ fieldset.card legend {
   font-size: 0.85rem;
 }
 
+/* The message in the fret pad's place while a keyboard is used */
+.fret-pad-hidden {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.fret-pad-hidden .hint,
 .fret-pad-head .hint {
   flex: 1;
 }
@@ -3528,12 +3763,6 @@ fieldset.card legend {
 
 .switch-row .hint {
   font-size: 0.85rem;
-}
-
-.switch-row input {
-  width: 1.25rem;
-  height: 1.25rem;
-  flex-shrink: 0;
 }
 
 .tab-content.preview {
@@ -4092,6 +4321,38 @@ fieldset.card legend {
   flex-direction: column;
 }
 
+.draft-list a {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.draft-list li {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+/* above the link, which fills the whole row on touch screens */
+.draft-list li > .icon-button {
+  position: relative;
+  z-index: 1;
+}
+
+.draft-line {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The user's unfinished tabs, above the versions they can switch to */
+.version-drafts {
+  margin-bottom: 0.25rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.draft-details,
 .response-outcome,
 .response-reason {
   color: var(--muted);
@@ -4298,9 +4559,9 @@ fieldset.card legend {
     min-width: 44px;
   }
 
-  /* as tall as its button, so the tab stays put while the note loads */
-  .tab-note {
-    min-height: 44px;
+  /* chips wrap onto more lines, which would be far apart at 44px */
+  .tab-chip {
+    min-height: 36px;
   }
 
   /* Part of a tab, or of the text around them, so they stay the size of their text */
@@ -4309,6 +4570,26 @@ fieldset.card legend {
   .link-button,
   .shared-badge {
     min-height: 0;
+  }
+
+  /* a chord can be held from just beside it, but not so far below that the words under it can't be */
+  .doc-chord button {
+    position: relative;
+  }
+
+  .doc-chord button::after {
+    content: '';
+    position: absolute;
+    inset: -0.5rem -1.25rem;
+  }
+
+  .doc-text[data-selecting] .doc-chord button::after {
+    content: none;
+  }
+
+  /* or the room around a chord at the end of a line would make the page scroll sideways */
+  .doc-text {
+    overflow-x: clip;
   }
 
   /* these reach past what's drawn instead */
@@ -4334,7 +4615,6 @@ fieldset.card legend {
   .home-contribute a,
   .settings fieldset p a,
   .library-banner p a,
-  .tab-note a,
   .tab-rating a {
     margin-block: -0.75rem;
     padding-block: 0.75rem;
@@ -4360,8 +4640,7 @@ fieldset.card legend {
     gap: 0;
   }
 
-  label.check input,
-  .switch-row input {
+  label.check input {
     flex: none;
     width: 1.25rem;
     height: 1.25rem;
@@ -4469,11 +4748,6 @@ fieldset.card legend {
   flex-direction: column;
 }
 
-.action-list.ruled {
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--border);
-}
-
 .action-row {
   display: flex;
   align-items: center;
@@ -4501,17 +4775,6 @@ fieldset.card legend {
 .action-row.danger,
 .action-row.danger .icon {
   color: var(--error);
-}
-
-/* A field and the button that takes what's in it */
-.name-row {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.name-row input {
-  flex: 1;
-  min-width: 0;
 }
 
 /* What just happened, for a few seconds (Snackbar.tsx), above any bars at the bottom of the screen */
@@ -4553,6 +4816,17 @@ fieldset.card legend {
   background: none;
   color: inherit;
   font-weight: 700;
+}
+
+.snackbar button.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-left: -0.25rem;
+  padding: 0;
+  color: inherit;
 }
 
 /* Swiping a row to remove it (useRowSwipe.ts) */
@@ -4666,8 +4940,8 @@ fieldset.card legend {
   min-height: 2.75rem;
 }
 
-/* a switch, like the app's */
-.setting-row input[role='switch']:not([switch]) {
+/* A switch, like the app's (Switch.tsx), unless the browser draws its own */
+input[role='switch']:not([switch]) {
   flex: none;
   width: 3.25rem;
   height: 2rem;
@@ -4679,7 +4953,7 @@ fieldset.card legend {
   transition: background-color 0.15s;
 }
 
-.setting-row input[role='switch']:not([switch])::before {
+input[role='switch']:not([switch])::before {
   content: '';
   display: block;
   width: 1.5rem;
@@ -4689,13 +4963,352 @@ fieldset.card legend {
   transition: transform 0.15s;
 }
 
-.setting-row input[role='switch']:not([switch]):checked {
+input[role='switch']:not([switch]):checked {
   background: var(--primary);
 }
 
-.setting-row input[role='switch']:not([switch]):checked::before {
+input[role='switch']:not([switch]):checked::before {
   transform: translateX(1.25rem);
   background: var(--on-primary);
+}
+
+/* A row of buttons to filter songs with (FilterRow.tsx) */
+.filter-row,
+.filter-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.filter-row button:not(.icon-button),
+.filter-chip {
+  flex: none;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.8rem;
+  background: none;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.filter-row button:is(.active, [aria-pressed='true']),
+.filter-chip {
+  border-color: var(--secondary-container);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+
+.filter-row button[aria-pressed='true']:not(.tag-colors)::before {
+  content: '✓ ';
+}
+
+/* a tag's check mark has its room all the time, so the row doesn't move */
+.filter-row button.tag-colors[aria-pressed]::before {
+  display: inline-block;
+  width: 1.1rem;
+  margin-inline-start: -0.25rem;
+  content: '';
+}
+
+.filter-row button.tag-colors[aria-pressed='true']::before {
+  content: '✓';
+}
+
+.filter-back {
+  flex: none;
+}
+
+.filter-divider {
+  flex: none;
+  align-self: stretch;
+  margin: 0.375rem 0;
+  border-left: 1px solid var(--border);
+}
+
+.favorites-filter {
+  margin-bottom: 0.5rem;
+}
+
+.filter-field {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.filter-field .list-filter {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.filter-picked {
+  margin-top: 0.75rem;
+  color: var(--muted);
+}
+
+.search-suggestions .filter-row {
+  padding: 0.375rem 0.9rem 0.5rem;
+}
+
+/* A checklist with Done and Cancel (PlaylistsDialog.tsx) */
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.check-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 3rem;
+  padding: 0.375rem 0.25rem;
+  cursor: pointer;
+}
+
+.check-row input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+
+.check-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.check-row small {
+  display: block;
+  color: var(--muted);
+}
+
+/* What has a tag's color: TagChips.tsx works out both pairs from it. The selectors for dark are those of the colors at the top. */
+.tag-colors,
+.filter-row button.tag-colors,
+.filter-chip.tag-colors {
+  --tag-bg: var(--tag-light-bg);
+  --tag-fg: var(--tag-light-fg);
+  border-color: transparent;
+  background: var(--tag-bg);
+  color: var(--tag-fg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .tag-colors {
+    --tag-bg: var(--tag-dark-bg);
+    --tag-fg: var(--tag-dark-fg);
+  }
+}
+
+:root[data-theme='dark'] .tag-colors {
+  --tag-bg: var(--tag-dark-bg);
+  --tag-fg: var(--tag-dark-fg);
+}
+
+.filter-row button.tag-colors[aria-pressed='true'] {
+  border-color: var(--tag-fg);
+}
+
+.tag-label {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.05rem 0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* The user's tags on a song: a line of its own in a row, and a button on the tab's page */
+.song-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+/* Finds a tag or names a new one, which the plus makes (TagsDialog.tsx) */
+.tag-field {
+  position: relative;
+}
+
+.tag-field input {
+  width: 100%;
+  padding-inline-end: 3rem;
+}
+
+.tag-field .icon-button {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0.125rem;
+  margin-block: auto;
+}
+
+.tag-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tag-check {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.8rem 0.25rem 0.5rem;
+  border: 1.5px solid transparent;
+  border-radius: 0.6rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.tag-check:has(:checked, :indeterminate) {
+  border-color: var(--tag-fg);
+}
+
+.tag-check:has(:focus-visible),
+.tag-swatch:has(:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.tag-mark {
+  flex: none;
+  width: 1.1rem;
+  text-align: center;
+}
+
+:checked + .tag-mark::before {
+  content: '✓';
+}
+
+:indeterminate + .tag-mark::before {
+  content: '–';
+}
+
+.tag-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.tag-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 3px solid transparent;
+  border-radius: 50%;
+  background: var(--swatch);
+  cursor: pointer;
+}
+
+.tag-swatch:has(:checked) {
+  border-color: var(--fg);
+}
+
+.tag-swatch :checked + .tag-mark {
+  border-radius: 50%;
+  background: var(--tag-bg);
+  font-size: 0.8rem;
+  line-height: 1.1rem;
+}
+
+.tags-and-note {
+  margin-top: 0.5rem;
+}
+
+.tab-summary .tags-and-note {
+  flex-basis: 100%;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.tab-chips,
+.add-chips {
+  display: flex;
+  align-items: center;
+  column-gap: 0.25rem;
+}
+
+.tab-chips {
+  flex-wrap: wrap;
+}
+
+/* what can be tapped is taller than the chip that's drawn */
+.tab-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 2rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg);
+  text-align: start;
+  text-decoration: none;
+}
+
+.add-chips .tag-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding-inline-start: 0.25rem;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.add-chips .icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.modal-title > .link-button {
+  margin-inline-start: 0.75rem;
+}
+
+.tag-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-list li {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+}
+
+.tag-list a {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.tag-list small {
+  display: block;
+  color: var(--muted);
+}
+
+/* stays in sight under a long list */
+.checklist-actions {
+  position: sticky;
+  bottom: 0;
+  justify-content: flex-end;
+  padding: 0.5rem 0;
+  background: var(--bg);
 }
 
 /* Finds a song in a list (PlaylistPage.tsx) */
@@ -4726,6 +5339,72 @@ fieldset.card legend {
   background: var(--primary-container);
   color: var(--on-primary-container);
   font-weight: 600;
+}
+
+/* On phones the row to filter with is one line at the bottom of the screen, above the keyboard or the navigation */
+@media (max-width: 599.98px), (min-width: 600px) and (max-height: 499.98px) and (pointer: coarse) {
+  .filter-row {
+    position: fixed;
+    z-index: 3;
+    right: 0;
+    bottom: max(var(--keyboard, 0px), calc(var(--bars, 0px) + var(--safe-bottom)));
+    left: 0;
+    flex-wrap: nowrap;
+    padding: 0.5rem calc(0.75rem + var(--safe-right)) 0.5rem calc(0.75rem + var(--safe-left));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .filter-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-row button:not(.icon-button) {
+    min-height: 2.75rem;
+  }
+
+  :root[data-nav='rail'] .filter-row {
+    left: calc(4.75rem + var(--safe-left));
+    padding-left: 0.75rem;
+  }
+
+  /* with nothing to suggest, there's no list to hold the row */
+  .search-field.bare .search-suggestions {
+    display: contents;
+  }
+
+  .search-field.bare .search-suggestions::before {
+    display: none;
+  }
+
+  .search-field.open.bare input {
+    border-color: var(--primary);
+    border-radius: 1.75rem;
+  }
+
+  .checklist-actions {
+    background: var(--surface);
+  }
+
+  /* the end of the list and messages stay clear of the row */
+  main:has(.favorites-filter) {
+    padding-bottom: calc(5rem + var(--bars, 0px));
+  }
+
+  :root:has(.favorites-filter) .snackbar-area {
+    margin-bottom: 3.75rem;
+  }
+}
+
+@media (max-width: 599.98px) {
+  /* an open search covers the navigation */
+  .search-box.open .filter-row {
+    bottom: var(--keyboard, 0px);
+    left: 0;
+    padding: 0.5rem calc(0.75rem + var(--safe-right)) calc(0.5rem + var(--safe-bottom)) calc(0.75rem + var(--safe-left));
+  }
 }
 
 /* The avatar at the right of the page's heading, or Back at its left, which stay as the page scrolls. It takes no room of
@@ -4773,6 +5452,22 @@ fieldset.card legend {
 
 :root[data-nav='tablet'] .snackbar-area {
   left: calc(6.25rem + var(--safe-left));
+}
+
+/* Home (Pro): the banner's search stays at the top as the page scrolls, in place of a bar with the page's title */
+:root[data-nav='tablet'] .hero.compact {
+  position: sticky;
+  top: calc(var(--safe-top) - 5.75rem);
+  z-index: 2;
+}
+
+/* a set height, so the banner scrolls away by just as much */
+:root[data-nav='tablet'] .hero.compact .hero-title {
+  height: 4.5rem;
+}
+
+:root[data-nav='tablet'] .phone-header:has(+ main .hero.compact) {
+  display: none;
 }
 
 .phone-nav.tablet {
@@ -4867,13 +5562,28 @@ fieldset.card legend {
   }
 
   /* Home (Pro): the search is in the avatar's row and ends before it, so neither covers the other however the page is
-     scrolled. The heading is only for screen readers and the bar shown once it's scrolled away. */
+     scrolled. The heading is only for screen readers. */
+  .hero.compact {
+    /* or the search could only stay at the top as far as the banner goes */
+    display: contents;
+  }
+
+  /* the open search's place in the page, which would otherwise get shorter and scroll */
+  .hero.compact:has(.search-box.open)::after {
+    content: '';
+    display: block;
+    height: 3.75rem;
+  }
+
   .hero.compact .hero-title {
     position: absolute;
     clip-path: inset(50%);
   }
 
   .hero.compact .search-box:not(.open) {
+    position: sticky;
+    top: calc(0.25rem + var(--safe-top));
+    z-index: 2;
     margin: 0 3rem 1rem 0;
   }
 
@@ -4923,6 +5633,11 @@ fieldset.card legend {
 @media (min-width: 600px) and (max-height: 499.98px) and (pointer: coarse) {
   :root[data-nav='rail'] body {
     padding-left: calc(4.75rem + var(--safe-left));
+  }
+
+  /* only a few lines and the buttons fit above the keyboard */
+  .note-editor {
+    --note-height: 3.25rem;
   }
 
   /* over the end of the tab's own column, so it's clear of the chords beside it */
@@ -5343,6 +6058,10 @@ fieldset.card legend {
     row-gap: 0;
   }
 
+  .entry-list .song-tags {
+    flex-basis: 100%;
+  }
+
   .entry-list .song-artist + .song-meta::before {
     content: '· ';
   }
@@ -5381,12 +6100,6 @@ fieldset.card legend {
     background: none;
   }
 
-  /* the sheet's title says it already */
-  .modal .tab-note.editing label {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-
   /* the page behind a sheet stays where it is; without :has(), useSheetDrag.ts still keeps most drags from it */
   :root:has(dialog.modal[open]) {
     overflow: hidden;
@@ -5401,6 +6114,18 @@ fieldset.card legend {
     min-height: 0;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  /* it has no Cancel, and a mouse can't swipe */
+  @media (pointer: fine) {
+    .modal.tags-dialog .modal-close:not(:focus-visible) {
+      position: static;
+      width: auto;
+      min-width: 2.75rem;
+      height: auto;
+      min-height: 2.75rem;
+      clip-path: none;
+    }
   }
 
   /* takes no room, but its title and Close are still there for screen readers and keyboards */
@@ -5561,6 +6286,12 @@ fieldset.card legend {
     min-width: 0;
   }
 
+  /* Always a row of its own upright, as transposing makes it longer, and wrapping then would move the buttons under the finger */
+  .tab-meta + :is(.menu-picker, .key-summary) {
+    flex: 1 0 100%;
+    margin-top: -0.6rem;
+  }
+
   .tab-meta span {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -5582,18 +6313,16 @@ fieldset.card legend {
     margin: 0 0 0.5rem;
   }
 
-  .tab-note-card {
+  /* the box and its buttons fit between the top bar and the keyboard */
+  .note-editor textarea {
+    min-height: var(--note-height, 4.5rem);
+    max-height: var(--note-height, 8rem);
+  }
+
+  .tab-note-card .text {
     display: -webkit-box;
-    width: 100%;
-    margin-bottom: 0.5rem;
-    padding: 0.6rem 0.75rem;
     overflow: hidden;
-    border: none;
-    border-radius: 0.65rem;
-    background: var(--secondary-container);
-    color: var(--on-secondary-container);
-    font-size: 0.9rem;
-    text-align: left;
+    white-space: normal;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     line-clamp: 3;
@@ -5840,6 +6569,18 @@ fieldset.card legend {
   }
 }
 
+/* On a phone's side all of it fits one row, with transposing at its end, where the length of the key doesn't move it */
+@media (min-width: 600px) and (max-height: 499.98px) and (pointer: coarse) {
+  .tab-meta + :is(.menu-picker, .key-summary) {
+    flex: none;
+    margin-top: 0;
+  }
+
+  .tab-key {
+    justify-content: flex-end;
+  }
+}
+
 /* The smallest phones: the tab's controls still fit their row */
 @media (max-width: 349.98px) {
   .tab-key .transpose .value {
@@ -6042,7 +6783,9 @@ fieldset.card legend {
   .tab-bar > :not(.tab-title),
   .tab-meta .icon,
   .version-button .icon,
-  .version-menu,
+  .key-button .icon,
+  .key-easier,
+  .picker-menu,
   .tab-note-card,
   .tab-key,
   .tab-float,
@@ -6052,6 +6795,7 @@ fieldset.card legend {
   .snackbar-area,
   .tab-rating,
   .tab-note,
+  .add-chips,
   .playlist-nav,
   .site-header,
   .site-footer,
@@ -6069,10 +6813,12 @@ fieldset.card legend {
     position: static;
   }
 
-  .version-button {
+  .version-button,
+  .key-button {
     padding: 0;
     border: none;
     background: none;
+    color: inherit;
   }
 
   .chord-strip-list {
@@ -6098,4 +6844,23 @@ fieldset.card legend {
   .tab-content {
     font-size: 10pt !important;
   }
+}
+
+/* The list of keyboard shortcuts (ShortcutList) */
+.shortcut-group h3 {
+  margin: 1rem 0 0.25rem;
+}
+.shortcut-group dl {
+  margin: 0;
+}
+.shortcut-group dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.25rem 0;
+}
+.shortcut-group dd {
+  margin: 0;
+  white-space: nowrap;
+  font-weight: 600;
 }

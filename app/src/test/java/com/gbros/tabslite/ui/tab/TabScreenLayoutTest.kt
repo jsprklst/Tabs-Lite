@@ -7,27 +7,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.unit.dp
+import com.gbros.tabslite.data.tab.DraftSummary
 import com.gbros.tabslite.LoadingState
 import com.gbros.tabslite.data.chord.ChordMarker
 import com.gbros.tabslite.data.AutoscrollMode
@@ -37,15 +47,21 @@ import com.gbros.tabslite.data.chord.ChordSequence
 import com.gbros.tabslite.data.chord.ChordVariation
 import com.gbros.tabslite.data.chord.PianoChord
 import com.gbros.tabslite.utilities.HardwareKeyEvents
+import com.gbros.tabslite.utilities.KeyboardFocus
 import com.gbros.tabslite.data.chord.Finger
 import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.tab.Tab
 import com.gbros.tabslite.data.tab.TabContent
+import com.gbros.tabslite.data.tag.SongTag
 import com.gbros.tabslite.ui.create.NewTabKind
 import com.gbros.tabslite.ui.common.Message
 import com.gbros.tabslite.ui.common.TabPlace
+import com.gbros.tabslite.ui.common.TagChecklistUiState
+import com.gbros.tabslite.ui.common.UserMessage
 import com.gbros.tabslite.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -93,6 +109,72 @@ class TabScreenLayoutTest {
     /** The places in the tab chord following was moved to */
     private val followPositions = mutableListOf<Int>()
 
+    /** How many times a page turner press was said to need Pro */
+    private var pageTurnerNeedsPro = 0
+
+    /** The message buttons tapped that the screen left to the ViewModel */
+    private val messageActions = mutableListOf<UserMessage.Action>()
+
+    /** How many times the account screen was opened */
+    private var openedAccount = 0
+
+    /** How many times autoscroll was started or paused */
+    private var autoscrollToggles = 0
+
+    /** How many times the note on this device was deleted */
+    private var leftoverDeletes = 0
+
+    /** How many times the note was loaded again */
+    private var noteRetries = 0
+
+    /** The notes saved, empty for one deleted */
+    private val savedNotes = mutableListOf<String>()
+
+    /** Counts what's done, and changes [state] as the ViewModel does */
+    private val actions = object : TabActions, TabAutoscrollActions {
+        override fun onAutoscrollButtonClick() {
+            autoscrollToggles++
+            state = state.copy(autoscroll = state.autoscroll.copy(paused = !state.autoscroll.paused))
+        }
+
+        override fun onContinueAutoscroll() {
+            continued++
+        }
+
+        override fun onFollowPositionSet(eventIndex: Int) {
+            followPositions += eventIndex
+        }
+
+        override fun onReload() {
+            reloads++
+        }
+
+        override fun onRetryNote() {
+            noteRetries++
+        }
+
+        override fun onDeleteLeftoverNote() {
+            leftoverDeletes++
+        }
+
+        override fun onSaveNote(text: String) {
+            savedNotes += text
+            state = state.copy(myNote = text.ifEmpty { null })
+        }
+
+        override fun onPageTurnerNeedsPro() {
+            pageTurnerNeedsPro++
+        }
+
+        override fun onUserMessageShown() {
+            state = state.copy(userMessage = null)
+        }
+
+        override fun onUserMessageAction(action: UserMessage.Action) {
+            messageActions += action
+        }
+    }
+
     /** Shows the screen starting at [place], with text at [fontScale] */
     private fun open(place: TabPlace = TabPlace(), fontScale: Float = 1f, chordActions: TabChordActions = TabChordActions()) {
         compose.setContent {
@@ -103,8 +185,9 @@ class TabScreenLayoutTest {
                         chordActions = chordActions,
                         scrollState = scrollState,
                         placeKeeper = rememberTabPlaceKeeper(scrollState, place),
-                        autoscrollActions = TabAutoscrollActions(onContinue = { continued++ }, onFollowPositionSet = { followPositions += it }),
-                        actions = TabActions(onReload = { reloads++ }),
+                        autoscrollActions = actions,
+                        actions = actions,
+                        navigation = TabNavigation(toAccount = { openedAccount++ }),
                     )
                 }
             }
@@ -280,6 +363,55 @@ class TabScreenLayoutTest {
         assertTrue("the version is at the right edge: $version", version.right > 330.dp)
     }
 
+    /** The state with [count] tags on the tab */
+    private fun tagged(count: Int) = loaded.copy(tagChecklist = TagChecklistUiState(List(count) { SongTag(it, "Campfire $it", dateCreated = 0) }, withAll = List(count) { it }.toSet()))
+
+    /** The middle of a control, down the screen */
+    private val DpRect.middle get() = (top + bottom) / 2
+
+    @Test
+    @Config(qualifiers = "w320dp-h700dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aVersionMenuWithoutRoomBesideTheControlsSharesTheChipsRow() {
+        state = tagged(0)
+        open(fontScale = 1.3f)
+        fun version() = compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot()
+        fun tag(i: Int) = compose.onNode(hasText("Campfire $i") and hasClickAction()).getUnclippedBoundsInRoot()
+        val down = compose.onNodeWithContentDescription("Transpose down").getUnclippedBoundsInRoot()
+        val addTag = chip("Add tag").getUnclippedBoundsInRoot()
+        assertTrue("$down above ${version()}", down.bottom <= version().top)
+        assertEquals(version().middle.value, addTag.middle.value, 1f)
+        assertTrue("the version is at the right edge: ${version()}", version().right > 300.dp && addTag.right < version().left)
+
+        // the tags that don't fit beside it have all of the next row
+        state = tagged(6)
+        compose.waitForIdle()
+        assertEquals(version().middle.value, tag(0).middle.value, 1f)
+        val nextRow = (1..5).map(::tag).filter { it.top >= version().bottom }.groupBy { it.top }.values.first()
+        assertTrue("$nextRow under ${version()}", nextRow.maxOf { it.right } > version().left)
+    }
+
+    @Test
+    fun aVersionMenuBesideTheControlsLeavesTheChipsTheirRow() {
+        state = tagged(1)
+        open()
+        val version = compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot()
+        assertTrue(compose.onNode(hasText("Campfire 0") and hasClickAction()).getUnclippedBoundsInRoot().top >= version.bottom)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aNoteTakesOneLineAtTheTabsMargins() {
+        state = signedIn("Capo 2")
+        open()
+        val note = compose.onNode(hasText("Capo 2") and hasClickAction()).assert(hasContentDescription("Your note"))
+        val bounds = note.getUnclippedBoundsInRoot()
+        assertEquals(chip("Add tag").getUnclippedBoundsInRoot().left.value, bounds.left.value, 1f)
+        assertEquals(compose.onNode(hasText("Version 2") and hasClickAction()).getUnclippedBoundsInRoot().right.value, bounds.right.value, 1f)
+        assertTrue("$bounds, ${compose.onNodeWithText("Capo 2", useUnmergedTree = true).getUnclippedBoundsInRoot()}", bounds.bottom - bounds.top < 48.dp)
+        assertEquals("Edit note", note.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+    }
+
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun versionStaysAtTopBesideDescriptionAndMetadata() {
@@ -327,14 +459,14 @@ class TabScreenLayoutTest {
     fun theHeaderLeavesMostOfTheScreenToTheMusic() {
         open()
         compose.onNodeWithText("Intermediate · Capo 2 · Key: G · E A D G B E").assertIsDisplayed()
-        assertTrue("music from ${musicTop()}", musicTop() < 230.dp)
+        assertTrue("music from ${musicTop()}", musicTop() < 260.dp)
     }
 
     @Test
     @Config(qualifiers = "w891dp-h411dp-land")
     fun theMusicStartsHalfwayDownInLandscape() {
         open()
-        assertTrue("music from ${musicTop()}", musicTop() < 205.dp)
+        assertTrue("music from ${musicTop()}", musicTop() < 225.dp)
     }
 
     /** Where the first verse starts */
@@ -380,6 +512,186 @@ class TabScreenLayoutTest {
     }
 
     @Test
+    fun theVersionMenuMarksTheUsersDrafts() {
+        state = loaded.copy(drafts = listOf(DraftSummary("fix:1", songId = "1", songName = "Wonderwall", artistName = "Oasis", firstLine = "Today is gonna be", editedAt = null)))
+        open()
+
+        compose.onNode(hasText("Version", substring = true) and hasClickAction()).performClick()
+
+        compose.onNode(hasText("Draft · Fix to a tab") and hasText("Today is gonna be") and hasClickAction()).assertIsDisplayed().performClick()
+        compose.onNodeWithText("Draft · Fix to a tab").assertDoesNotExist()
+    }
+
+    /** The state for someone signed in, with [note] on the tab */
+    private fun signedIn(note: String? = null) = loaded.copy(noteState = NoteState.Loaded, myNote = note)
+
+    /** The chip or button screen readers call [description] */
+    private fun chip(description: String) = compose.onNode(hasContentDescription(description) and hasClickAction())
+
+    /** The box the note is written in */
+    private fun noteBox() = compose.onNode(hasSetTextAction())
+
+    @Test
+    fun theNoteChipIsAlwaysBesideTheTagChip() {
+        for (count in 0..14) {
+            state = signedIn().copy(tagChecklist = TagChecklistUiState(
+                List(count) { SongTag(it, "Campfire $it", dateCreated = 0) }, withAll = List(count) { it }.toSet(),
+            ))
+            if (count == 0) open() else compose.waitForIdle()
+            val tag = chip("Add tag").getUnclippedBoundsInRoot()
+            val note = chip("Add note").getUnclippedBoundsInRoot()
+            assertEquals("with $count tags", tag.top, note.top)
+            assertTrue("with $count tags: $tag, $note", note.left > tag.right && note.left - tag.right < 8.dp)
+        }
+    }
+
+    @Test
+    fun theTagsAreButtonsToChangeThem() {
+        state = loaded.copy(tagChecklist = TagChecklistUiState(listOf(SongTag(1, "Campfire", dateCreated = 0)), withAll = setOf(1)))
+        open()
+        val tag = compose.onNode(hasText("Campfire") and hasClickAction()).assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("Change tags", tag.config[SemanticsActions.OnClick].label)
+    }
+
+    @Test
+    fun theNoteChipIsOnlyThereToAddANote() {
+        state = signedIn().copy(noteState = NoteState.Loading)
+        open()
+        chip("Add tag").assertIsDisplayed()
+        chip("Add note").assertDoesNotExist()
+
+        state = signedIn("Capo 2 with Sam")
+        compose.waitForIdle()
+        chip("Add note").assertDoesNotExist()
+        compose.onNodeWithText("Capo 2 with Sam").assertIsDisplayed()
+    }
+
+    @Test
+    fun theNoteThatIsStillOnThisDeviceIsShownToo() {
+        state = signedIn("Capo 2 with Sam").copy(leftoverNote = "Skip the bridge")
+        open()
+        compose.onNodeWithText("Capo 2 with Sam").assertIsDisplayed()
+        compose.onNodeWithText("Skip the bridge").assertIsDisplayed()
+        compose.onNodeWithText("Delete").performClick()
+        assertEquals(1, leftoverDeletes)
+    }
+
+    @Test
+    fun aNoteThatDidntLoadCanBeTriedAgain() {
+        state = signedIn().copy(noteState = NoteState.Failed)
+        open()
+        chip("Add note").assertDoesNotExist()
+        compose.onNodeWithText("Try again").performClick()
+        assertEquals(1, noteRetries)
+    }
+
+    @Test
+    fun theNoteChipExpandsToABoxThatSavesTheNote() {
+        state = signedIn()
+        open()
+        chip("Add note").performClick()
+        chip("Add note").assertDoesNotExist()
+        noteBox().assertIsFocused().performTextInput("Capo 2")
+        compose.onNodeWithText("Delete").assertDoesNotExist()
+        compose.onNodeWithText("Save").performClick()
+        assertEquals(listOf("Capo 2"), savedNotes)
+        noteBox().assertDoesNotExist()
+        compose.onNodeWithText("Capo 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun autoscrollStopsAndItsButtonMakesRoomWhileANoteIsWritten() {
+        state = signedIn()
+        open()
+        compose.onNodeWithContentDescription("Play", useUnmergedTree = true).assertExists()
+        chip("Add note").performClick()
+        compose.onNodeWithContentDescription("Play", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals("already paused", 0, autoscrollToggles)
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Play", useUnmergedTree = true).assertExists()
+
+        state = signedIn().copy(autoscroll = AutoscrollUiState(paused = false, sliderPosition = 0f))
+        compose.waitForIdle()
+        chip("Add note").performClick()
+        noteBox().assertIsFocused()
+        assertEquals(1, autoscrollToggles)
+    }
+
+    @Test
+    fun aNoteIsChangedAndDeletedInItsPlace() {
+        state = signedIn("Capo 2")
+        open()
+        compose.onNodeWithText("Capo 2").performClick()
+        noteBox().performTextInput(" with Sam")
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(emptyList<String>(), savedNotes)
+
+        compose.onNodeWithText("Capo 2").performClick()
+        noteBox().performTextInput(" with Sam")
+        compose.onNodeWithText("Save").performClick()
+
+        compose.onNodeWithText("Capo 2 with Sam").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        assertEquals(listOf("Capo 2 with Sam", ""), savedNotes)
+        chip("Add note").assertIsDisplayed()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theNoteBoxsButtonsLeaveLittleRoomAboveTheMusicAndAreBigEnoughToTap() {
+        state = signedIn("Capo 2")
+        open()
+        compose.onNodeWithText("Capo 2").performClick()
+        val box = noteBox().getUnclippedBoundsInRoot()
+        for (action in listOf("Delete", "Cancel", "Save")) {
+            val button = compose.onNode(hasText(action) and hasClickAction())
+            val bounds = button.getUnclippedBoundsInRoot()
+            assertTrue("$action: $bounds under $box", bounds.top >= box.bottom && bounds.bottom - box.bottom <= 36.dp)
+            val touch = button.fetchSemanticsNode().touchBoundsInRoot
+            assertTrue("$action: $touch", with(compose.density) { touch.width.toDp() >= 48.dp && touch.height.toDp() >= 48.dp })
+        }
+        val text = compose.onNodeWithText("Save", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("$text, music from ${musicTop()}", musicTop() - text.bottom < 32.dp)
+    }
+
+    @Test
+    fun aNoteBeingWrittenOutlivesTheActivity() {
+        state = signedIn()
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { AppTheme { TabScreen(state = state) } }
+        chip("Add note").performClick()
+        noteBox().performTextInput("Capo 2")
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        noteBox().assertTextContains("Capo 2")
+        compose.onNodeWithText("Save").assertIsDisplayed()
+    }
+
+    @Test
+    fun openingASectionOfTheVersionMenuClosesTheOther() {
+        val tab = loaded.tab!!
+        fun versions(kind: NewTabKind, ids: IntRange) = VersionGroup(kind, ids.map { tab.copy(tabId = "$it", version = it) })
+        state = loaded.copy(versionGroups = listOf(versions(NewTabKind.Chords, 1..30), versions(NewTabKind.GuitarTabs, 41..42)))
+        open()
+        compose.onNode(hasText("Version", substring = true) and hasClickAction()).performClick()
+        val chords = compose.onNode(hasText("Chords", substring = true) and hasText("30", substring = true) and hasClickAction())
+        val guitar = compose.onNode(hasText("Guitar", substring = true) and hasClickAction())
+        compose.onNode(hasText("Version 5") and hasClickAction()).assertExists()
+
+        guitar.performScrollTo().performClick()
+
+        guitar.assertIsDisplayed()
+        compose.onNode(hasText("Version 41") and hasClickAction()).assertExists()
+        compose.onNode(hasText("Version 5") and hasClickAction()).assertDoesNotExist()
+
+        // the open one closes too
+        guitar.performClick()
+        compose.onNode(hasText("Version 41") and hasClickAction()).assertDoesNotExist()
+        chords.assertIsDisplayed()
+    }
+
+    @Test
     fun aTabThatDidntLoadCanBeTriedAgain() {
         state = notLoaded(Message.TabLoadNoInternet)
         open()
@@ -388,8 +700,7 @@ class TabScreenLayoutTest {
         // there's nothing to share or export yet
         compose.onNodeWithContentDescription("Share").assertIsNotEnabled()
         compose.onNodeWithContentDescription("More").performClick()
-        compose.onNodeWithText("Import / export").performClick()
-        compose.onNode(hasText("PDF", substring = true) and hasClickAction()).assertIsNotEnabled()
+        compose.onNodeWithText("Export").assertIsNotEnabled()
     }
 
     @Test
@@ -411,6 +722,78 @@ class TabScreenLayoutTest {
         compose.mainClock.advanceTimeBy(3_000)
 
         assertTrue("moved to $followPositions", followPositions.isNotEmpty() && followPositions.last() > 5)
+    }
+
+    @Test
+    fun aPageTurnerPressWithoutProIsReportedOnceAndNotConsumed() {
+        state = loaded.copy(pageTurnerNeedsPro = true)
+        open()
+        fun press(keyCode: Int, repeat: Int = 0, meta: Int = 0) =
+            compose.runOnUiThread { assertFalse(HardwareKeyEvents.dispatch(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, keyCode, repeat, meta))) }
+        press(KeyEvent.KEYCODE_PAGE_DOWN)
+        // held down, a shortcut's key, and a key no page turner sends
+        press(KeyEvent.KEYCODE_PAGE_DOWN, repeat = 1)
+        press(KeyEvent.KEYCODE_DPAD_DOWN, meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_CTRL_ON)
+        press(KeyEvent.KEYCODE_A)
+        assertEquals(1, pageTurnerNeedsPro)
+    }
+
+    /** Presses [keyCode] and returns whether the screen used it */
+    private fun press(keyCode: Int): Boolean = compose.runOnIdle { HardwareKeyEvents.dispatch(KeyEvent(KeyEvent.ACTION_DOWN, keyCode)) }
+
+    @Test
+    fun aKeyboardScrollsWithPageDownWithoutPro() {
+        state = loaded.copy(pageTurnerNeedsPro = true, pageTurnerMode = PageTurnerMode.Off)
+        open()
+        compose.runOnIdle { KeyboardFocus.onKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB)) }
+        try {
+            assertTrue(press(KeyEvent.KEYCODE_PAGE_DOWN))
+            compose.waitForIdle()
+            assertTrue(scrollState.firstVisibleItemIndex > 0)
+            // the arrows and Space move around the controls
+            assertFalse(press(KeyEvent.KEYCODE_DPAD_DOWN))
+            assertFalse(press(KeyEvent.KEYCODE_SPACE))
+            assertEquals(0, pageTurnerNeedsPro)
+        } finally {
+            KeyboardFocus.onTouch()
+        }
+    }
+
+    @Test
+    fun aControlThatWasTabbedToKeepsItsKeysFromThePageTurner() {
+        state = loaded.copy(pageTurnerMode = PageTurnerMode.PageDown)
+        open()
+        try {
+            compose.runOnIdle { KeyboardFocus.onKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB)) }
+            // nothing has the focus, as after opening the tab from a list with Enter
+            assertTrue(press(KeyEvent.KEYCODE_SPACE))
+            KeyboardFocus.contentHasFocus = true
+            assertFalse(press(KeyEvent.KEYCODE_SPACE))
+            assertFalse(press(KeyEvent.KEYCODE_ENTER))
+            assertFalse(press(KeyEvent.KEYCODE_DPAD_RIGHT))
+        } finally {
+            KeyboardFocus.contentHasFocus = false
+            KeyboardFocus.onTouch()
+        }
+    }
+
+    @Test
+    fun thePageTurnerMessageOffersProAndTurningItOff() {
+        fun message() = UserMessage(Message.PageTurnerProNeeded, action = UserMessage.Action.GetPro, secondaryAction = UserMessage.Action.TurnOffPageTurner)
+        state = loaded.copy(userMessage = message())
+        open()
+        compose.onNodeWithText("Turn off").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(UserMessage.Action.TurnOffPageTurner), messageActions)
+        assertNull(state.userMessage)
+        assertEquals(0, openedAccount)
+
+        state = state.copy(userMessage = message())
+        compose.waitForIdle()
+        compose.onNodeWithText("Get Pro").performClick()
+        compose.waitForIdle()
+        assertEquals(1, openedAccount)
+        assertNull(state.userMessage)
     }
 
     @Test
@@ -453,7 +836,16 @@ class TabScreenLayoutTest {
             AppTheme {
                 SimplifyChordsSheet(
                     SimplifyChordsUiState(level = 1, customize = true, isPlus = true),
-                    SimplifyChordsActions(onCustomizeToggled = { customized = it }, onKeepBassToggled = { keepBass = it }),
+                    object : SimplifyChordsActions {
+                        override fun onSimplifyCustomizeToggled(customize: Boolean) {
+                            customized = customize
+                        }
+
+                        override fun onSimplifyKeepBassToggled(keep: Boolean) {
+                            keepBass = keep
+                        }
+                    },
+                    onNavigateToAccount = {},
                     onDismiss = {},
                 )
             }

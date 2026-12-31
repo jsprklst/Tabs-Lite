@@ -1,5 +1,6 @@
 package com.gbros.tabslite.ui.search
 
+import com.gbros.tabslite.data.search.SearchDefinition
 import com.gbros.tabslite.ui.common.NewReviewResponseIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -35,7 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
+import com.gbros.tabslite.ui.common.opaqueScreen
 import androidx.navigation.toRoute
 import com.gbros.tabslite.LoadingState
 import com.gbros.tabslite.R
@@ -71,17 +72,15 @@ fun NavController.navigateToSongVersion(songId: String, type: TabType? = null) {
 fun NavGraphBuilder.songVersionScreen(
     onNavigateToTabByTabId: (String) -> Unit,
     onNavigateToTabByPlaylistEntryId: (Int) -> Unit,
-    onNavigateToSearch: (String) -> Unit,
+    onNavigateToSearch: (SearchDefinition) -> Unit,
     onNavigateBack: () -> Unit,
     /** Shows a tab beside the versions on a wide window */
     tabPane: TabPane? = null,
 ) {
-    composable<SongVersionRoute> { navBackStackEntry ->
+    opaqueScreen<SongVersionRoute> { navBackStackEntry ->
         val route = navBackStackEntry.toRoute<SongVersionRoute>()
         val app = LocalContext.current.appContainer
-        val viewModel = viewModel {
-            SongVersionViewModel(route.songId, app.tabs, app.account, app.reviews, TabType.entries.firstOrNull { it.name == route.type })
-        }
+        val viewModel = viewModel { app.viewModels.songVersions(route.songId, TabType.entries.firstOrNull { it.name == route.type }) }
         SongVersionDestination(
             viewModel = viewModel,
             tabPane = tabPane,
@@ -100,7 +99,7 @@ internal fun SongVersionDestination(
     tabPane: TabPane?,
     onNavigateToTabByTabId: (String) -> Unit,
     onNavigateToTabByPlaylistEntryId: (Int) -> Unit,
-    onNavigateToSearch: (String) -> Unit,
+    onNavigateToSearch: (SearchDefinition) -> Unit,
     onNavigateBack: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -129,7 +128,7 @@ fun SongVersionScreen(
     onRetry: () -> Unit,
     onNavigateToTab: (tabId: String) -> Unit,
     onNavigateBack: () -> Unit,
-    onNavigateToSearch: (query: String) -> Unit,
+    onNavigateToSearch: (SearchDefinition) -> Unit,
     onNavigateToPlaylistEntry: (entryId: Int) -> Unit
 ) {
     Column(

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { autoscrollPxPerSecond } from '../src/model/autoscroll';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NO_CUSTOMIZATION, ORIGINAL_LEVEL } from '../src/model/chordSimplify';
 import { PHONE_QUERIES } from '../src/model/tabLayout';
-import { parsePreferences, parseTabSettings, THEME_COLORS, type Preferences } from '../src/store/settings';
+import { loadPreferences, parsePreferences, parseTabSettings, subscribePreferences, THEME_COLORS, updatePreferences, type Preferences } from '../src/store/settings';
 
 const defaults = parsePreferences(undefined);
 
@@ -22,6 +22,7 @@ describe('parsePreferences', () => {
       chordTunings: { guitar: 'D A D G B E' },
       theme: 'dark',
       fontStyle: 'monospace',
+      compactSpacing: true,
       pageTurnerMode: 'pageDown',
       pinChords: true,
       pinChordsLandscape: false,
@@ -32,6 +33,7 @@ describe('parsePreferences', () => {
       simplifyLevel: 1,
       simplifyCustom: true,
       chordCustomization: { added: ['DOM7'], removed: ['MINOR'], keepBass: true, keepRepeats: true },
+      keepPlayHistory: false,
     };
     expect(parsePreferences(JSON.parse(JSON.stringify(chosen)))).toEqual(chosen);
   });
@@ -110,5 +112,27 @@ describe('style.css', () => {
   it('has one width where phones end', () => {
     const widths = [...css.matchAll(/^@media.*$/gm)].flatMap(([rule]) => [...rule.matchAll(/(?:max|min)-width: ([\d.]+)(px|rem)/g)].map(([, size, unit]) => Number(size) * (unit === 'rem' ? 16 : 1)));
     expect(widths.filter((width) => width > 560 && width < 700 && width !== 600 && width !== 599.98)).toEqual([]);
+  });
+});
+
+describe('updatePreferences', () => {
+  it('keeps the other preferences, and applies the theme before anyone is told, even when storage refuses', () => {
+    const dataset: Record<string, string> = {};
+    vi.stubGlobal('document', { documentElement: { dataset }, querySelectorAll: () => [] });
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('storage disabled');
+      },
+    });
+    const themes: (string | undefined)[] = [];
+    const stop = subscribePreferences(() => themes.push(dataset.theme));
+    updatePreferences({ theme: 'dark' });
+    updatePreferences({ useFlats: true });
+    stop();
+    vi.unstubAllGlobals();
+
+    expect(themes).toEqual(['dark', 'dark']);
+    expect(loadPreferences()).toEqual({ ...defaults, theme: 'dark', useFlats: true });
   });
 });

@@ -23,7 +23,7 @@ const pathOf = (url: string): string => url.replace(/[?#].*$/, '');
 export function sectionOf(path: string): Section | null {
   if (path === '/' || /^\/(search|songs?|artists?)(\/|$)/.test(path)) return '/';
   if (/^\/favorites\/?$/.test(path)) return '/favorites';
-  if (/^\/playlists?(\/|$)/.test(path)) return '/playlists';
+  if (/^\/(playlists?|saved-search)(\/|$)/.test(path)) return '/playlists';
   return /^\/tuner\/?$/.test(path) ? '/tuner' : null;
 }
 
@@ -117,7 +117,7 @@ export interface LeftAt {
 export const REOPEN_FOR_MS = 4 * 60 * 60 * 1000;
 
 /** The pages the app can open at again: not the editor, signing in or paying, which are in the middle of something */
-const REOPENS = /^\/((favorites|playlists|tuner|search|songs|artists|settings)\/?|(tab|playlist|song|artist)\/[^/]+\/?)?$/;
+const REOPENS = /^\/((favorites|playlists|tuner|search|songs|artists|settings)\/?|(tab|playlist|saved-search|song|artist)\/[^/]+\/?)?$/;
 /** An invite works once, and its secret isn't to be kept */
 const INVITE = /[?&]invite=/;
 

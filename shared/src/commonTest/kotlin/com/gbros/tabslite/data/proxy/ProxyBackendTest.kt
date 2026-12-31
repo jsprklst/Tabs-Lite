@@ -6,7 +6,6 @@ import com.gbros.tabslite.data.servertypes.SongRequestType
 import com.gbros.tabslite.data.servertypes.TabEditRequestType
 import com.gbros.tabslite.data.sync.SharingRules
 import com.gbros.tabslite.data.AccountsUnavailableException
-import com.gbros.tabslite.utilities.ErrorReporter
 import com.gbros.tabslite.utilities.ErrorReports
 import com.gbros.tabslite.utilities.NotFoundException
 import com.gbros.tabslite.utilities.OwnTabStatus
@@ -23,7 +22,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlinx.serialization.SerializationException
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -61,12 +59,6 @@ class ProxyBackendTest {
     private val backend = ProxyTabsBackend(api)
     /** The [ProxyRemotePlaylistStore] under test */
     private val playlists = ProxyRemotePlaylistStore(api)
-
-    /** Sets [ErrorReports.reporter] back to [ErrorReporter.None] after each test */
-    @AfterTest
-    fun stopReporting() {
-        ErrorReports.reporter = ErrorReporter.None
-    }
 
     /** A 200 OK answer with [body] */
     private fun ok(body: String) = HttpStatusCode.OK to body
@@ -346,14 +338,18 @@ class ProxyBackendTest {
             { backend.fetchHiddenTabsBySongId("s1") },
             { backend.rateTab("t1", 5) },
             { backend.saveMyNote("t1", "Capo 2") },
+            { backend.mergeNote("u1", "t1") { "Capo 2" } },
             { backend.submitTabEdit(TabEditRequestType(tab_id = "t1")) },
-            { backend.createTabInvite("t1", "secret", invite) },
-            { backend.fetchTabInvite("t1", "secret") },
-            { backend.joinTab("t1", "u1", emptyMap()) },
-            { backend.removeTabReader("t1", "u1") },
-            { backend.fetchTabAccess("t1") },
-            { backend.fetchTabAccess("t1", "u1") },
-            { backend.shareTabVia("t1", "p1") },
+            { backend.sharing.createTabInvite("t1", "secret", invite) },
+            { backend.sharing.fetchTabInvite("t1", "secret") },
+            { backend.sharing.joinTab("t1", "u1", emptyMap()) },
+            { backend.sharing.removeTabReader("t1", "u1") },
+            { backend.sharing.hasLiveTabInvites("t1", 0) },
+            { backend.sharing.cancelTabInvites("t1", 0) },
+            { backend.sharing.cancelTabInvitesBy("t1", "u1") },
+            { backend.sharing.fetchTabAccess("t1") },
+            { backend.sharing.fetchTabAccess("t1", "u1") },
+            { backend.sharing.shareTabVia("t1", "p1") },
             { playlists.getOrCreateFavoritesId("u1") { "new" } },
             { playlists.mergeIfUnchanged("p1", emptyMap()) { true } },
             { playlists.mergeAndWait("p1", emptyMap()) },

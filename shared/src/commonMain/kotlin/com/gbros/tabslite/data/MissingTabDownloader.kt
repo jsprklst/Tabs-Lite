@@ -30,20 +30,19 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
 
 /**
- * Downloads the playlists' tabs that haven't been downloaded, so adding a tab to a playlist only
+ * Downloads the tabs in playlists or with a tag that haven't been downloaded, so adding a tab to one only
  * needs to insert the entry.
  */
 internal class MissingTabDownloader(
-    /** Where downloaded tabs are stored */
-    private val database: AppDatabase,
+    /** Which tabs in playlists or with a tag have no content is read from here */
+    private val dataAccess: DataAccess,
     /** Where missing tabs are downloaded from */
     private val backend: TabsBackend,
+    /** Stores the downloaded tabs */
+    private val downloader: TabDownloader,
     /** Runs the watching and the downloads */
     private val scope: CoroutineScope,
 ) {
-    /** [database]'s DAO */
-    private val dataAccess = database.dataAccess()
-
     /** Where the downloads stand */
     private data class Downloads(
         /** Tabs being downloaded right now */
@@ -83,7 +82,7 @@ internal class MissingTabDownloader(
     fun start() {
         if (!started.compareAndSet(false, true)) return
 
-        combine(dataAccess.observeEmptyPlaylistTabIds().distinctUntilChanged(), retries) { emptyIds, _ -> emptyIds }
+        combine(dataAccess.observeEmptySavedTabIds().distinctUntilChanged(), retries) { emptyIds, _ -> emptyIds }
             .debounce(500) // batch changes that arrive together
             .onEach { emptyIds ->
                 var idsToFetch = emptyList<String>()
@@ -127,7 +126,7 @@ internal class MissingTabDownloader(
      */
     suspend fun await(tabIds: Set<String>, onProgressChange: (progress: Float) -> Unit): Boolean {
         var tabsToDownload: Int? = null
-        return combine(dataAccess.observeEmptyPlaylistTabIds(), downloads, networkState) { emptyIds, state, network ->
+        return combine(dataAccess.observeEmptySavedTabIds(), downloads, networkState) { emptyIds, state, network ->
             val remaining = emptyIds.filter { it in tabIds && it !in state.unavailable }
             val total = tabsToDownload ?: remaining.size.coerceAtLeast(1).also { tabsToDownload = it }
             onProgressChange((1f - remaining.size.toFloat() / total).coerceIn(0f, 1f))
@@ -183,9 +182,7 @@ internal class MissingTabDownloader(
         var worked = false
         try {
             AppLog.i(TAG, "Fetching batch of ${batch.size} empty tabs.")
-            val tabs = backend.fetchTabs(batch)
-            // one statement per batch, rather than Room's per-tab upsert
-            database.upsertTabs(tabs)
+            val tabs = downloader.store(backend.fetchTabs(batch))
             unavailable = batch.toSet() - tabs.filter { it.content.isNotBlank() }.map { it.tabId }.toSet()
             worked = true
         } catch (ex: CancellationException) {

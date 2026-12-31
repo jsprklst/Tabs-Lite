@@ -20,10 +20,12 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -42,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +54,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -84,8 +88,15 @@ import kotlin.math.roundToInt
 /** The height of [TvTabTopBar], which the tab leaves room for above its title */
 internal val TV_TOP_BAR_HEIGHT = 64.dp
 
-/** How far one press of the speed buttons moves autoscroll's speed, on its 0 to 1 slider */
-private const val SPEED_STEP = 0.1f
+/**
+ * Handles [event] on a focused button that steps on while it's held: [onStep] is called for the press and as it repeats.
+ * Returns whether it was the select button's, which the button's own click must not count again.
+ */
+internal fun stepWhileHeld(event: KeyEvent, onStep: () -> Unit): Boolean {
+    if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) return false
+    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount % REPEATS_PER_STEP == 0) onStep()
+    return true
+}
 
 /** The favorite button's red, on the phone and the TV */
 internal val FAVORITE_RED = Color(4294925653)
@@ -179,14 +190,18 @@ internal class TvTabSettingsActions(
     val onTransposeUp: () -> Unit = {},
     /** Transposes down a half step */
     val onTransposeDown: () -> Unit = {},
+    /** The keys to choose from and what picking one does, or null if none are easier */
+    val keyPicker: KeyPickerState? = null,
     /** Makes the text bigger ([bigger]) or smaller by a step */
     val onZoom: (bigger: Boolean) -> Unit = {},
-    /** Sets autoscroll's speed, 0 to 1 */
-    val onSpeed: (Float) -> Unit = {},
+    /** Makes autoscroll [faster] or slower by a step */
+    val onSpeedStep: (faster: Boolean) -> Unit = {},
     /** Opens the simplify chords sheet */
     val onSimplify: () -> Unit = {},
     /** Writes chords with flats, or sharps */
     val onUseFlats: (Boolean) -> Unit = {},
+    /** Shows the tab with less space between its lines and sections, or not */
+    val onCompactSpacing: (Boolean) -> Unit = {},
     /** Shows the tab in a monospace font, or not */
     val onMonospace: (Boolean) -> Unit = {},
     /** Opens the previous song in the playlist */
@@ -196,15 +211,13 @@ internal class TvTabSettingsActions(
     /** Opens another version of the song, by its tab ID */
     val onVersion: (tabId: String) -> Unit = {},
     /** Opens the add to playlist dialog */
-    val onAddToPlaylist: () -> Unit = {},
+    val onPlaylists: () -> Unit = {},
     /** Downloads the tab again */
     val onReload: () -> Unit = {},
     /** Reports a problem with the tab */
     val onReportProblem: () -> Unit = {},
     /** Rates the tab with this many stars */
     val onRate: (stars: Int) -> Unit = {},
-    /** Opens the account screen, to sign in to rate the tab */
-    val onSignInToRate: () -> Unit = {},
     /** Opens the list of the artist's songs */
     val onArtist: () -> Unit = {},
 )
@@ -253,6 +266,7 @@ private fun TvTabSettings(state: TabUiState, actions: TvTabSettingsActions, show
                 onMore = actions.onTransposeUp,
                 modifier = Modifier.focusRequester(first),
             )
+            actions.keyPicker?.let { EasierKeys(it) }
         }
         Stepper(
             label = stringResource(R.string.tab_remote_text_size),
@@ -263,14 +277,14 @@ private fun TvTabSettings(state: TabUiState, actions: TvTabSettingsActions, show
             onMore = { actions.onZoom(true) },
             modifier = if (state.hasChords) Modifier else Modifier.focusRequester(first),
         )
-        val speed = state.autoscroll.sliderPosition
         Stepper(
             label = stringResource(R.string.tab_remote_speed_label),
-            value = (speed * 10).roundToInt().toString(),
+            value = "%.1f".format(state.autoscroll.sliderPosition * 10),
             lessDescription = stringResource(R.string.tab_remote_speed_slower),
             moreDescription = stringResource(R.string.tab_remote_speed_faster),
-            onLess = { actions.onSpeed((speed - SPEED_STEP).coerceIn(0f, 1f)) },
-            onMore = { actions.onSpeed((speed + SPEED_STEP).coerceIn(0f, 1f)) },
+            onLess = { actions.onSpeedStep(false) },
+            onMore = { actions.onSpeedStep(true) },
+            repeats = true,
         )
         if (state.hasChords) {
             val simplify = state.chords.simplify
@@ -280,6 +294,15 @@ private fun TvTabSettings(state: TabUiState, actions: TvTabSettingsActions, show
             )
             UseFlatsMenuItem(useFlats = state.chords.useFlats, onClick = { actions.onUseFlats(!state.chords.useFlats) })
         }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.tab_compact_spacing)) },
+            trailingIcon = { Switch(checked = state.compactSpacing, onCheckedChange = null) },
+            onClick = { actions.onCompactSpacing(!state.compactSpacing) },
+            modifier = Modifier.semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(state.compactSpacing)
+            },
+        )
         val monospace = state.fontStyle == FontStyle.Mono
         DropdownMenuItem(
             text = { Text(stringResource(R.string.tab_use_monospace)) },
@@ -306,9 +329,7 @@ private fun TvTabSettings(state: TabUiState, actions: TvTabSettingsActions, show
         if (showRating) {
             TabRating(
                 myRating = state.myRating,
-                canRate = state.canRate,
                 onRate = actions.onRate,
-                onSignInToRate = actions.onSignInToRate,
                 modifier = Modifier.padding(vertical = 4.dp),
             )
         }
@@ -317,10 +338,10 @@ private fun TvTabSettings(state: TabUiState, actions: TvTabSettingsActions, show
             Item(Icons.Default.Person, stringResource(R.string.tab_tv_artist_tabs, tab.artistName), actions.onArtist)
         }
         if (!state.isCopyFromPhone) {
-            Item(Icons.Default.Add, stringResource(R.string.title_add_to_playlist_dialog), actions.onAddToPlaylist)
+            Item(Icons.Default.Add, stringResource(R.string.title_add_to_playlist_dialog), actions.onPlaylists)
         }
         Item(Icons.Default.Refresh, stringResource(R.string.generic_action_reload), actions.onReload)
-        Item(Icons.Default.Flag, stringResource(R.string.tab_action_report_problem), actions.onReportProblem)
+        Item(Icons.Default.Feedback, stringResource(R.string.tab_action_report_problem), actions.onReportProblem)
 
         // last, since a popular song has dozens
         if (state.versionGroups.any { group -> group.versions.any { it.tabId != state.tab?.tabId } }) {
@@ -333,6 +354,18 @@ private fun TvTabSettings(state: TabUiState, actions: TvTabSettingsActions, show
     }
 }
 
+/** A row that shows or hides the keys to choose from below it, so they aren't in the way of the remote until asked for */
+@Composable
+private fun EasierKeys(state: KeyPickerState) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.tab_easier_keys)) },
+        trailingIcon = { Icon(if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown, contentDescription = null) },
+        onClick = { expanded = !expanded },
+    )
+    if (expanded) KeyMenuItems(state) { state.onKeyChosen(it.transpose) }
+}
+
 /** A setting changed a step at a time: [label], then − [value] +, which Left and Right move between */
 @Composable
 private fun Stepper(
@@ -343,12 +376,15 @@ private fun Stepper(
     onLess: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether holding a button keeps stepping, for a setting with many small steps */
+    repeats: Boolean = false,
 ) {
+    fun Modifier.held(onStep: () -> Unit) = if (repeats) onPreviewKeyEvent { stepWhileHeld(it, onStep) } else this
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 12.dp)) {
         Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        IconButton(onClick = onLess, modifier = modifier) { Icon(Icons.Default.Remove, lessDescription) }
+        IconButton(onClick = onLess, modifier = modifier.held(onLess)) { Icon(Icons.Default.Remove, lessDescription) }
         Text(value, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.width(48.dp))
-        IconButton(onClick = onMore) { Icon(Icons.Default.Add, moreDescription) }
+        IconButton(onClick = onMore, modifier = Modifier.held(onMore)) { Icon(Icons.Default.Add, moreDescription) }
     }
 }
 

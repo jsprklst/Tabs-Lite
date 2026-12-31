@@ -3,6 +3,7 @@
  * (`PlaylistFileExportType` / `SelfContainedPlaylist` in the Android app). Pure functions only, so
  * they're unit tested directly.
  */
+import { parseFileTags, type FileTag } from './tags';
 import type { PlaylistsSortBy, SortBy } from '../store/settings';
 import { isObject } from './parse';
 import { sha256Hex } from './sha256';
@@ -84,12 +85,12 @@ export function displayOrder(playlist: Playlist, sortBy: SortBy, tabs: Map<strin
 }
 
 /** The playlists in `sortBy`'s order, as the app sorts them: by name, or the newest or last changed first. */
-export function sortPlaylists(playlists: readonly Playlist[], sortBy: PlaylistsSortBy): Playlist[] {
+export function sortPlaylists<T extends Pick<Playlist, 'title' | 'dateCreated' | 'dateModified'>>(playlists: readonly T[], sortBy: PlaylistsSortBy): T[] {
   return [...playlists].sort((a, b) => (sortBy === 'name' ? a.title.localeCompare(b.title) : b[sortBy] - a[sortBy]));
 }
 
 /** The playlists with every word of `query` in their title or description, ignoring case; all of them if it's blank. */
-export function filterPlaylists(playlists: readonly Playlist[], query: string): Playlist[] {
+export function filterPlaylists<T extends Pick<Playlist, 'title' | 'description'>>(playlists: readonly T[], query: string): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return playlists.filter(({ title, description }) => {
     const text = `${title} ${description}`.toLowerCase();
@@ -163,6 +164,48 @@ export function removeAdded(playlist: Playlist, tabIds: readonly string[], dateA
   return touch({ ...playlist, entries: playlist.entries.filter((e) => e.dateAdded !== dateAdded || !tabIds.includes(e.tabId)) }, now);
 }
 
+/** Changes to which playlists have some songs, and how to undo them */
+export interface PlaylistChanges {
+  library: PlaylistLibrary;
+  /** Undoes the changes in a later library, keeping what else changed in it */
+  undo: (library: PlaylistLibrary) => PlaylistLibrary;
+}
+
+/**
+ * Adds `songs`, in their order, to those of the playlists `add` they aren't in yet, and removes every copy of them from the
+ * playlists `remove`. A playlist called `newTitle` is made for them unless it's blank.
+ */
+export function changePlaylists(
+  library: PlaylistLibrary,
+  songs: readonly Pick<PlaylistEntry, 'tabId' | 'transpose'>[],
+  { add, remove, newTitle = '' }: { add: readonly { id: string; songs: readonly Pick<PlaylistEntry, 'tabId' | 'transpose'>[] }[]; remove: readonly string[]; newTitle?: string },
+  now = Date.now(),
+): PlaylistChanges {
+  const tabIds = songs.map((s) => s.tabId);
+  let next = library;
+  const removed = new Map<string, { index: number; entry: PlaylistEntry }[]>();
+  for (const id of remove) {
+    const taken = (getPlaylist(library, id)?.entries ?? []).map((entry, index) => ({ index, entry })).filter(({ entry }) => tabIds.includes(entry.tabId));
+    removed.set(id, taken);
+    next = updatePlaylist(next, id, (p) => removeEntries(p, taken.map((t) => t.index), now));
+  }
+  for (const { id, songs: allowed } of add) next = updatePlaylist(next, id, (p) => appendEntries(p, allowed, true, now));
+  let created: Playlist | undefined;
+  if (newTitle.trim()) {
+    [next, created] = createPlaylist(next, newTitle, '', now);
+    next = updatePlaylist(next, created.id, (p) => appendEntries(p, songs, true, now));
+  }
+  return {
+    library: next,
+    undo: (later) => {
+      let undone = created ? deletePlaylist(later, created.id) : later;
+      for (const { id } of add) undone = updatePlaylist(undone, id, (p) => removeAdded(p, tabIds, now));
+      for (const [id, taken] of removed) undone = updatePlaylist(undone, id, (p) => insertEntries(p, taken));
+      return undone;
+    },
+  };
+}
+
 /** Takes out the entries at `indexes` */
 export function removeEntries(playlist: Playlist, indexes: readonly number[], now = Date.now()): Playlist {
   return touch({ ...playlist, entries: playlist.entries.filter((_, i) => !indexes.includes(i)) }, now);
@@ -205,12 +248,18 @@ interface FilePlaylist {
   entries: FileEntry[];
 }
 
+/** `PlaylistFileExportType.FORMAT_VERSION`: the newest version of the file (`BACKUP_FORMAT.md`) this can read */
+const FILE_FORMAT_VERSION = 1;
+
 export interface PlaylistFile {
   playlists: FilePlaylist[];
+  tags: FileTag[];
+  /** The saved searches as they are in the file, which `importSearches` reads */
+  savedSearches?: unknown;
 }
 
 /** Exports in the app's format, so the file imports on Android and back. */
-export function toPlaylistFile(library: PlaylistLibrary): PlaylistFile {
+export function toPlaylistFile(library: PlaylistLibrary, tags: FileTag[]): PlaylistFile {
   const toFile = (p: Playlist, playlistId: number, userCreated: boolean): FilePlaylist => ({
     playlistId,
     title: p.title,
@@ -223,6 +272,7 @@ export function toPlaylistFile(library: PlaylistLibrary): PlaylistFile {
       toFile(library.favorites, FILE_FAVORITES_PLAYLIST_ID, false),
       ...library.playlists.map((p, i) => toFile(p, i + 1, true)),
     ],
+    tags,
   };
 }
 
@@ -236,6 +286,9 @@ export function parsePlaylistFile(text: string): PlaylistFile {
     root = JSON.parse(text);
   } catch {
     throw new Error("This file isn't a Tabs Lite playlist file (it isn't valid JSON).");
+  }
+  if (isObject(root) && typeof root.formatVersion === 'number' && root.formatVersion > FILE_FORMAT_VERSION) {
+    throw new Error('This file was made by a newer version of Tabs Lite. Reload the page, then import it again.');
   }
   if (!isObject(root) || !Array.isArray(root.playlists)) {
     throw new Error("This file isn't a Tabs Lite playlist file (no playlists found).");
@@ -255,7 +308,7 @@ export function parsePlaylistFile(text: string): PlaylistFile {
       entries: compatibilityMode ? entries.map((e) => ({ ...e, tabId: UG_ID_PREFIX + e.tabId })) : entries,
     };
   });
-  return { playlists };
+  return { playlists, tags: parseFileTags(root.tags), savedSearches: root.savedSearches };
 }
 
 /**

@@ -1,15 +1,25 @@
 package com.gbros.tabslite.testing
 
+import com.gbros.tabslite.ui.common.PlaylistsSortBy
+import com.gbros.tabslite.data.search.SearchDefinition
+import com.gbros.tabslite.data.history.Recent
+import com.gbros.tabslite.ui.tags.ManageTagsViewModel
+import com.gbros.tabslite.ui.tags.ManageTagsUiState
+import com.gbros.tabslite.ui.search.SearchTagsUiState
+import com.gbros.tabslite.data.tag.TagRepository
+import com.gbros.tabslite.data.tab.DraftSummary
+import com.gbros.tabslite.ui.drafts.DraftsUiState
+import com.gbros.tabslite.ui.drafts.DraftsViewModel
 import com.gbros.tabslite.data.tab.Tab
 import com.gbros.tabslite.audio.SeekPrecision
 import com.gbros.tabslite.data.cast.CastCommand
 import com.gbros.tabslite.data.AutoscrollMode
+import com.gbros.tabslite.data.ImmersiveMode
 import com.gbros.tabslite.data.PageTurnerMode
+import com.gbros.tabslite.data.PlaylistExportFormat
 import com.gbros.tabslite.data.ThemeSelection
 import com.gbros.tabslite.data.chord.ChordNotation
-import com.gbros.tabslite.data.chord.ChordQuality
-import com.gbros.tabslite.data.chord.ChordTuning
-import com.gbros.tabslite.data.chord.Instrument
+import com.gbros.tabslite.data.filter.FilterValue
 import com.gbros.tabslite.data.playlist.Playlist
 import com.gbros.tabslite.data.tab.TabFileFormat
 import com.gbros.tabslite.data.tab.TabType
@@ -34,6 +44,8 @@ import com.gbros.tabslite.ui.account.AccountUiState
 import com.gbros.tabslite.data.ProPlan
 import com.gbros.tabslite.data.SponsorPlan
 import com.gbros.tabslite.ui.account.AccountViewModel
+import com.gbros.tabslite.ui.account.SignInPromptUiState
+import com.gbros.tabslite.ui.account.SignInPromptViewModel
 import com.gbros.tabslite.ui.account.SponsorUiState
 import com.gbros.tabslite.ui.account.SponsorViewModel
 import com.gbros.tabslite.ui.common.InviteLinksChoice
@@ -54,6 +66,11 @@ import com.gbros.tabslite.ui.search.TabSearchBarViewModel
 import com.gbros.tabslite.ui.common.SortBy
 import com.gbros.tabslite.ui.settings.AdvancedSettingsUiState
 import com.gbros.tabslite.ui.settings.AdvancedSettingsViewModel
+import com.gbros.tabslite.ui.tab.OwnTabActions
+import com.gbros.tabslite.ui.tab.TabActions
+import com.gbros.tabslite.ui.tab.TabAutoscrollActions
+import com.gbros.tabslite.ui.tab.TabChordActions
+import com.gbros.tabslite.ui.tab.TabRemoteActions
 import com.gbros.tabslite.ui.tab.TabUiState
 import com.gbros.tabslite.ui.home.HomeUiState
 import com.gbros.tabslite.ui.home.HomeViewModel
@@ -128,7 +145,10 @@ class TestHomeScreen internal constructor(
     /** The search bar at the top of the screen */
     val searchBar = TestSearchBar(viewModel.tabSearchBarViewModel)
 
-    override val stateFlows: List<StateFlow<*>> = listOf(state, searchBar.suggestions)
+    override val stateFlows: List<StateFlow<*>> = listOf(state, searchBar.suggestions, searchBar.tags)
+
+    /** Tap Undo on the message */
+    fun tapUndo() = viewModel.onUserMessageAction(UserMessage.Action.UndoDelete).also { viewModel.onUserMessageShown() }
 
     /**
      * Tap Don't show again on the popup saying which files Import tab reads
@@ -153,6 +173,24 @@ class TestHomeScreen internal constructor(
      */
     fun sortFavorites(sortBy: SortBy) = viewModel.sortFavorites(sortBy)
 
+    /** The screen comes to the front, from another screen or another app */
+    fun comeToFront() = viewModel.onShown()
+
+    /** Tap Filter above Favorites */
+    fun openFavoritesFilter() = viewModel.openFavoritesFilter()
+
+    /** Tap Back in the field that finds favorites */
+    fun closeFavoritesFilter() = viewModel.closeFavoritesFilter()
+
+    /** Type [text] in the field that finds favorites */
+    fun setFavoritesFilterText(text: String) = viewModel.setFavoritesFilterText(text)
+
+    /** Tap [value] in the filter row, or its chip */
+    fun toggleFavoritesFilter(value: FilterValue) = viewModel.toggleFavoritesFilter(value)
+
+    /** Tap Clear above the filtered favorites */
+    fun clearFavoritesFilter() = viewModel.clearFavoritesFilter()
+
     /**
      * Type [query] in the Playlists tab's search field
      */
@@ -162,6 +200,9 @@ class TestHomeScreen internal constructor(
      * Create a new, empty playlist from the Playlists tab
      */
     fun createPlaylist(title: String, description: String = "") = viewModel.createPlaylist(title, description)
+
+    /** Sort the Playlists tab by [sortBy] */
+    fun sortPlaylists(sortBy: PlaylistsSortBy) = viewModel.sortPlaylists(sortBy)
 
     /** Delete [playlist] from the list of playlists (a swipe on iOS) */
     fun deletePlaylist(playlist: Playlist) = viewModel.deletePlaylist(playlist.playlistId)
@@ -173,6 +214,12 @@ class TestHomeScreen internal constructor(
     /** Pull the Popular list down to fetch it again, returning whether it finished */
     suspend fun refreshPopular() = viewModel.refreshPopular()
 
+    /** Reach the end of Popular, or tap Load more or Try again there */
+    fun loadMorePopular() = viewModel.loadMorePopular()
+
+    /** Change how the Popular list is sorted */
+    fun sortPopular(sortBy: SortBy) = viewModel.sortPopular(sortBy)
+
     /**
      * Pick the song in Favorites or Popular named [songName] (a long press on the first, then taps),
      * or unpick it if it's picked
@@ -183,12 +230,14 @@ class TestHomeScreen internal constructor(
     }
 
     /**
-     * Add the picked songs to [playlist] with the add to playlist button
+     * Add the picked songs to [playlist] with the Playlists dialog
      */
     fun addPickedSongsTo(playlist: Playlist) {
-        viewModel.chooseSelectionTargetPlaylist(playlist)
-        viewModel.addSelectedSongsToPlaylist()
+        viewModel.changeSelectedSongsPlaylists(add = listOf(playlist), remove = emptyList())
     }
+
+    /** Make [change] to the picked songs' tags and tap Done */
+    fun changePickedSongsTags(change: TagRepository.Change) = viewModel.changeSelectedSongsTags(change)
 
     /**
      * Add the picked songs to Favorites with the heart button
@@ -210,11 +259,29 @@ class TestHomeScreen internal constructor(
      */
     fun importPlaylistsFrom(file: String) = viewModel.importPlaylists(file)
 
+    /** Pick [folder] (see [FakeDocuments]) with Import a folder of tabs, which looks for tab files in it */
+    fun pickFolderToImport(folder: String) = viewModel.scanFolder(folder)
+
+    /** Tap Import on what [pickFolderToImport] found */
+    fun confirmFolderImport() = viewModel.importFolder()
+
+    /** Tap Stop while a folder is imported */
+    fun stopFolderImport() = viewModel.cancelFolderImport()
+
+    /** Close the dialog about importing a folder */
+    fun closeFolderImport() = viewModel.onFolderImportClosed()
+
+    /** Answer the question whether to restore the settings in the backup being imported */
+    fun answerRestoreSettings(restore: Boolean) = viewModel.confirmImport(restore)
+
+    /** Close the question whether to restore the settings in the backup being imported, without an answer */
+    fun cancelImport() = viewModel.cancelImport()
+
     /**
-     * Export the playlists to a new file named [file], as from the settings menu, and return its name
+     * Export the playlists, and the settings if [includeSettings], to a new file named [file], as from the settings menu, and return its name
      */
-    fun exportPlaylists(file: String = "Tabs Lite backup.json"): String {
-        viewModel.exportPlaylists(documents.create(file))
+    fun exportPlaylists(file: String = "Tabs Lite backup.json", includeSettings: Boolean = false): String {
+        viewModel.exportPlaylists(documents.create(file), includeSettings)
         return file
     }
 
@@ -230,6 +297,8 @@ class TestHomeScreen internal constructor(
 class TestPlaylistScreen internal constructor(
     /** The screen's ViewModel */
     private val viewModel: PlaylistViewModel,
+    /** The device's files, for exporting the playlist */
+    private val documents: FakeDocuments,
 ) : OpenScreen() {
 
     /**
@@ -243,6 +312,21 @@ class TestPlaylistScreen internal constructor(
     val statesShown: List<PlaylistUiState> get() = everyStateShown(state)
 
     override val stateFlows: List<StateFlow<*>> = listOf(state)
+
+    /** Pick how the songs are sorted, above them */
+    fun sort(sortBy: SortBy) = viewModel.sort(sortBy)
+
+    /** Tap Filter above the songs */
+    fun openFilter() = viewModel.openFilter()
+
+    /** Tap Back in the field that finds songs */
+    fun closeFilter() = viewModel.closeFilter()
+
+    /** Type [text] in the field that finds songs */
+    fun setFilterText(text: String) = viewModel.setFilterText(text)
+
+    /** Tap [value] in the filter row, or its chip */
+    fun toggleFilter(value: FilterValue) = viewModel.toggleFilter(value)
 
     /**
      * Drag the song at [fromIndex] to [toIndex]
@@ -278,6 +362,18 @@ class TestPlaylistScreen internal constructor(
      * Delete the playlist from the three dot menu, confirming the dialog
      */
     fun delete() = viewModel.playlistDeleted()
+
+    /** Export the playlist's songs as [format] into [folder], which is made if there's none */
+    fun export(format: PlaylistExportFormat, folder: String = "Documents") = viewModel.export(format, documents.addFolder(folder))
+
+    /** Export the list of songs to a new file named [file], and return its name */
+    fun exportSongList(file: String = "Songs.txt"): String {
+        viewModel.export(PlaylistExportFormat.SongList, documents.create(file))
+        return file
+    }
+
+    /** Close the dialog that says how an export went */
+    fun closeExport() = viewModel.onExportClosed()
 
     /**
      * Write [message] in the three dot menu's Send feedback form and tap Send
@@ -335,11 +431,10 @@ class TestPlaylistScreen internal constructor(
     fun clearPickedSongs() = viewModel.clearSongSelection()
 
     /**
-     * Add the picked songs to [playlist] with the add to playlist button
+     * Add the picked songs to [playlist] with the Playlists dialog
      */
     fun addPickedSongsTo(playlist: Playlist) {
-        viewModel.chooseSelectionTargetPlaylist(playlist)
-        viewModel.addSelectedSongsToPlaylist()
+        viewModel.changeSelectedSongsPlaylists(add = listOf(playlist), remove = emptyList())
     }
 
     /**
@@ -353,14 +448,15 @@ class TestPlaylistScreen internal constructor(
     fun removePickedSongs() = viewModel.removeSelectedSongs()
 
     /**
-     * In the add to playlist dialog, create a playlist named [title] to add the picked songs to
+     * In the Playlists dialog, create a playlist named [title] for the picked songs
      */
-    fun createPlaylistForPickedSongs(title: String) = viewModel.createSelectionTargetPlaylist(title, "")
+    fun createPlaylistForPickedSongs(title: String) = viewModel.createPlaylistForSelectedSongs(title, "")
 
-    /**
-     * Confirm the add to playlist dialog with the playlist it has chosen
-     */
-    fun confirmAddPickedSongs() = viewModel.addSelectedSongsToPlaylist()
+    /** Change which playlists the picked songs are in with the Playlists dialog, by the titles to tick and untick */
+    fun changePickedSongsPlaylists(tick: List<String> = emptyList(), untick: List<String> = emptyList()) {
+        val offered = state.value.selection.checklist.playlists
+        viewModel.changeSelectedSongsPlaylists(offered.filter { it.title in tick }, offered.filter { it.title in untick })
+    }
 }
 
 /**
@@ -381,6 +477,35 @@ class TestSearchBar internal constructor(private val searchBar: TabSearchBarView
      * Type [text] into the search bar, replacing what's there
      */
     fun type(text: String) = searchBar.onQueryChange(text)
+
+    /** The user's tags in the row above the keyboard */
+    val tags: StateFlow<SearchTagsUiState> = searchBar.searchTags
+
+    /** Tap Opened or Played in the row above the keyboard */
+    fun tapRecent(recent: Recent) = searchBar.onRecentToggled(recent)
+
+    /** Tap the tag called [name] in the row above the keyboard */
+    fun tapTag(name: String) = searchBar.onTagToggled(tags.value.tags.first { it.tag.name == name }.tag.tagId)
+}
+
+/** The list to change and delete tags in */
+class TestManageTags internal constructor(
+    /** The list's ViewModel */
+    private val viewModel: ManageTagsViewModel,
+) : OpenScreen() {
+    /** What the list shows */
+    val state: StateFlow<ManageTagsUiState> = viewModel.state
+
+    override val stateFlows: List<StateFlow<*>> = listOf(state)
+
+    /** The ID of the tag called [name] */
+    fun idOf(name: String): Int = state.value.tags.first { it.tag.name == name }.tag.tagId
+
+    /** Give the tag called [name] the name [newName] and the [color], or combine them if there's already one of that name */
+    fun update(name: String, newName: String, color: String = state.value.tags.first { it.tag.name == name }.tag.color) = viewModel.update(idOf(name), newName, color)
+
+    /** Delete the tag called [name], confirming it */
+    fun delete(name: String) = viewModel.delete(idOf(name))
 }
 
 /**
@@ -418,6 +543,36 @@ class TestSearchScreen internal constructor(
 
     /** Tap Search all kinds of tab, under the last result */
     fun searchAllTypes() = viewModel.onSearchAllTypes()
+
+    /** Search for [definition] in a saved search's search bar */
+    fun searchFor(definition: SearchDefinition) = viewModel.changeTo(definition)
+
+    /** Tap the X on the Opened or Played chip */
+    fun removeRecent() = viewModel.onRecentRemoved()
+
+    /** Tap Save search, or Save as new, and call it [name] */
+    fun save(name: String) = viewModel.save(name)
+
+    /** Tap Update */
+    fun updateSaved() = viewModel.updateSaved()
+
+    /** Rename the saved search to [name] from its menu */
+    fun rename(name: String) = viewModel.renameSaved(name)
+
+    /** Delete the saved search from its menu, confirming it */
+    fun delete() = viewModel.deleteSaved()
+
+    /** Close the dialog that says what saved searches are */
+    fun closeExplanation() = viewModel.onSavedSearchesExplained()
+
+    /** Long press the song named [name] and tap Remove from history */
+    fun removeFromHistory(name: String) = viewModel.removeFromHistory(state.value.localResults.first { it.tab.songName == name }.tab)
+
+    /** Tap Turn on, above the played songs while the history is off */
+    fun turnHistoryOn() = viewModel.setKeepPlayHistory(true)
+
+    /** Write [message] (and [email]) in the menu's Send feedback form and tap Send */
+    fun sendFeedback(message: String, email: String? = null) = viewModel.sendFeedback(message, email, screenshot = null)
 }
 
 /**
@@ -472,6 +627,9 @@ class TestAccountScreen internal constructor(
      */
     fun dismissError() = viewModel.dismissError()
 
+    /** Write [message] to priority support and tap Send */
+    fun sendFeedback(message: String, email: String? = null) = viewModel.sendFeedback(message, email, screenshot = null)
+
     /**
      * Tap Sign in with Google and pick the account the device offers
      */
@@ -513,6 +671,30 @@ class TestAccountScreen internal constructor(
      * Tap Delete account and confirm
      */
     fun deleteAccount() = viewModel.deleteAccount()
+}
+
+/** The popup that asks to sign in for what was just tapped, or says it needs Pro */
+class TestSignInPrompt internal constructor(
+    /** The popup's ViewModel */
+    private val viewModel: SignInPromptViewModel,
+) : OpenScreen() {
+
+    /** What the popup shows */
+    val state: StateFlow<SignInPromptUiState> = viewModel.state
+
+    override val stateFlows: List<StateFlow<*>> = listOf(state)
+
+    /** Tap Sign in with Google and pick the account the device offers */
+    fun signInWithGoogle() = viewModel.signInWithGoogle(TestUiHost)
+
+    /** Tap Sign in with a passkey and pick the newest one on the device */
+    fun signInWithPasskey() = viewModel.signInWithPasskey(TestUiHost)
+
+    /** Ask for a sign-in link to be emailed to [email] */
+    fun sendEmailLink(email: String) = viewModel.sendEmailLink(email)
+
+    /** Swipe the popup away */
+    fun dismiss() = viewModel.onDismiss()
 }
 
 /** The screen for sponsoring Pro for everyone */
@@ -562,6 +744,15 @@ class TestAdvancedSettingsScreen internal constructor(
      */
     fun chooseAutoscrollMode(mode: AutoscrollMode) = viewModel.setAutoscrollMode(mode)
 
+    /** The popup asking to sign in closes, as it does once the user has or swiped it away */
+    fun signInPromptClosed() = viewModel.onSignInPromptClosed()
+
+    /** Turn remembering which tabs were opened and played on or off */
+    fun setKeepPlayHistory(on: Boolean) = viewModel.setKeepPlayHistory(on)
+
+    /** Forget every tab that was opened and played */
+    fun clearPlayHistory() = viewModel.clearPlayHistory()
+
     /** Turn admin mode on or off */
     fun setAdminMode(on: Boolean) = viewModel.setAdminMode(on)
 
@@ -571,11 +762,11 @@ class TestAdvancedSettingsScreen internal constructor(
     /** Set how opaque the autoscroll button is */
     fun setAutoscrollButtonOpacity(opacity: Float) = viewModel.setAutoscrollButtonOpacity(opacity)
 
-    /** Turn hiding the system bars while autoscrolling on or off */
-    fun setAutoscrollHideSystemBars(hide: Boolean) = viewModel.setAutoscrollHideSystemBars(hide)
+    /** Choose when the system bars are hidden (the real screen only offers [ImmersiveMode.Always] with Pro) */
+    fun setImmersiveMode(mode: ImmersiveMode) = viewModel.setImmersiveMode(mode)
 
     /**
-     * Choose what a page turner or foot pedal press does (the real screen only offers it with Pro)
+     * Choose what a page turner or foot pedal press does (the real screen only offers some modes with Pro)
      */
     fun setPageTurnerMode(mode: PageTurnerMode) = viewModel.setPageTurnerMode(mode)
 
@@ -629,6 +820,9 @@ class TestCreateTabScreen internal constructor(
         viewModel.sectionTextChanged(0, text, TextSelection(text.length), composition = null)
     }
 
+    /** Pick a tab file, which [readFile] reads, with the menu's Import from a file */
+    fun importFile(readFile: suspend () -> String) = viewModel.importFile(readFile)
+
     /**
      * Write [text] in the visual editor, replacing what's there, and leave the cursor at [cursor]
      */
@@ -656,6 +850,15 @@ class TestTunerScreen internal constructor(
      */
     @Suppress("MissingPermission")
     fun startListening() = viewModel.startListening()
+
+    /** Answer the microphone permission's dialog */
+    fun onPermissionResult(granted: Boolean) = viewModel.onPermissionResult(granted)
+
+    /** Tap the chip of the starred [tuning] */
+    fun tapFavorite(tuning: Tuning) = viewModel.selectFavorite(tuning)
+
+    /** Send feedback from the menu */
+    fun sendFeedback(message: String, email: String? = null) = viewModel.sendFeedback(message, email, screenshot = null)
 
     /** Set the reference pitch of A4, in Hz (Pro only) */
     fun setA4(hz: Double) = viewModel.setA4(hz)
@@ -698,6 +901,9 @@ class TestTuningPickerScreen internal constructor(
      */
     fun saveCustomTuning(tuning: Tuning) = viewModel.saveCustomTuning(tuning)
 
+    /** Tap the star beside [tuning] */
+    fun tapStar(tuning: Tuning) = viewModel.toggleFavorite(tuning)
+
     /** Delete the custom [tuning] */
     fun deleteCustomTuning(tuning: Tuning) = viewModel.deleteCustomTuning(tuning)
 
@@ -713,121 +919,34 @@ class TestTabScreen internal constructor(
     internal val viewModel: TabViewModel,
     /** The device's files, for exporting the tab */
     private val documents: FakeDocuments,
-) : OpenScreen() {
+) : OpenScreen(),
+    TabActions by viewModel,
+    TabChordActions by viewModel,
+    TabAutoscrollActions by viewModel,
+    OwnTabActions by viewModel,
+    TabRemoteActions by viewModel {
 
     /** What the screen shows */
     val state: StateFlow<TabUiState> = viewModel.state
 
     override val stateFlows: List<StateFlow<*>> = listOf(state)
 
-    /**
-     * Tap the heart, adding this tab to Favorites (or removing it if it's already there)
-     */
-    fun tapFavorite() = viewModel.onFavoriteButtonClick()
-
-    /**
-     * Tap one of the "Your rating" stars
-     */
-    fun rate(stars: Int) = viewModel.onRate(stars)
-
-    /** The card with the moderators' answer appears, as it does as soon as the state has one */
-    fun seeReviewCard() = viewModel.onReviewCardShown()
-
-    /** Tap Close on the card about an approval */
-    fun closeReviewCard() = viewModel.onDismissReviewCard()
-
-    /** Tap Keep private on the card about a declined tab */
-    fun keepPrivate() = viewModel.onCancelReview()
-
-    /** Tap Discard fix on the card about a declined fix, and confirm it */
-    fun discardFix() = viewModel.onDiscardDeclinedFix()
+    /** The popup asking to sign in closes, as it does once the user has or swiped it away */
+    fun signInPromptClosed() = viewModel.onSignInPromptClosed()
 
     /** Show the store's review sheet the state asked for, as the screen does */
     fun showReviewSheet() = viewModel.onReviewAsked()
 
-    /**
-     * Write [text] in the note dialog and tap Save (an empty note deletes it)
-     */
-    fun saveNote(text: String) = viewModel.onSaveNote(text)
-
-    /**
-     * Tap Try again where the note that didn't load would be
-     */
-    fun retryNote() = viewModel.onRetryNote()
+    /** Tap Save only on this device in the popup that asks to sign in for the note */
+    fun saveNotesOnDevice() = viewModel.onSaveNotesOnDevice()
 
     /**
      * Tap Send feedback in the three-dot menu, write [message] and tap Send
      */
     fun reportProblem(message: String, email: String? = null) = viewModel.sendFeedback(message, email, screenshot = null)
 
-    /**
-     * Tap Reload in the three-dot menu, loading the tab from the internet again
-     */
-    fun reload() = viewModel.onReload()
-
-    /**
-     * Open the version menu
-     */
-    fun openVersions() = viewModel.onVersionsOpened()
-
-    /**
-     * Pick which instrument chord diagrams are shown for
-     */
-    fun chooseInstrument(instrument: Instrument) = viewModel.onInstrumentSelected(instrument)
-
-    /** Make the pinned chords [columns] chords wide in landscape */
-    fun makePinnedChordsWide(columns: Int) = viewModel.onPinnedChordColumnsChange(columns)
-
-    /** Make the pinned chords [rows] rows tall in portrait */
-    fun makePinnedChordsTall(rows: Int) = viewModel.onPinnedChordRowsChange(rows)
-
-    /**
-     * Tap the pin button, with the screen in [landscape] or portrait
-     */
-    fun pinChords(pinned: Boolean, landscape: Boolean) = viewModel.onChordsPinnedToggled(pinned, landscape)
-
-    /**
-     * Stop showing the tab on the TV (the Stop button of the remote)
-     */
-    fun stopCasting() = viewModel.onCastStop()
-
-    /** Transpose the tab on the TV by [halfSteps] with the remote */
-    fun remoteTranspose(halfSteps: Int) = viewModel.onCastTranspose(halfSteps)
-
-    /** Pick how far the TV simplifies chords with the remote's menu; the last level shows them as written */
-    fun remoteSimplifyLevel(level: Int) = viewModel.onCastSimplifyLevel(level)
-
-    /** Start or stop the TV's autoscroll with the remote */
-    fun remotePlayPause(running: Boolean) = viewModel.onCastAutoscroll(running)
-
-    /** Pick timed autoscroll on the TV or Smart Scroll on the phone with the remote's chip */
-    fun remoteAutoscrollMode(mode: AutoscrollMode) = viewModel.onCastAutoscrollModeChange(mode)
-
-    /** Scroll the tab on the TV a page down ([forward]) or up with the remote */
-    fun remotePage(forward: Boolean) = viewModel.onCastScrollPage(forward)
-
     /** Scroll the phone's tab by hand to the content [position], [percent] (0..1) of the way through, which the TV follows */
     fun remoteScrolledTo(position: Float, percent: Float) = viewModel.onCastScrolledTo(position, percent)
-
-    /**
-     * Pick which tuning chord diagrams are shown in (this also picks its instrument)
-     */
-    fun chooseTuning(tuning: ChordTuning) = viewModel.onTuningSelected(tuning)
-
-    /**
-     * Transpose the tab up a half step
-     */
-    fun transposeUp() = viewModel.onTransposeUpClick()
-
-    /**
-     * Tap the button that transposes down a half step
-     */
-    fun transposeDown() = viewModel.onTransposeDownClick()
-
-    /**
-     * Tap the button that transposes back to the original key
-     */
-    fun resetTranspose() = viewModel.onTransposeResetClick()
 
     /**
      * Check or uncheck "Use flats" in the three-dot menu
@@ -841,36 +960,11 @@ class TestTabScreen internal constructor(
     fun tapChord(chord: String) =
         viewModel.onChordClick(chord, state.value.content.flatMap { it.content.chords }.firstOrNull { it.chord == chord }?.original)
 
-    /** Switch the open chord's shapes to the chord the tab has, or back to the simplified one */
-    fun showOriginalChord(showOriginal: Boolean) = viewModel.onChordDetailsOriginalChange(showOriginal)
-
-    /** Close the chord's shapes */
-    fun closeChord() = viewModel.onChordDetailsDismiss()
-
-    /**
-     * Tap Simplify, which opens the simplify chords sheet
-     */
-    fun openSimplify() = viewModel.onSimplifyOpened()
-
-    /**
-     * Move the simplify chords slider to [level], from 0 (majors only) to 4 (every chord as written)
-     */
-    fun setSimplifyLevel(level: Int) = viewModel.onSimplifyLevelChange(level)
-
-    /**
-     * Flip the Customize switch in the simplify chords sheet
-     */
-    fun setCustomizeSimplify(customize: Boolean) = viewModel.onSimplifyCustomizeToggled(customize)
-
-    /**
-     * Tap a chord kind's chip in the simplify chords sheet's Customize section
-     */
-    fun keepChordQuality(quality: ChordQuality, keep: Boolean) = viewModel.onSimplifyQualityToggled(quality, keep)
-
-    /**
-     * Press the autoscroll play/pause button
-     */
-    fun tapAutoscroll() = viewModel.onAutoscrollButtonClick()
+    /** Press a Bluetooth pedal without Pro */
+    fun pressPageTurnerWithoutPro() {
+        check(state.value.pageTurnerNeedsPro) { "The press would do nothing, or turn the page" }
+        viewModel.onPageTurnerNeedsPro()
+    }
 
     /** Press a volume key while autoscroll runs, and let it go */
     fun pressVolumeKey(up: Boolean) {
@@ -901,19 +995,8 @@ class TestTabScreen internal constructor(
      */
     fun comeToFront() = viewModel.onScreenShown()
 
-    /** Tap Try again on the remote */
-    fun retryCast() = viewModel.onCastRetry()
-
-    /** Set the TV's autoscroll speed with the remote, from 0 (slowest) to 1 (fastest) */
-    fun remoteSpeed(speed: Float) = viewModel.onCastAutoscrollSpeed(speed)
-
     /** On a TV: what a phone asked for */
     fun phoneSends(command: CastCommand) = viewModel.onRemoteCommand(command)
-
-    /**
-     * Pick timed autoscroll or chord following with the toggle by the autoscroll button
-     */
-    fun chooseAutoscrollMode(mode: AutoscrollMode) = viewModel.onAutoscrollModeChange(mode)
 
     /**
      * Answer the request for the microphone
@@ -931,43 +1014,13 @@ class TestTabScreen internal constructor(
     fun stopListening() = viewModel.stopListening()
 
     /**
-     * Tell chord following which chord the player is at, as the screen does after scrolling by hand
-     */
-    fun setFollowPosition(eventIndex: Int) = viewModel.onFollowPositionSet(eventIndex)
-
-    /**
      * Tap the chord at [eventIndex] while following chords, or the line near it if not [exact], as the tab does
      */
     fun tapFollowedChord(eventIndex: Int, exact: Boolean = true) =
         viewModel.onFollowPositionTapped(eventIndex, if (exact) SeekPrecision.Exact else SeekPrecision.Near)
 
     /**
-     * Dismiss the message the screen is showing, as the snackbar does once it's gone
-     */
-    fun dismissMessage() = viewModel.onUserMessageShown()
-
-    /**
-     * Tap the button on the message shown, as for the Calibrate button when chord following isn't working well
-     */
-    fun tapMessageAction(action: UserMessage.Action) = viewModel.onUserMessageAction(action)
-
-    /**
-     * While calibrating chord following, tap Next chord
-     */
-    fun nextChordWhileCalibrating() = viewModel.onCalibrationNext()
-
-    /**
-     * While calibrating chord following, tap Done
-     */
-    fun finishCalibrating() = viewModel.onCalibrationDone()
-
-    /**
-     * While calibrating chord following, tap Cancel
-     */
-    fun cancelCalibrating() = viewModel.onCalibrationCancel()
-
-    /**
-     * Export the tab in [format] to a new file named [file], as from the menu's Import / export, and return its name
+     * Export the tab in [format] to a new file named [file], as from the menu's Export, and return its name
      */
     fun export(format: TabFileFormat, file: String = "tab.${format.name.lowercase()}"): String {
         viewModel.onExport(format, documents.create(file))
@@ -975,31 +1028,20 @@ class TestTabScreen internal constructor(
     }
 
     /**
-     * Add this tab to [playlist] with the Add to playlist dialog
+     * Add this tab to [playlist] with the Playlists dialog
      */
     fun addToPlaylist(playlist: Playlist) {
-        viewModel.onAddPlaylistDialogPlaylistSelected(playlist)
-        viewModel.onAddToPlaylist()
+        viewModel.onPlaylistsChanged(add = listOf(playlist), remove = emptyList())
+    }
+
+    /** Change which playlists this tab is in with the Playlists dialog, by the titles to tick and untick */
+    fun changePlaylists(tick: List<String> = emptyList(), untick: List<String> = emptyList()) {
+        val offered = state.value.playlistChecklist.playlists
+        viewModel.onPlaylistsChanged(offered.filter { it.title in tick }, offered.filter { it.title in untick })
     }
 
     /** Switch to the playlist entry [TabUiState.openPlaylistEntry], as the screen does once a tab was added to a playlist */
     fun openedAsPlaylistEntry() = viewModel.onPlaylistEntryOpened()
-
-    /**
-     * Tap Submit for review on the user's own private tab, and confirm
-     */
-    fun submitForReview() = viewModel.onSubmitForReview()
-
-    /** Tap Publish on an admin's own tab, and confirm */
-    fun publish() = viewModel.onPublish()
-
-    /** Delete the user's own private tab, here and on the server */
-    fun deleteTab() = viewModel.onDeleteTab()
-
-    /**
-     * Tap Cancel review on the user's own tab that's waiting for review
-     */
-    fun cancelReview() = viewModel.onCancelReview()
 }
 
 /**
@@ -1016,6 +1058,24 @@ class TestSharedPlaylistScreen internal constructor(
     val state: StateFlow<SharedPlaylistUiState> = viewModel.state
 
     override val stateFlows: List<StateFlow<*>> = listOf(state)
+
+    /** Pick how to sort the songs */
+    fun sort(sortBy: SortBy) = viewModel.sort(sortBy)
+
+    /** Tap Filter */
+    fun openFilter() = viewModel.openFilter()
+
+    /** Go back from the filter */
+    fun closeFilter() = viewModel.closeFilter()
+
+    /** Type [text] in the field that finds songs, replacing what's there */
+    fun setFilterText(text: String) = viewModel.setFilterText(text)
+
+    /** Pick [value] to filter by, or unpick it */
+    fun toggleFilter(value: FilterValue) = viewModel.toggleFilter(value)
+
+    /** Tap More filters, or Try again after the songs couldn't be downloaded */
+    fun downloadDetails() = viewModel.downloadDetails()
 
     /**
      * Tap Save a copy. The screen then opens the playlist in [SharedPlaylistUiState.savedCopyPlaylistId].
@@ -1114,4 +1174,24 @@ fun TestApp.playlistOf(title: String, vararg songs: String): Int {
         settle()
     }
     return playlist.playlistId
+}
+
+/** The list of drafts */
+class TestDraftsScreen internal constructor(
+    /** The screen's ViewModel */
+    private val viewModel: DraftsViewModel,
+) : OpenScreen() {
+    /** What the screen shows */
+    val state: StateFlow<DraftsUiState> = viewModel.state
+
+    override val stateFlows: List<StateFlow<*>> = listOf(state)
+
+    /** Delete [draft] with the button on its row */
+    fun delete(draft: DraftSummary) = viewModel.delete(draft.editor)
+
+    /** Tap Undo on the message that a draft was deleted, which goes away */
+    fun undo() {
+        viewModel.onUserMessageAction(UserMessage.Action.UndoDelete)
+        viewModel.onUserMessageShown()
+    }
 }

@@ -213,10 +213,10 @@ class OwnFixTest {
         assertEquals(OwnFixStatus.Declined, shown.ownFix)
         assertEquals(ReviewOutcome.FixDeclined, shown.reviewCard?.outcome)
         assertEquals("Please say why.", shown.reviewCard?.reason)
-        screen.seeReviewCard()
+        screen.onReviewCardShown()
         assertEquals(FIXED, newTabScreen(tab.tabId).state.shown().tab?.content)
 
-        screen.discardFix()
+        screen.onDiscardDeclinedFix()
         assertEquals(PUBLISHED, screen.state.shown().tab?.content)
         assertNull(screen.state.shown().ownFix)
     }
@@ -232,9 +232,9 @@ class OwnFixTest {
         val fix = newSuggestFix(tab.songId, tab.tabId)
         assertEquals("Please submit this as a new version.", fix.state.shown().declinedReason)
         fix.makeNewVersion()
-        fix.state.shown()
+        val draft = fix.state.shown().newVersionOf?.draft
 
-        val version = newCreateTab(tab.songId, startingTabId = tab.tabId).state.shown()
+        val version = newCreateTab(tab.songId, startingTabId = tab.tabId, draft = draft).state.shown()
         assertEquals(FIXED, version.content)
         assertFalse(version.keepPrivate)
         assertNull(version.declinedReason)
@@ -251,7 +251,7 @@ class OwnFixTest {
         backend.answerFix(tab.tabId, uid = "alice")
 
         val screen = newTabScreen(tab.tabId)
-        screen.seeReviewCard()
+        screen.onReviewCardShown()
         assertEquals(FIXED, screen.state.shown().tab?.content)
         assertNull(screen.state.shown().ownFix)
 

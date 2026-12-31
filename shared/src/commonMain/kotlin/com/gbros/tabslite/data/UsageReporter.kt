@@ -4,6 +4,7 @@ import com.gbros.tabslite.AppPlatform
 import com.gbros.tabslite.data.chord.ChordTuning
 import com.gbros.tabslite.utilities.AppLog
 import com.gbros.tabslite.utilities.ErrorReports
+import com.gbros.tabslite.data.search.isUntouchedDefault
 import com.gbros.tabslite.utilities.TAG
 import com.gbros.tabslite.utilities.UsageMetrics
 import kotlinx.coroutines.CancellationException
@@ -67,6 +68,9 @@ class UsageReporter(
         UsageMetrics.libraryStat("playlist_tabs", userPlaylists.sumOf { it.tabCount })
         UsageMetrics.libraryStat("favorites", playlists.firstOrNull { it.isFavorites }?.tabCount ?: 0)
         UsageMetrics.libraryStat("downloaded_tabs", dataAccess().countDownloadedTabs())
+        UsageMetrics.libraryStat("tags", dataAccess().getTags().size)
+        UsageMetrics.libraryStat("tagged_tabs", dataAccess().countTabsWithTags())
+        UsageMetrics.libraryStat("saved_searches", dataAccess().getSavedSearches().count { !it.isUntouchedDefault })
         // one sample per playlist, for the average size; a few people have hundreds
         for (playlist in playlists.sortedByDescending { it.isFavorites }.take(MAX_REPORTED_PLAYLISTS)) {
             // Favorites comes with a description of its own
@@ -84,6 +88,10 @@ class UsageReporter(
             "pro" to pro,
             "setting.theme" to settings.appTheme.name,
             "setting.font_style" to settings.fontStyle.name,
+            "setting.song_columns" to settings.songColumns.name,
+            "setting.compact_spacing" to settings.compactSpacing,
+            "setting.fit_song_on_page" to settings.fitSongOnPage,
+            "setting.tab_view_mode" to settings.tabViewMode.name,
             "setting.instrument" to settings.instrument.name,
             "setting.chord_notation" to settings.chordNotation.name,
             "setting.use_flats" to settings.useFlats,
@@ -94,8 +102,9 @@ class UsageReporter(
             "setting.autoscroll_mode" to settings.autoscrollMode.name,
             "setting.autoscroll_speed" to settings.autoscrollSpeed.roundToStep(0.05f),
             "setting.autoscroll_button_opacity" to settings.autoscrollButtonOpacity.roundToStep(0.1f),
-            "setting.autoscroll_hide_system_bars" to settings.autoscrollHideSystemBars,
+            "setting.immersive_mode" to settings.immersiveMode.name,
             "setting.volume_keys_set_speed" to settings.volumeKeysSetSpeed,
+            "setting.keep_play_history" to settings.keepPlayHistory,
             "setting.chord_simplify_level" to settings.chordSimplifyLevel,
             "setting.chord_simplify_custom" to settings.chordSimplifyCustom,
             "setting.chord_tuning_changed" to settings.chordTunings.any { (instrument, notes) -> notes != ChordTuning.standard(instrument)?.notes },

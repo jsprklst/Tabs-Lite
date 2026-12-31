@@ -7,9 +7,14 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RewriteQueriesToDropUnusedColumns
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import com.gbros.tabslite.data.chord.ChordVariation
 import com.gbros.tabslite.data.chord.Instrument
+import com.gbros.tabslite.data.history.Play
+import com.gbros.tabslite.data.note.DeviceNote
+import com.gbros.tabslite.data.history.RecentTab
+import com.gbros.tabslite.data.history.TabPlays
 import com.gbros.tabslite.data.playlist.BrokenLinkedListException
 import com.gbros.tabslite.data.playlist.PlaylistEntry
 import com.gbros.tabslite.data.playlist.PlaylistEntryWithTab
@@ -25,12 +30,26 @@ import com.gbros.tabslite.data.playlist.Playlist.Companion.FIRST_USER_PLAYLIST_I
 import com.gbros.tabslite.data.playlist.Playlist.Companion.TOP_TABS_PLAYLIST_ID
 import com.gbros.tabslite.data.sync.PlaylistSync
 import com.gbros.tabslite.data.sync.RemotePlaylists
+import com.gbros.tabslite.data.sync.RemoteSavedSearches
+import com.gbros.tabslite.data.sync.RemoteTags
 import com.gbros.tabslite.data.sync.SavedSyncState
+import com.gbros.tabslite.data.sync.SavedSearchSyncState
+import com.gbros.tabslite.data.sync.SavedTagSyncState
+import com.gbros.tabslite.data.sync.SearchSyncState
+import com.gbros.tabslite.data.sync.StoredSavedSyncState
+import com.gbros.tabslite.data.sync.StoredSyncState
 import com.gbros.tabslite.data.sync.SyncState
+import com.gbros.tabslite.data.sync.TagSyncState
+import com.gbros.tabslite.data.tab.DraftSummary
 import com.gbros.tabslite.data.tab.ReviewResponse
 import com.gbros.tabslite.data.tab.SuggestedFix
 import com.gbros.tabslite.data.tab.Tab
 import com.gbros.tabslite.data.tab.TabDraft
+import com.gbros.tabslite.data.search.SavedSearch
+import com.gbros.tabslite.data.tag.SongTag
+import com.gbros.tabslite.data.tag.TagColor
+import com.gbros.tabslite.data.tag.TagRepository
+import com.gbros.tabslite.data.tag.TaggedTab
 import com.gbros.tabslite.data.tab.TabName
 import com.gbros.tabslite.data.tab.TabSettings
 import com.gbros.tabslite.data.tab.TabWithTranspose
@@ -72,9 +91,12 @@ interface DataAccess {
     @Query("SELECT tabs.*, playlist_entry.* FROM tabs INNER JOIN playlist_entry ON tabs.id = playlist_entry.tab_id WHERE playlist_entry.entry_id = :playlistEntryId")
     fun observePlaylistTab(playlistEntryId: Int): Flow<PlaylistTab?>
 
-    /** IDs of the tabs in playlists that aren't stored or have no content yet */
-    @Query("SELECT DISTINCT tab_id FROM playlist_entry LEFT JOIN tabs ON tabs.id = playlist_entry.tab_id WHERE tabs.content is NULL OR tabs.content is '' ORDER BY playlist_entry.playlist_id DESC, playlist_entry.entry_id ASC")
-    fun observeEmptyPlaylistTabIds(): Flow<List<String>>
+    /** IDs of the tabs in playlists or with a tag that aren't stored or have no content yet, tabs in playlists first */
+    @Query(
+        "SELECT DISTINCT saved.tab_id FROM (SELECT tab_id, playlist_id, entry_id FROM playlist_entry UNION ALL SELECT tab_id, -10, 0 FROM tab_tag) AS saved " +
+            "LEFT JOIN tabs ON tabs.id = saved.tab_id WHERE tabs.content is NULL OR tabs.content is '' ORDER BY saved.playlist_id DESC, saved.entry_id ASC"
+    )
+    fun observeEmptySavedTabIds(): Flow<List<String>>
 
     /** In no particular order, each with its tab if it's stored (null until it is) */
     @Transaction
@@ -87,12 +109,12 @@ interface DataAccess {
 
     /**
      * Leaves out pending, private, declined, deleted and taken-down tabs (which only their link opens, if anything)
-     * unless they're [includeTabId], written by [viewerUid] or in a playlist. Downloaded pending tabs with no author are
+     * unless they're [includeTabId], written by [viewerUid], in a playlist or tagged. Downloaded pending tabs with no author are
      * listed too: the user may have submitted them from version 4.2.0 or older, which had no accounts.
      */
     @Query(
         "SELECT * FROM tabs WHERE song_id = :songId AND (status NOT IN ('${Tab.STATUS_PENDING}', '${Tab.STATUS_PRIVATE}', '${Tab.STATUS_TAKEDOWN}', '${Tab.STATUS_REJECTED}', '${Tab.STATUS_GONE}') OR id = :includeTabId " +
-            "OR contributor_user_id = :viewerUid OR id IN (SELECT tab_id FROM playlist_entry) " +
+            "OR contributor_user_id = :viewerUid OR id IN (SELECT tab_id FROM playlist_entry) OR id IN (SELECT tab_id FROM tab_tag) " +
             "OR (status = '${Tab.STATUS_PENDING}' AND contributor_user_id = '${Tab.NO_AUTHOR}' AND content != ''))"
     )
     fun getTabsBySongId(songId: String, includeTabId: String? = null, viewerUid: String? = null): Flow<List<Tab>>
@@ -123,10 +145,10 @@ interface DataAccess {
      * ones with no author, since the user may have submitted them from version 4.2.0 or older, which had no accounts.
      */
     @Query(
-        "UPDATE tabs SET content = '' WHERE content != '' AND id NOT IN (SELECT tab_id FROM playlist_entry) AND id NOT IN (:keepTabIds) " +
+        "UPDATE tabs SET content = '' WHERE content != '' AND id NOT IN (SELECT tab_id FROM playlist_entry) AND id NOT IN (SELECT tab_id FROM tab_tag) AND id NOT IN (:keepTabIds) " +
             "AND status NOT IN ('${Tab.STATUS_REJECTED}', '${Tab.STATUS_GONE}', '${Tab.STATUS_PENDING}', '${Tab.STATUS_PRIVATE}')"
     )
-    suspend fun clearContentOfTabsNotInPlaylists(keepTabIds: List<String>): Int
+    suspend fun clearContentOfUnsavedTabs(keepTabIds: List<String>): Int
 
     /**
      * SQLite takes a row's other columns from the row with the maximum when a query has a single
@@ -140,6 +162,14 @@ interface DataAccess {
             "WHERE content != '' AND (tabs.id = :query OR song_name LIKE '%' || :query || '%' OR artist_name LIKE '%' || :query || '%') " +
             "GROUP BY song_id ORDER BY song_rank DESC LIMIT 7")
     fun findMatchingSongs(query: String): Flow<List<TabSuggestion>>
+
+    /** The artists of the downloaded songs, the one with the most voted song first */
+    @Query("SELECT artist_name FROM tabs WHERE content != '' GROUP BY artist_name ORDER BY MAX(votes) DESC LIMIT 1000")
+    fun observeArtistNames(): Flow<List<String>>
+
+    /** The titles of the downloaded songs, the most voted first */
+    @Query("SELECT song_name FROM tabs WHERE content != '' GROUP BY song_name ORDER BY MAX(votes) DESC LIMIT 1000")
+    fun observeSongNames(): Flow<List<String>>
 
     /** Not Favorites or Popular */
     @Query("SELECT * FROM playlist WHERE id >= $FIRST_USER_PLAYLIST_ID")
@@ -294,13 +324,175 @@ interface DataAccess {
     @Query("DELETE FROM tabs WHERE id = :tabId")
     suspend fun deleteTabRow(tabId: String)
 
-    /** Removes the tab from every playlist (Favorites and Popular included), relinking them, and deletes the stored tab */
+    /** Removes the tab from every playlist (Favorites and Popular included), relinking them, and from its tags, and deletes the stored tab */
     @Transaction
     suspend fun deleteTab(tabId: String) {
         for (entryId in getEntryIdsOfTabInAllPlaylists(tabId)) {
             unlinkAndDelete(getEntryById(entryId) ?: continue)
         }
+        removeAllTagsFromTab(tabId)
         deleteTabRow(tabId)
+    }
+
+    /** Every saved search, in no particular order */
+    @Query("SELECT * FROM saved_search")
+    fun observeSavedSearches(): Flow<List<SavedSearch>>
+
+    /** Every saved search, first saved first */
+    @Query("SELECT * FROM saved_search ORDER BY date_created, id")
+    suspend fun getSavedSearches(): List<SavedSearch>
+
+    /** The saved search with [id], or null if there's none */
+    @Query("SELECT * FROM saved_search WHERE id = :id")
+    suspend fun findSavedSearch(id: Int): SavedSearch?
+
+    /** How many saved searches there are */
+    @Query("SELECT COUNT(*) FROM saved_search")
+    suspend fun countSavedSearches(): Int
+
+    /** Stores [search] and returns its ID; throws if its sync ID is taken */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(search: SavedSearch): Long
+
+    /** Stores [search], unless there's one with its ID or sync ID */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfNew(search: SavedSearch)
+
+    /** Stores the changed [search] in place of the one with its ID */
+    @Update
+    suspend fun update(search: SavedSearch)
+
+    /** Deletes the saved search with [id] */
+    @Query("DELETE FROM saved_search WHERE id = :id")
+    suspend fun deleteSavedSearch(id: Int)
+
+    /** Every tag, in no particular order */
+    @Query("SELECT * FROM tag")
+    fun observeTags(): Flow<List<SongTag>>
+
+    /** Every tag, in no particular order */
+    @Query("SELECT * FROM tag")
+    suspend fun getTags(): List<SongTag>
+
+    /** The tag with [tagId], or null if there's none */
+    @Query("SELECT * FROM tag WHERE id = :tagId")
+    suspend fun findTag(tagId: Int): SongTag?
+
+    /** Every song's tags */
+    @Query("SELECT * FROM tab_tag")
+    fun observeTaggedTabs(): Flow<List<TaggedTab>>
+
+    /** Every song's tags, first tagged first */
+    @Query("SELECT * FROM tab_tag ORDER BY date_added, tab_id")
+    suspend fun getTaggedTabs(): List<TaggedTab>
+
+    /** The IDs of the tab's tags */
+    @Query("SELECT tag_id FROM tab_tag WHERE tab_id = :tabId")
+    fun observeTagIdsOfTab(tabId: String): Flow<List<Int>>
+
+    /** The stored tabs that have a tag, each once */
+    @Query("SELECT * FROM tabs WHERE id IN (SELECT tab_id FROM tab_tag)")
+    fun observeTabsWithTags(): Flow<List<Tab>>
+
+    /** Stores [tag] and returns its ID; throws if its sync ID is taken */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(tag: SongTag): Long
+
+    /** Tags songs, leaving the ones that already have the tag as they are */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTaggedTabs(tagged: List<TaggedTab>)
+
+    /** How many songs have the tag */
+    @Query("SELECT COUNT(*) FROM tab_tag WHERE tag_id = :tagId")
+    suspend fun countTabsWithTag(tagId: Int): Int
+
+    /** How many tabs have any tag */
+    @Query("SELECT COUNT(DISTINCT tab_id) FROM tab_tag")
+    suspend fun countTabsWithTags(): Int
+
+    /** Removes the tag from the tab */
+    @Query("DELETE FROM tab_tag WHERE tag_id = :tagId AND tab_id = :tabId")
+    suspend fun removeTagFromTab(tagId: Int, tabId: String)
+
+    /** Removes every tag from the tab */
+    @Query("DELETE FROM tab_tag WHERE tab_id = :tabId")
+    suspend fun removeAllTagsFromTab(tabId: String)
+
+    /** Changes the tag's name and color; [updateOrMergeTag] checks that no other tag has the name */
+    @Query("UPDATE tag SET name = :name, color = :color WHERE id = :tagId")
+    suspend fun setTag(tagId: Int, name: String, color: String)
+
+    /** Deletes only the tag's own row; [deleteTag] also takes it off its songs */
+    @Query("DELETE FROM tag WHERE id = :tagId")
+    suspend fun deleteTagRow(tagId: Int)
+
+    /** Takes the tag off every song */
+    @Query("DELETE FROM tab_tag WHERE tag_id = :tagId")
+    suspend fun removeTagFromAllTabs(tagId: Int)
+
+    /** Gives the songs with the tag [fromTagId] the tag [toTagId] too */
+    @Query("INSERT OR IGNORE INTO tab_tag (tag_id, tab_id, date_added) SELECT :toTagId, tab_id, date_added FROM tab_tag WHERE tag_id = :fromTagId")
+    suspend fun copyTaggedTabs(fromTagId: Int, toTagId: Int)
+
+    /** Deletes a tag and takes it off its songs */
+    @Transaction
+    suspend fun deleteTag(tagId: Int) {
+        removeTagFromAllTabs(tagId)
+        deleteTagRow(tagId)
+    }
+
+    /** The tag whose name has the same [SongTag.key] as [name], or null if there's none; [exceptTagId] doesn't count */
+    suspend fun findTagByName(name: String, exceptTagId: Int? = null): SongTag? {
+        // SQLite can't compare without accents
+        val key = SongTag.key(name)
+        return getTags().firstOrNull { it.tagId != exceptTagId && SongTag.key(it.name) == key }
+    }
+
+    /** Has the saved searches that look for the tag with the sync ID [oldSyncId] look for [newSyncId] instead */
+    @Transaction
+    suspend fun replaceTagInSavedSearches(oldSyncId: String, newSyncId: String) {
+        for (search in getSavedSearches()) {
+            if (oldSyncId in search.tags) update(search.copy(tags = search.tags.map { if (it == oldSyncId) newSyncId else it }.distinct()))
+        }
+    }
+
+    /** Gives the tag the [name] and [color], or moves its songs and saved searches to the other tag of that name if there is one; does nothing if it was deleted */
+    @Transaction
+    suspend fun updateOrMergeTag(tagId: Int, name: String, color: String) {
+        val tag = findTag(tagId) ?: return
+        val existing = findTagByName(name, exceptTagId = tagId)
+        if (existing == null) {
+            setTag(tagId, name, color)
+        } else {
+            replaceTagInSavedSearches(tag.syncId, existing.syncId)
+            copyTaggedTabs(tagId, existing.tagId)
+            deleteTag(tagId)
+        }
+    }
+
+    /**
+     * Adds the tags [add] and [create] (made if there's none of that name) to the tabs, and removes the tags
+     * [remove]. Returns false if some were left out as there are too many tags, or too many songs with one.
+     */
+    @Transaction
+    suspend fun changeTags(tabIds: List<String>, add: Set<Int>, remove: Set<Int>, create: List<TagRepository.NewTag>, now: Long): Boolean {
+        for (tagId in remove) for (tabId in tabIds) removeTagFromTab(tagId, tabId)
+        var hadRoom = true
+        val tagIds = add.filterTo(LinkedHashSet()) { findTag(it) != null } // it may have been deleted meanwhile
+        for ((name, color) in create) {
+            val existing = findTagByName(name)
+            when {
+                existing != null -> tagIds += existing.tagId
+                getTags().size >= SongTag.MAX_TAGS -> hadRoom = false
+                else -> tagIds += insert(SongTag(name = name, color = color ?: TagColor.suggest(getTags().map { it.color }), dateCreated = now)).toInt()
+            }
+        }
+        for (tagId in tagIds) {
+            val room = SongTag.MAX_SONGS - countTabsWithTag(tagId)
+            if (tabIds.size > room) hadRoom = false
+            insertTaggedTabs(tabIds.take(room.coerceAtLeast(0)).map { TaggedTab(tagId, it, now) })
+        }
+        return hadRoom
     }
 
     /** [entry] must have its current links */
@@ -326,6 +518,11 @@ interface DataAccess {
         setModified(playlistId)
         return true
     }
+
+    /** Adds the tab to the end of the playlist as [appendToPlaylist] does, unless it's already in it; returns whether it was added */
+    @Transaction
+    suspend fun appendToPlaylistIfMissing(playlistId: Int, tabId: String, transpose: Int): Boolean =
+        getEntryIdsOfTab(playlistId, tabId).isEmpty() && appendToPlaylist(playlistId, tabId, transpose)
 
     /** Stores the new [playlist] with [tabs] (tab ID and transposition) appended, in one transaction; returns its ID */
     @Transaction
@@ -366,6 +563,14 @@ interface DataAccess {
     )
     fun observeSavedTabsOfSong(songId: String): Flow<List<SavedTab>>
 
+    /** The IDs of the user's own playlists the tab is in, each once */
+    @Query("SELECT DISTINCT playlist_id FROM playlist_entry WHERE tab_id = :tabId AND playlist_id >= $FIRST_USER_PLAYLIST_ID")
+    fun observeUserPlaylistIdsOfTab(tabId: String): Flow<List<Int>>
+
+    /** Every tab in the user's own playlists, once for each playlist it's in */
+    @Query("SELECT DISTINCT tab_id, playlist_id FROM playlist_entry WHERE playlist_id >= $FIRST_USER_PLAYLIST_ID")
+    fun observeTabsInUserPlaylists(): Flow<List<SavedTab>>
+
     /** Whether the tab is in Favorites */
     @Query("SELECT EXISTS(SELECT * FROM playlist_entry WHERE playlist_id = $FAVORITES_PLAYLIST_ID AND tab_id = :tabId)")
     suspend fun tabExistsInFavorites(tabId: String): Boolean
@@ -378,28 +583,48 @@ interface DataAccess {
     @Query("UPDATE playlist_entry SET transpose = :transpose WHERE entry_id = :entryId")
     suspend fun updateEntryTransposition(entryId: Int, transpose: Int)
 
-    /** The draft saved for [editor], or null if there's none */
-    @Query("SELECT draft FROM tab_draft WHERE editor = :editor")
-    suspend fun getTabDraft(editor: String): String?
+    /** The draft saved under [editor], or null if there's none */
+    @Query("SELECT * FROM tab_draft WHERE editor = :editor")
+    suspend fun getTabDraft(editor: String): TabDraft?
 
-    /** The editors of the drafts saved for [editor]: its own, and those [saveAnotherTabDraft] numbered */
-    @Query("SELECT editor FROM tab_draft WHERE editor = :editor OR substr(editor, 1, length(:editor) + 1) = :editor || '${TabDraft.NUMBER_SEPARATOR}'")
+    /** Every draft, last edited first; those with no known date are last, the last saved of them first */
+    // SQLite sorts null as the smallest, and saving a draft gives it a new rowid
+    @Query("SELECT editor, song_id, song_name, artist_name, first_line, edited_at FROM tab_draft ORDER BY edited_at DESC, rowid DESC")
+    fun observeDrafts(): Flow<List<DraftSummary>>
+
+    /** The drafts for the song with [songId], in the order of [observeDrafts] */
+    @Query("SELECT editor, song_id, song_name, artist_name, first_line, edited_at FROM tab_draft WHERE song_id = :songId ORDER BY edited_at DESC, rowid DESC")
+    fun observeDraftsOfSong(songId: String): Flow<List<DraftSummary>>
+
+    /** The editors of the drafts saved for [editor] (its own, and those [saveAnotherTabDraft] numbered), last edited first */
+    @Query("SELECT editor FROM tab_draft WHERE editor = :editor OR substr(editor, 1, length(:editor) + 1) = :editor || '${TabDraft.NUMBER_SEPARATOR}' ORDER BY edited_at DESC, rowid DESC")
     suspend fun getTabDraftEditors(editor: String): List<String>
 
-    /** Saves [draft] for [editor] without replacing the drafts it has; returns the editor it's saved under, numbered if there were any */
+    /** Saves [draft] for its editor without replacing the drafts that has; returns the editor it's saved under, numbered if there were any */
     @Transaction
-    suspend fun saveAnotherTabDraft(editor: String, draft: String): String {
-        val latest = getTabDraftEditors(editor).maxOfOrNull(TabDraft::numberOf)
-        val savedUnder = if (latest == null) editor else "$editor${TabDraft.NUMBER_SEPARATOR}${latest + 1}"
-        saveTabDraft(TabDraft(savedUnder, draft))
+    suspend fun saveAnotherTabDraft(draft: TabDraft): String {
+        val latest = getTabDraftEditors(draft.editor).maxOfOrNull(TabDraft::numberOf)
+        val savedUnder = if (latest == null) draft.editor else "${draft.editor}${TabDraft.NUMBER_SEPARATOR}${latest + 1}"
+        saveTabDraft(draft.copy(editor = savedUnder))
         return savedUnder
     }
+
+    /** Saves [draft], which was deleted, as it was; under another number if a draft saved since has its editor */
+    @Transaction
+    suspend fun restoreTabDraft(draft: TabDraft) {
+        if (getTabDraft(draft.editor) == null) saveTabDraft(draft)
+        else saveAnotherTabDraft(draft.copy(editor = TabDraft.withoutNumber(draft.editor)))
+    }
+
+    /** Replaces only what's encoded in the draft saved under [editor], if it's still there */
+    @Query("UPDATE tab_draft SET draft = :draft WHERE editor = :editor")
+    suspend fun updateTabDraft(editor: String, draft: String)
 
     /** Saves [draft], replacing any saved for its editor */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveTabDraft(draft: TabDraft)
 
-    /** Deletes the draft saved for [editor] */
+    /** Deletes the draft saved under [editor] */
     @Query("DELETE FROM tab_draft WHERE editor = :editor")
     suspend fun deleteTabDraft(editor: String)
 
@@ -422,6 +647,10 @@ interface DataAccess {
     /** The tab's saved font size and autoscroll position, or null if it has no settings row */
     @Query("SELECT * FROM tab_settings WHERE tab_id = :tabId")
     suspend fun getTabSettings(tabId: String): TabSettings?
+
+    /** Every tab's saved font size and autoscroll position */
+    @Query("SELECT * FROM tab_settings ORDER BY tab_id")
+    suspend fun getAllTabSettings(): List<TabSettings>
 
     /** Creates the tab's settings row, with nothing saved, if it doesn't exist */
     @Query("INSERT OR IGNORE INTO tab_settings (tab_id) VALUES (:tabId)")
@@ -503,7 +732,7 @@ interface DataAccess {
     fun observePlaylistChanges(): Flow<Int>
 
     /** Emits whenever something in [getSavedData] may have changed; the value itself means nothing */
-    @Query("SELECT (SELECT COUNT(*) FROM playlist) + (SELECT COUNT(*) FROM playlist_entry) + (SELECT COUNT(*) FROM preferences) + (SELECT COUNT(*) FROM sync_state)")
+    @Query("SELECT (SELECT COUNT(*) FROM playlist) + (SELECT COUNT(*) FROM playlist_entry) + (SELECT COUNT(*) FROM preferences) + (SELECT COUNT(*) FROM sync_state) + (SELECT COUNT(*) FROM tag) + (SELECT COUNT(*) FROM tab_tag) + (SELECT COUNT(*) FROM tag_sync_state)")
     fun observeSavedDataChanges(): Flow<Int>
 
     /** The stored preferences */
@@ -514,7 +743,9 @@ interface DataAccess {
     @Transaction
     suspend fun getSavedData(): SavedData {
         val syncedHashes = getSyncStates().associate { it.syncId to it.lastSyncedHash }
+        val syncedTagHashes = getTagSyncStates().associate { it.syncId to it.lastSyncedHash }
         val favorites = findPlaylist(FAVORITES_PLAYLIST_ID)
+        val tagged = getTaggedTabs().groupBy { it.tagId }
         return SavedData(
             playlists = (listOfNotNull(favorites) + getPlaylists()).map { playlist ->
                 SavedData.SavedPlaylist(
@@ -528,6 +759,9 @@ interface DataAccess {
                 )
             },
             preferences = getPreferences().filter { it.name != Preference.PENDING_SIGN_IN_EMAIL }.associate { it.name to it.value },
+            tags = getTags().map { tag ->
+                SavedData.SavedTag(tag.syncId, tag.name, tag.color, tag.dateCreated, tagged[tag.tagId].orEmpty().map { SavedData.SavedEntry(it.tabId, d = it.dateAdded) }, syncedTagHashes[tag.syncId])
+            },
         )
     }
 
@@ -552,6 +786,11 @@ interface DataAccess {
                 insert(PlaylistEntry(playlistId = playlistId, tabId = entry.t, nextEntryId = null, prevEntryId = null, dateAdded = entry.d, transpose = entry.s)).toInt()
             })
             if (saved.syncedHash != null) upsert(SyncState(saved.syncId, saved.syncedHash))
+        }
+        for (saved in data.tags) {
+            val tagId = insert(SongTag(name = saved.name, color = saved.color, syncId = saved.syncId, dateCreated = saved.created)).toInt()
+            insertTaggedTabs(saved.entries.map { TaggedTab(tagId, it.t, it.d) })
+            if (saved.syncedHash != null) upsert(TagSyncState(saved.syncId, saved.syncedHash))
         }
         upsertPreferences(data.preferences.map { (name, value) -> Preference(name, value) })
         return true
@@ -702,32 +941,279 @@ interface DataAccess {
      */
     @Transaction
     suspend fun switchSyncAccount(fromUid: String?, toUid: String) {
-        val localSyncIds = getSyncedUserPlaylists().map { playlist -> playlist.syncId }
-        val current = getSyncStates().map { state -> PlaylistSync.SyncedState(state.syncId, state.lastSyncedHash, PlaylistSync.decode(state.lastSyncedContent)) }
-        val returning = getSavedSyncStates(toUid).map { state ->
-            PlaylistSync.SavedState(state.syncId, state.localSyncId, state.lastSyncedHash, PlaylistSync.decode(state.lastSyncedContent))
-        }
-        val switch = PlaylistSync.switchAccount(localSyncIds, current, returning, RemotePlaylists::newId)
-
-        deleteSavedSyncStates(toUid)
-        if (fromUid != null) deleteSavedSyncStates(fromUid)
-        clearSyncStates()
-        // the new IDs are all different from every current one, so renaming one at a time can't clash
-        for ((oldSyncId, newSyncId) in switch.renames) {
-            if (oldSyncId == newSyncId) continue
-            changePlaylistSyncId(oldSyncId, newSyncId)
-            changeSavedLocalSyncId(oldSyncId, newSyncId)
-        }
-        if (fromUid != null) {
-            insertSavedSyncStates(
-                switch.saved.map { state -> SavedSyncState(fromUid, state.syncId, state.localSyncId, state.hash, state.content?.let(PlaylistSync::encode)) }
-            )
-        }
-        for (state in switch.syncStates) {
-            upsert(SyncState(state.syncId, state.hash, state.content?.let(PlaylistSync::encode)))
-        }
-        upsert(Preference(Preference.SYNC_ACCOUNT_UID, toUid))
+        switchAccount(
+            fromUid = fromUid,
+            toUid = toUid,
+            localSyncIds = getSyncedUserPlaylists().map { it.syncId },
+            current = getSyncStates(),
+            returning = getSavedSyncStates(toUid),
+            deleteSaved = { uid -> deleteSavedSyncStates(uid) },
+            clearStates = { clearSyncStates() },
+            rename = { oldSyncId, newSyncId ->
+                changePlaylistSyncId(oldSyncId, newSyncId)
+                changeSavedLocalSyncId(oldSyncId, newSyncId)
+            },
+            save = { uid, states -> insertSavedSyncStates(states.map { SavedSyncState(uid, it.syncId, it.localSyncId, it.hash, it.encodedContent()) }) },
+            restore = { upsert(SyncState(it.syncId, it.hash, it.encodedContent())) },
+            accountPreference = Preference.SYNC_ACCOUNT_UID,
+        )
     }
+
+    /**
+     * What [switchSyncAccount] does, for any kind of what syncs: each keeps its states in tables of its own, which these functions read and
+     * write. Call it in a transaction, as a switch that stops halfway would leave sync IDs without their states.
+     */
+    private suspend fun switchAccount(
+        fromUid: String?,
+        toUid: String,
+        localSyncIds: List<String>,
+        current: List<StoredSyncState>,
+        returning: List<StoredSavedSyncState>,
+        deleteSaved: suspend (uid: String) -> Unit,
+        clearStates: suspend () -> Unit,
+        rename: suspend (oldSyncId: String, newSyncId: String) -> Unit,
+        save: suspend (uid: String, states: List<PlaylistSync.SavedState>) -> Unit,
+        restore: suspend (PlaylistSync.SyncedState) -> Unit,
+        accountPreference: String,
+    ) {
+        val switch = PlaylistSync.switchAccount(localSyncIds, current.map { it.toSyncedState() }, returning.map { it.toSavedState() }, RemotePlaylists::newId)
+
+        deleteSaved(toUid)
+        if (fromUid != null) deleteSaved(fromUid)
+        clearStates()
+        // the new IDs are all different from every current one, so renaming one at a time can't clash
+        for ((oldSyncId, newSyncId) in switch.renames) if (oldSyncId != newSyncId) rename(oldSyncId, newSyncId)
+        // after renaming, as these already have the new local IDs
+        if (fromUid != null) save(fromUid, switch.saved)
+        for (state in switch.syncStates) restore(state)
+        upsert(Preference(accountPreference, toUid))
+    }
+
+    //#region syncing tags
+
+    /** Emits at first, and whenever a tag or its songs may have changed; the value itself means nothing */
+    @Query("SELECT (SELECT COUNT(*) FROM tag) + (SELECT COUNT(*) FROM tab_tag)")
+    fun observeTagChanges(): Flow<Int>
+
+    /** The tag with [syncId], or null if there's none */
+    @Query("SELECT * FROM tag WHERE sync_id = :syncId")
+    suspend fun getTagBySyncId(syncId: String): SongTag?
+
+    /** The songs with the tag, in no particular order */
+    @Query("SELECT * FROM tab_tag WHERE tag_id = :tagId")
+    suspend fun getTabsWithTag(tagId: Int): List<TaggedTab>
+
+    /** Every tag as sync compares it with the account's */
+    @Transaction
+    suspend fun getLocalTags(): List<PlaylistSync.LocalPlaylist> {
+        val tagged = getTaggedTabs().groupBy { it.tagId }
+        return getTags().map { tag -> PlaylistSync.LocalPlaylist(tag.syncId, tag.dateCreated, contentOf(tag, tagged[tag.tagId].orEmpty())) }
+    }
+
+    /** The hash of the tag [syncId] as sync compares it, or null if there's no such tag */
+    suspend fun tagSyncHash(syncId: String): String? = getTagBySyncId(syncId)?.let { contentOf(it, getTabsWithTag(it.tagId)).hash }
+
+    /** [tag] with the songs [tagged] as sync compares it */
+    private fun contentOf(tag: SongTag, tagged: List<TaggedTab>): PlaylistSync.Content =
+        RemoteTags.contentOf(tag.name, tag.color, tagged.map { PlaylistSync.Entry(it.tabId, transpose = 0, dateAdded = it.dateAdded) })
+
+    /**
+     * Makes the tag [syncId] match [content], creating it if needed. If its [tagSyncHash] is no longer [expectedLocalHash], nothing is
+     * changed, so an edit made while syncing isn't overwritten, and it returns false.
+     *
+     * If another tag here has the same name, the two become one with the songs of both: the one with the lower sync ID, so every device keeps
+     * the same one. The next sync then deletes the other from the account, as its sync state is there but the tag isn't.
+     */
+    @Transaction
+    suspend fun applySyncedTag(syncId: String, dateCreated: Long, content: PlaylistSync.Content, expectedLocalHash: String?): Boolean {
+        if (tagSyncHash(syncId) != expectedLocalHash) return false
+        val existing = getTagBySyncId(syncId)
+        val sameName = findTagByName(content.title, exceptTagId = existing?.tagId)
+        if (sameName != null && sameName.syncId < syncId) {
+            insertTaggedTabs(content.entries.map { TaggedTab(sameName.tagId, it.tabId, it.dateAdded) })
+            if (existing != null) deleteTag(existing.tagId)
+            replaceTagInSavedSearches(syncId, sameName.syncId)
+            // it may have had all the songs already, and only a change starts the next sync
+            setTag(sameName.tagId, sameName.name, sameName.color)
+            return true
+        }
+
+        val color = RemoteTags.colorOf(content)
+        val tagId = existing?.tagId ?: insert(SongTag(name = content.title, color = color, syncId = syncId, dateCreated = dateCreated)).toInt()
+        if (existing != null && (existing.name != content.title || existing.color != color)) setTag(tagId, content.title, color)
+        val target = content.entries.mapTo(mutableSetOf()) { it.tabId }
+        for (tagged in getTabsWithTag(tagId)) if (tagged.tabId !in target) removeTagFromTab(tagId, tagged.tabId)
+        insertTaggedTabs(content.entries.map { TaggedTab(tagId, it.tabId, it.dateAdded) })
+        if (sameName != null) {
+            copyTaggedTabs(sameName.tagId, tagId)
+            deleteTag(sameName.tagId)
+            replaceTagInSavedSearches(sameName.syncId, syncId)
+        }
+        return true
+    }
+
+    /** Deletes the tag [syncId]. If its [tagSyncHash] is no longer [expectedLocalHash], it's kept, so an edit made while syncing isn't lost, and it returns false. */
+    @Transaction
+    suspend fun deleteSyncedTag(syncId: String, expectedLocalHash: String?): Boolean {
+        val tag = getTagBySyncId(syncId) ?: return false
+        if (tagSyncHash(syncId) != expectedLocalHash) return false
+        deleteTag(tag.tagId)
+        return true
+    }
+
+    /** Every tag's sync state */
+    @Query("SELECT * FROM tag_sync_state")
+    suspend fun getTagSyncStates(): List<TagSyncState>
+
+    /** Stores [syncState], replacing any with its sync ID */
+    @Upsert
+    suspend fun upsert(syncState: TagSyncState)
+
+    /** Deletes the sync state of the tag [syncId] */
+    @Query("DELETE FROM tag_sync_state WHERE sync_id = :syncId")
+    suspend fun deleteTagSyncState(syncId: String)
+
+    /** Deletes every tag's sync state */
+    @Query("DELETE FROM tag_sync_state")
+    suspend fun clearTagSyncStates()
+
+    /** The tags' sync states saved for when [accountUid] syncs on this device again */
+    @Query("SELECT * FROM saved_tag_sync_state WHERE account_uid = :accountUid")
+    suspend fun getSavedTagSyncStates(accountUid: String): List<SavedTagSyncState>
+
+    /** Stores [states], replacing any with the same account and sync ID */
+    @Upsert
+    suspend fun insertSavedTagSyncStates(states: List<SavedTagSyncState>)
+
+    /** Deletes the tags' sync states saved for [accountUid] */
+    @Query("DELETE FROM saved_tag_sync_state WHERE account_uid = :accountUid")
+    suspend fun deleteSavedTagSyncStates(accountUid: String)
+
+    /** Changes the local sync ID that the tags' saved sync states refer to */
+    @Query("UPDATE saved_tag_sync_state SET local_sync_id = :newSyncId WHERE local_sync_id = :oldSyncId")
+    suspend fun changeSavedLocalTagSyncId(oldSyncId: String, newSyncId: String)
+
+    /** Changes a tag's sync ID */
+    @Query("UPDATE tag SET sync_id = :newSyncId WHERE sync_id = :oldSyncId")
+    suspend fun changeTagSyncId(oldSyncId: String, newSyncId: String)
+
+    /** As [switchSyncAccount], for tags */
+    @Transaction
+    suspend fun switchTagSyncAccount(fromUid: String?, toUid: String) {
+        switchAccount(
+            fromUid = fromUid,
+            toUid = toUid,
+            localSyncIds = getTags().map { it.syncId },
+            current = getTagSyncStates(),
+            returning = getSavedTagSyncStates(toUid),
+            deleteSaved = { uid -> deleteSavedTagSyncStates(uid) },
+            clearStates = { clearTagSyncStates() },
+            rename = { oldSyncId, newSyncId ->
+                changeTagSyncId(oldSyncId, newSyncId)
+                replaceTagInSavedSearches(oldSyncId, newSyncId)
+                changeSavedLocalTagSyncId(oldSyncId, newSyncId)
+            },
+            save = { uid, states -> insertSavedTagSyncStates(states.map { SavedTagSyncState(uid, it.syncId, it.localSyncId, it.hash, it.encodedContent()) }) },
+            restore = { upsert(TagSyncState(it.syncId, it.hash, it.encodedContent())) },
+            accountPreference = Preference.TAG_SYNC_ACCOUNT_UID,
+        )
+    }
+
+    //#endregion
+
+    //#region syncing saved searches
+
+    /** Emits at first, and whenever a saved search may have changed; the value itself means nothing */
+    @Query("SELECT COUNT(*) FROM saved_search")
+    fun observeSavedSearchChanges(): Flow<Int>
+
+    /** The saved search with [syncId], or null if there's none */
+    @Query("SELECT * FROM saved_search WHERE sync_id = :syncId")
+    suspend fun getSavedSearchBySyncId(syncId: String): SavedSearch?
+
+    /**
+     * Makes the saved search [syncId] match [content], creating it if needed. If its content's hash is no longer [expectedLocalHash] (null
+     * for none), nothing is changed, so an edit made while syncing isn't overwritten, and it returns false.
+     */
+    @Transaction
+    suspend fun applySyncedSearch(syncId: String, dateCreated: Long, content: PlaylistSync.Content, expectedLocalHash: String?, now: Long): Boolean {
+        val existing = getSavedSearchBySyncId(syncId)
+        if (existing?.let { RemoteSavedSearches.contentOf(it).hash } != expectedLocalHash) return false
+        if (existing == null) {
+            insert(RemoteSavedSearches.apply(content, SavedSearch(syncId = syncId, name = null, dateCreated = dateCreated, dateModified = now)))
+        } else {
+            update(RemoteSavedSearches.apply(content, existing.copy(dateModified = now)))
+        }
+        return true
+    }
+
+    /** Deletes the saved search [syncId]. If its content's hash is no longer [expectedLocalHash], it's kept, so an edit made while syncing isn't lost, and it returns false. */
+    @Transaction
+    suspend fun deleteSyncedSearch(syncId: String, expectedLocalHash: String?): Boolean {
+        val search = getSavedSearchBySyncId(syncId) ?: return false
+        if (RemoteSavedSearches.contentOf(search).hash != expectedLocalHash) return false
+        deleteSavedSearch(search.id)
+        return true
+    }
+
+    /** Every saved search's sync state */
+    @Query("SELECT * FROM search_sync_state")
+    suspend fun getSearchSyncStates(): List<SearchSyncState>
+
+    /** Stores [syncState], replacing any with its sync ID */
+    @Upsert
+    suspend fun upsert(syncState: SearchSyncState)
+
+    /** Deletes the sync state of the saved search [syncId] */
+    @Query("DELETE FROM search_sync_state WHERE sync_id = :syncId")
+    suspend fun deleteSearchSyncState(syncId: String)
+
+    /** Deletes every saved search's sync state */
+    @Query("DELETE FROM search_sync_state")
+    suspend fun clearSearchSyncStates()
+
+    /** The saved searches' sync states kept for when [accountUid] syncs on this device again */
+    @Query("SELECT * FROM saved_search_sync_state WHERE account_uid = :accountUid")
+    suspend fun getSavedSearchSyncStates(accountUid: String): List<SavedSearchSyncState>
+
+    /** Stores [states], replacing any with the same account and sync ID */
+    @Upsert
+    suspend fun insertSavedSearchSyncStates(states: List<SavedSearchSyncState>)
+
+    /** Deletes the saved searches' sync states kept for [accountUid] */
+    @Query("DELETE FROM saved_search_sync_state WHERE account_uid = :accountUid")
+    suspend fun deleteSavedSearchSyncStates(accountUid: String)
+
+    /** Changes the local sync ID that the saved searches' kept sync states refer to */
+    @Query("UPDATE saved_search_sync_state SET local_sync_id = :newSyncId WHERE local_sync_id = :oldSyncId")
+    suspend fun changeSavedLocalSearchSyncId(oldSyncId: String, newSyncId: String)
+
+    /** Changes a saved search's sync ID */
+    @Query("UPDATE saved_search SET sync_id = :newSyncId WHERE sync_id = :oldSyncId")
+    suspend fun changeSearchSyncId(oldSyncId: String, newSyncId: String)
+
+    /** As [switchSyncAccount], for saved searches. "Recently played" keeps its sync ID, which is the same in every account. */
+    @Transaction
+    suspend fun switchSearchSyncAccount(fromUid: String?, toUid: String) {
+        switchAccount(
+            fromUid = fromUid,
+            toUid = toUid,
+            localSyncIds = getSavedSearches().map { it.syncId }.filter { it != SavedSearch.RECENTLY_PLAYED_SYNC_ID },
+            current = getSearchSyncStates(),
+            returning = getSavedSearchSyncStates(toUid),
+            deleteSaved = { uid -> deleteSavedSearchSyncStates(uid) },
+            clearStates = { clearSearchSyncStates() },
+            rename = { oldSyncId, newSyncId ->
+                changeSearchSyncId(oldSyncId, newSyncId)
+                changeSavedLocalSearchSyncId(oldSyncId, newSyncId)
+            },
+            save = { uid, states -> insertSavedSearchSyncStates(states.map { SavedSearchSyncState(uid, it.syncId, it.localSyncId, it.hash, it.encodedContent()) }) },
+            restore = { upsert(SearchSyncState(it.syncId, it.hash, it.encodedContent())) },
+            accountPreference = Preference.SEARCH_SYNC_ACCOUNT_UID,
+        )
+    }
+
+    //#endregion
 
     /** Changes a playlist's sync ID */
     @Query("UPDATE playlist SET sync_id = :newSyncId WHERE sync_id = :oldSyncId")
@@ -817,4 +1303,88 @@ interface DataAccess {
      */
     @Query("SELECT * FROM search_suggestions WHERE `query` = :query")
     fun getRawSearchSuggestions(query: String): Flow<SearchSuggestions?>
+
+    /** This device's note on the tab [tabId] as it changes, or null if it has none */
+    @Query("SELECT text FROM device_note WHERE tab_id = :tabId")
+    fun observeDeviceNote(tabId: String): Flow<String?>
+
+    /** This device's note on the tab [tabId], or null if it has none */
+    @Query("SELECT * FROM device_note WHERE tab_id = :tabId")
+    suspend fun getDeviceNote(tabId: String): DeviceNote?
+
+    /** The tabs that have a note on this device */
+    @Query("SELECT tab_id FROM device_note")
+    suspend fun getDeviceNoteTabIds(): List<String>
+
+    /** Stores [note] in place of the one on the same tab */
+    @Upsert
+    suspend fun upsert(note: DeviceNote)
+
+    /** Deletes this device's note on the tab [tabId] */
+    @Query("DELETE FROM device_note WHERE tab_id = :tabId")
+    suspend fun deleteDeviceNote(tabId: String)
+
+    /** Deletes this device's note on the tab [tabId] if it's still [text] */
+    @Query("DELETE FROM device_note WHERE tab_id = :tabId AND text = :text")
+    suspend fun deleteDeviceNote(tabId: String, text: String)
+
+    /** Stores a new time a tab was opened, and returns its ID */
+    @Insert
+    suspend fun insert(play: Play): Long
+
+    /** The last time [tabId] was opened, if that or playing it was after [after], in ms since the epoch */
+    @Query("SELECT * FROM play_history WHERE tab_id = :tabId AND MAX(opened_at, COALESCE(played_at, 0)) > :after ORDER BY opened_at DESC, id DESC LIMIT 1")
+    suspend fun getPlayAfter(tabId: String, after: Long): Play?
+
+    /** Moves the time the tab was opened as [playId] on to [openedAt] */
+    @Query("UPDATE play_history SET opened_at = :openedAt WHERE id = :playId")
+    suspend fun setOpened(playId: Int, openedAt: Long)
+
+    /** Sets when the tab opened as [playId] was played, if it's still in the history */
+    @Query("UPDATE play_history SET played_at = :playedAt WHERE id = :playId")
+    suspend fun setPlayed(playId: Int, playedAt: Long)
+
+    /** Records that [tabId] was opened at [openedAt], as the same time as before if that was after [continuesAfter]. Returns its ID. */
+    @Transaction
+    suspend fun recordOpened(tabId: String, openedAt: Long, continuesAfter: Long): Int {
+        val before = getPlayAfter(tabId, continuesAfter) ?: return insert(Play(tabId = tabId, openedAt = openedAt)).toInt()
+        setOpened(before.id, openedAt)
+        return before.id
+    }
+
+    /** Every tab that was opened, once, with when it last was, newest first */
+    @Query("SELECT tab_id, MAX(opened_at) AS at FROM play_history GROUP BY tab_id ORDER BY at DESC")
+    fun observeOpenedTabs(): Flow<List<RecentTab>>
+
+    /** Every tab that was played, once, with when it last was, newest first */
+    @Query("SELECT tab_id, MAX(played_at) AS at FROM play_history WHERE played_at IS NOT NULL GROUP BY tab_id ORDER BY at DESC")
+    fun observePlayedTabs(): Flow<List<RecentTab>>
+
+    /** Every tab that was played, once, with its song, when it last was and how many times */
+    @Query("SELECT play_history.tab_id, tabs.song_id, MAX(played_at) AS last_at, COUNT(*) AS count FROM play_history LEFT JOIN tabs ON tabs.id = play_history.tab_id WHERE played_at IS NOT NULL GROUP BY play_history.tab_id")
+    fun observePlaysOfTabs(): Flow<List<TabPlays>>
+
+    /** The stored tabs that are in the play history, each once */
+    @Query("SELECT * FROM tabs WHERE id IN (SELECT tab_id FROM play_history)")
+    fun observeTabsInPlayHistory(): Flow<List<Tab>>
+
+    /** The IDs of the song's tabs that are in the play history */
+    @Query("SELECT DISTINCT tabs.id FROM tabs INNER JOIN play_history ON play_history.tab_id = tabs.id WHERE tabs.song_id = :songId")
+    suspend fun getTabIdsOfSong(songId: String): List<String>
+
+    /** Forgets that the tabs [tabIds] were opened or played */
+    @Query("DELETE FROM play_history WHERE tab_id IN (:tabIds)")
+    suspend fun removeFromPlayHistory(tabIds: List<String>)
+
+    /** Whether any tab is in the play history */
+    @Query("SELECT EXISTS(SELECT 1 FROM play_history)")
+    fun observeHasPlayHistory(): Flow<Boolean>
+
+    /** Forgets every tab that was opened or played */
+    @Query("DELETE FROM play_history")
+    suspend fun clearPlayHistory()
+
+    /** Forgets the times a tab was last opened or played before [before], in ms since the epoch */
+    @Query("DELETE FROM play_history WHERE MAX(opened_at, COALESCE(played_at, 0)) < :before")
+    suspend fun deletePlaysBefore(before: Long)
 }

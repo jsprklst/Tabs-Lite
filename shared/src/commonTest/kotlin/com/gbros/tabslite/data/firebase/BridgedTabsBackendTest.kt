@@ -1,19 +1,16 @@
 package com.gbros.tabslite.data.firebase
 
+import com.gbros.tabslite.testing.withRecordedReports
 import com.gbros.tabslite.data.chord.ChordTuning
 import com.gbros.tabslite.data.chord.Instrument
 import com.gbros.tabslite.data.servertypes.SongRequestType
 import com.gbros.tabslite.data.servertypes.TabEditRequestType
 import com.gbros.tabslite.data.servertypes.TabRequestType
 import com.gbros.tabslite.data.tab.ReviewResponse
-import com.gbros.tabslite.utilities.AccessDeniedException
-import com.gbros.tabslite.utilities.ErrorReporter
-import com.gbros.tabslite.utilities.ErrorReports
 import com.gbros.tabslite.utilities.NotFoundException
 import com.gbros.tabslite.utilities.OwnTabStatus
 import com.gbros.tabslite.utilities.TabsBackend
 import kotlinx.coroutines.test.runTest
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -53,12 +50,6 @@ class BridgedTabsBackendTest {
         "contributor" to mapOf("user_id" to "0", "username" to ""),
         "content" to "[ch]G[/ch] Amazing grace",
     )
-
-    /** Sets [ErrorReports.reporter] back to [ErrorReporter.None] after each test */
-    @AfterTest
-    fun stopReporting() {
-        ErrorReports.reporter = ErrorReporter.None
-    }
 
     @Test
     fun chordsWithNoShapesAreEmpty() = runTest {
@@ -171,6 +162,14 @@ class BridgedTabsBackendTest {
     }
 
     @Test
+    fun aSongWithNoPrivateOrTakenDownTabsIsntAFailure() = runTest {
+        uid = "boss"
+        firestore.queryResult = { FirestoreQuerySnapshot(emptyList(), isFromCache = false) }
+
+        assertEquals(emptyList(), backend.fetchHiddenTabsBySongId("s1"))
+    }
+
+    @Test
     fun othersPrivateTabsAreOnlyFetchedWhenAskedForAsAnAdmin() = runTest {
         onlyAdminsFindTheTab()
         for (account in listOf(null, "boss")) {
@@ -259,6 +258,19 @@ class BridgedTabsBackendTest {
         assertEquals("notes/u1/tabs/t1", firestore.sets.single().first)
         assertEquals(FirestoreFieldValue.ServerTimestamp, firestore.sets.single().second["updatedAt"])
         assertEquals(listOf("notes/u1/tabs/t1"), firestore.deletes)
+    }
+
+    @Test
+    fun aNoteIsMergedWithTheServersCopy() = runTest {
+        uid = "u1"
+        val path = "notes/u1/tabs/t1"
+
+        assertTrue(backend.mergeNote("u1", "t1") { current -> "$current+Capo 2" })
+        assertEquals("null+Capo 2", firestore.documents[path]?.get("text"))
+        assertEquals(FirestoreFieldValue.ServerTimestamp, firestore.documents[path]?.get("updatedAt"))
+
+        assertFalse(backend.mergeNote("u1", "t1") { null })
+        assertEquals("null+Capo 2", firestore.documents[path]?.get("text"))
     }
 
     @Test
@@ -392,23 +404,6 @@ class BridgedTabsBackendTest {
     }
 
     @Test
-    fun joiningATabWritesTheAccessAndTheReaderTogether() = runTest {
-        backend.joinTab("t1", "u2", mapOf("name" to "Sam"))
-
-        val (access, readers) = firestore.batches.single()
-        assertEquals("tabs/t1/access/u2", (access as FirestoreWrite.Set).path)
-        assertEquals(FirestoreFieldValue.ServerTimestamp, access.fields["joinedAt"])
-        assertEquals(FirestoreWrite.Update("tabs/t1", mapOf("readers" to FirestoreFieldValue.ArrayUnion(listOf("u2")))), readers)
-    }
-
-    @Test
-    fun refusedInviteIsAccessDenied() = runTest {
-        firestore.documentError = FirebaseBridgeError(FirebaseBridgeException.PERMISSION_DENIED, "no")
-
-        assertFailsWith<AccessDeniedException> { backend.fetchTabInvite("t1", "secret") }
-    }
-
-    @Test
     fun claimingTabsGoesThroughTheClaimTabsFunction() = runTest {
         functionsResult = mapOf("claimed" to listOf("t1"))
 
@@ -480,28 +475,24 @@ class BridgedTabsBackendTest {
         (query.filter as? FirestoreFilter.And)?.filters?.any { it is FirestoreFilter.Or } == true
 
     @Test
-    fun aPassingFailureOfTheCombinedQueryOnlyAffectsThatFetch() = runTest {
-        uid = "u1"
-        var failCombined = true
-        firestore.queryResult = { query ->
-            if (failCombined && isCombinedQuery(query)) {
-                failCombined = false
-                throw FirebaseBridgeException("DEADLINE_EXCEEDED", "timed out")
+    fun aPassingFailureOfTheCombinedQueryOnlyAffectsThatFetch() = withRecordedReports { reports ->
+        runTest {
+            uid = "u1"
+            var failCombined = true
+            firestore.queryResult = { query ->
+                if (failCombined && isCombinedQuery(query)) {
+                    failCombined = false
+                    throw FirebaseBridgeException("DEADLINE_EXCEEDED", "timed out")
+                }
+                FirestoreQuerySnapshot(listOf(FirestoreDocument("t1", tabFields("t1"))), isFromCache = false)
             }
-            FirestoreQuerySnapshot(listOf(FirestoreDocument("t1", tabFields("t1"))), isFromCache = false)
-        }
-        val reported = mutableListOf<String>()
-        ErrorReports.reporter = object : ErrorReporter {
-            override fun captureException(error: Throwable, tags: Map<String, String>, extras: Map<String, String>) { reported += error.toString() }
-            override fun captureWarning(message: String, tags: Map<String, String>, fingerprint: List<String>) { reported += message }
-        }
+            assertEquals("t1", backend.fetchTabs(listOf("t1")).single().tabId)
+            firestore.queries.clear()
+            backend.fetchTabs(listOf("t1"))
 
-        assertEquals("t1", backend.fetchTabs(listOf("t1")).single().tabId)
-        firestore.queries.clear()
-        backend.fetchTabs(listOf("t1"))
-
-        assertTrue(isCombinedQuery(firestore.queries.first().first), "the combined query is tried again: ${firestore.queries}")
-        assertEquals(emptyList(), reported)
+            assertTrue(isCombinedQuery(firestore.queries.first().first), "the combined query is tried again: ${firestore.queries}")
+            assertEquals(emptyList(), reports.exceptions + reports.warnings)
+        }
     }
 
     @Test
@@ -517,15 +508,6 @@ class BridgedTabsBackendTest {
         backend.fetchTabs(listOf("t1"))
 
         assertTrue(firestore.queries.none { isCombinedQuery(it.first) }, "${firestore.queries}")
-    }
-
-    @Test
-    fun peopleWithAccessToATabAreReadUpToTheMostItCanHave() = runTest {
-        uid = "u1"
-
-        backend.fetchTabAccess("t1")
-
-        assertEquals(FirestoreQuery("tabs/t1/access", FirestoreFilter.GreaterThan("joinedAt", FirestoreFieldValue.Timestamp(0)), limit = 50) to true, firestore.queries.single())
     }
 
     @Test

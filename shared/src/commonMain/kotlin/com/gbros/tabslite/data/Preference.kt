@@ -47,6 +47,18 @@ data class Preference(
 
         /** Stores [Settings.fontStyle] */
         const val FONT_STYLE: String = "FONT_STYLE"
+
+        /** Stores [Settings.songColumns] */
+        const val SONG_COLUMNS: String = "SONG_COLUMNS"
+
+        /** Stores [Settings.compactSpacing] */
+        const val COMPACT_SPACING: String = "COMPACT_SPACING"
+
+        /** Stores [Settings.fitSongOnPage] */
+        const val FIT_SONG_ON_PAGE: String = "FIT_SONG_ON_PAGE"
+
+        /** Stores [Settings.tabViewMode] */
+        const val TAB_VIEW_MODE: String = "TAB_VIEW_MODE"
         /** Stores [Settings.pageTurnerMode] */
         const val PAGE_TURNER_MODE: String = "PAGE_TURNER_MODE"
         /** Stores [Settings.autoscrollMode] */
@@ -55,8 +67,8 @@ data class Preference(
         /** 0 to 1 */
         const val AUTOSCROLL_BUTTON_OPACITY: String = "AUTOSCROLL_BUTTON_OPACITY"
 
-        /** Stores [Settings.autoscrollHideSystemBars] */
-        const val AUTOSCROLL_HIDE_SYSTEM_BARS: String = "AUTOSCROLL_HIDE_SYSTEM_BARS"
+        /** Stores [Settings.immersiveMode], under the name from when it was only on or off, so what people chose is kept */
+        const val IMMERSIVE_MODE: String = "AUTOSCROLL_HIDE_SYSTEM_BARS"
 
         /** Stores [Settings.volumeKeysSetSpeed] */
         const val VOLUME_KEYS_SET_SPEED: String = "VOLUME_KEYS_SET_SPEED"
@@ -70,11 +82,20 @@ data class Preference(
          */
         const val PENDING_SIGN_IN_EMAIL: String = "PENDING_SIGN_IN_EMAIL"
 
+        /** What the user was doing when they were asked to sign in, as JSON, until they have ([AccountActions]); missing if there's nothing */
+        const val PENDING_ACCOUNT_ACTION: String = "PENDING_ACCOUNT_ACTION"
+
         /**
          * When a different account signs in, the sync state is reset so this device merges with that
          * account instead of treating playlists missing from it as deleted.
          */
         const val SYNC_ACCOUNT_UID: String = "SYNC_ACCOUNT_UID"
+
+        /** As [SYNC_ACCOUNT_UID], for the user's tags, which sync by themselves */
+        const val TAG_SYNC_ACCOUNT_UID: String = "TAG_SYNC_ACCOUNT_UID"
+
+        /** As [SYNC_ACCOUNT_UID], for the searches the user saved, which sync by themselves */
+        const val SEARCH_SYNC_ACCOUNT_UID: String = "SEARCH_SYNC_ACCOUNT_UID"
 
         /** The client ID ultimate-guitar.com's search needed; no longer used, but old databases and backups still have it */
         const val DEVICE_ID: String = "DEVICE_ID"
@@ -98,6 +119,9 @@ data class Preference(
 
         /** A JSON list of [com.gbros.tabslite.data.tuner.StoredCustomTuning] */
         const val TUNER_CUSTOM_TUNINGS: String = "TUNER_CUSTOM_TUNINGS"
+
+        /** A JSON list of tuning IDs */
+        const val TUNER_FAVORITE_TUNINGS: String = "TUNER_FAVORITE_TUNINGS"
 
         /** Comma-separated [com.gbros.tabslite.data.tab.TabType] names */
         const val SEARCH_TAB_TYPES: String = "SEARCH_TAB_TYPES"
@@ -141,6 +165,18 @@ data class Preference(
         /** Stores [Settings.adminMode] */
         const val ADMIN_MODE: String = "ADMIN_MODE"
 
+        /** Stores [Settings.recentlyPlayedAdded] */
+        const val RECENTLY_PLAYED_ADDED: String = "RECENTLY_PLAYED_ADDED"
+
+        /** Stores [Settings.savesNotesOnDevice] */
+        const val SAVES_NOTES_ON_DEVICE: String = "SAVES_NOTES_ON_DEVICE"
+
+        /** Stores [Settings.savedSearchesExplained] */
+        const val SAVED_SEARCHES_EXPLAINED: String = "SAVED_SEARCHES_EXPLAINED"
+
+        /** Stores [Settings.keepPlayHistory] */
+        const val KEEP_PLAY_HISTORY: String = "KEEP_PLAY_HISTORY"
+
         /** Stores [Settings.savedAppleTvs] as JSON */
         const val SAVED_APPLE_TVS: String = "SAVED_APPLE_TVS"
 
@@ -152,11 +188,12 @@ data class Preference(
 
         /**
          * Preferences that are only true of one device, so they're forgotten when a backup is restored onto another
-         * (its client ID, the address of a sign-in under way, a sponsorship bought on it, what it last reported and cleared, and its microphone's calibration).
+         * (its client ID, the address of a sign-in under way and what it was for, a sponsorship bought on it, what it last reported and cleared, and its microphone's calibration).
          */
         val DEVICE_SPECIFIC: List<String> = listOf(
             DEVICE_ID,
             PENDING_SIGN_IN_EMAIL,
+            PENDING_ACCOUNT_ACTION,
             LAST_ACTIVE_REPORT_DAY,
             LAST_TAB_CACHE_CLEAR,
             CHORD_FOLLOW_CALIBRATION,

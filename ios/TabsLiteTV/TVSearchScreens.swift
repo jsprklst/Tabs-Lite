@@ -44,7 +44,7 @@ struct TVSearchScreen: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 24) {
                     ForEach(searchBar.suggestions.searches, id: \.self) { search in
-                        Button { text = search } label: { Label(search, systemImage: "magnifyingglass") }
+                        Button { text = search.query } label: { Label(search.label, systemImage: "magnifyingglass") }
                     }
                 }
                 // room for the button with focus, which grows
@@ -91,7 +91,7 @@ struct TVArtistScreen: View {
             .padding(.vertical, 40)
         }
         .toolbar(.hidden, for: .tabBar)
-        .onAppear { if viewModel == nil { viewModel = TVScreens.artistSongs(artistId) } }
+        .onAppear { if viewModel == nil { viewModel = TVScreens.artistSongs(artistId, name: name) } }
     }
 }
 

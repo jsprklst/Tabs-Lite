@@ -66,6 +66,7 @@ tablet_shots() {
   shoot tablet-10-search-tab -fakes -tab search
   shoot tablet-07-cast-remote -fakes -pro -casting -route tabslite://tab/sample-amazing-grace -openSheet remote
   shoot tablet-07b-cast-picker -fakes -pro -route tabslite://tab/sample-amazing-grace -openSheet cast
+  shoot tablet-11-easier-keys -fakes -route tabslite://tab/sample-when-the-saints -openSheet keys
   shoot tablet-08-chord-calibration -fakes -chordCalibration calibrating -route tabslite://tab/sample-amazing-grace
 }
 
@@ -86,6 +87,7 @@ WAIT=12 shoot live-03-song-versions -route tabslite://song/emulator-song-amazing
 WAIT=12 shoot live-04-tab -route tabslite://tab/emulator-amazing-grace
 # sample data
 shoot 01-favorites -fakes -tab favorites
+shoot 01b-favorites-filter -fakes -tab favorites -filterFavorites
 shoot 02-popular -fakes -tab popular
 shoot 03-playlists -fakes -tab playlists
 shoot 04-tab -fakes -route tabslite://tab/sample-amazing-grace
@@ -95,6 +97,7 @@ shoot 06-tablature -fakes -route tabslite://tab/sample-greensleeves
 shoot 07-playlist -fakes -tab playlists -route tabslite://myplaylist/1
 shoot 08-shared-playlist -fakes -tab playlists -route tabslite://playlist/folk-night
 shoot 09-search -fakes -route tabslite://search/amazing%20grace
+shoot 09b-saved-search -fakes -tab playlists -route tabslite://savedsearch/1
 shoot 10-song-versions -fakes -route tabslite://song/song-amazing-grace
 shoot 11-tuner -fakes -tab tuner
 shoot 12-tuning-picker -fakes -tab tuner -route tabslite://tunings/guitar
@@ -119,12 +122,24 @@ shoot 18e-cast-remote-bar -fakes -pro -casting -route tabslite://tab/sample-home
 shoot 18c-cast-remote-other-tab -fakes -pro -casting -tvTab sample-greensleeves -route tabslite://tab/sample-amazing-grace
 shoot 18d-cast-bar -fakes -pro -casting -tvTab sample-greensleeves -tab favorites
 shoot 18f-cast-picker -fakes -pro -route tabslite://tab/sample-amazing-grace -openSheet cast
+shoot 18n-text-and-layout -fakes -route tabslite://tab/sample-amazing-grace -openSheet textAndLayout
+shoot 18o-fit-song -fakes -fitSong -route tabslite://tab/sample-amazing-grace
+shoot 18p-compact -fakes -compact -route tabslite://tab/sample-amazing-grace
+shoot 18j-easier-keys -fakes -route tabslite://tab/sample-when-the-saints -openSheet keys
+shoot 18k-tab-with-easier-keys -fakes -route tabslite://tab/sample-when-the-saints
+shoot 18l-lyrics-only -fakes -viewMode lyricsOnly -route tabslite://tab/sample-amazing-grace
+shoot 18m-chord-map -fakes -viewMode chordMap -route tabslite://tab/sample-amazing-grace
 shoot 19-tuner-settings -fakes -tab tuner -openSheet tunerSettings
 # a new tab: the editor opens at once, and its song is picked in a sheet
 shoot 24-new-tab -fakes -route "tabslite://create?q=amazing"
 shoot 25-song-picker -fakes -route "tabslite://create?q=amazing" -openSheet songPicker
 shoot 25b-tab-guide -fakes -route "tabslite://create?q=amazing" -openSheet tabGuide
 shoot 25c-edit-tab -fakes -route tabslite://tab/sample-amazing-grace -openSheet editTab
+shoot 25e-settings-drafts -fakes -drafts -tab settings
+shoot 25f-drafts -fakes -drafts -route tabslite://settings/drafts
+shoot 25g-new-tab-drafts -fakes -drafts -route tabslite://create
+shoot 25i-tags -fakes -route tabslite://tab/sample-amazing-grace -openSheet tags
+shoot 25h-versions-drafts -fakes -drafts -route tabslite://tab/sample-amazing-grace -openSheet versions
 shoot 25d-versions -fakes -route tabslite://tab/sample-amazing-grace -openSheet versions
 shoot 29-search-tab -fakes -tab search
 shoot 30-account-signed-out -fakes -signedOut -route tabslite://account

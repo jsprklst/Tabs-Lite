@@ -1,9 +1,10 @@
 package com.gbros.tabslite.data
 
+import com.gbros.tabslite.data.filter.SearchScope
+import com.gbros.tabslite.data.filter.SearchCompletion
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.gbros.tabslite.utilities.AppLog
-import com.gbros.tabslite.audio.ChordFollowCalibrationReport
-import com.gbros.tabslite.audio.ChordFollowRecording
-import com.gbros.tabslite.audio.ChordFollowSessionReport
 import com.gbros.tabslite.data.chord.ChordLookup
 import com.gbros.tabslite.data.chord.ChordVariation
 import com.gbros.tabslite.data.chord.ChordTuning
@@ -11,6 +12,7 @@ import com.gbros.tabslite.data.playlist.TabSuggestion
 import com.gbros.tabslite.data.servertypes.SongRequestType
 import com.gbros.tabslite.data.servertypes.TabEditRequestType
 import com.gbros.tabslite.data.servertypes.TabRequestType
+import com.gbros.tabslite.data.tab.DraftSummary
 import com.gbros.tabslite.data.tab.SuggestedFix
 import com.gbros.tabslite.data.tab.Tab
 import com.gbros.tabslite.data.tab.TabDraft
@@ -26,18 +28,13 @@ import com.gbros.tabslite.utilities.ErrorReports
 import com.gbros.tabslite.utilities.TAG
 import com.gbros.tabslite.utilities.TabsBackend
 import com.gbros.tabslite.utilities.UsageMetrics
-import com.gbros.tabslite.utilities.NetworkConditions
-import com.gbros.tabslite.utilities.RemoteSettings
-import com.gbros.tabslite.utilities.secureRandomBytes
-import kotlin.random.Random
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.atomics.AtomicBoolean
 import com.gbros.tabslite.utilities.AccessDeniedException
 import com.gbros.tabslite.data.sync.SharingException
 import com.gbros.tabslite.data.sync.SharingProblem
 import com.gbros.tabslite.data.sync.SharingRules
 import com.gbros.tabslite.data.sync.WriteQueuedException
+import com.gbros.tabslite.data.sync.joinWithInvite
 import com.gbros.tabslite.data.sync.withQueuedWriteTimeout
 import com.gbros.tabslite.data.sync.withWriteTimeout
 import kotlinx.coroutines.CompletableDeferred
@@ -50,7 +47,6 @@ import kotlin.concurrent.atomics.update
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -59,24 +55,23 @@ import kotlinx.coroutines.flow.map
 /** Everything fetched is stored in the database, and screens show it from there. */
 class TabRepository(
     /** Where tabs, drafts, search suggestions and chord shapes are stored */
-    private val dataAccess: DataAccess,
+    database: AppDatabase,
     /** Where tabs, search results, chord shapes and songs are fetched from and sent to */
     private val backend: TabsBackend,
     /** The time invites are made and checked by */
     private val clock: Clock = Clock.System,
     /** For uploads that must finish after the screen that started them closes */
     private val scope: CoroutineScope,
-    /** How many chord following sessions to record frame by frame */
-    private val remoteSettings: RemoteSettings = RemoteSettings.None,
-    /** When recordings may be uploaded */
-    private val network: NetworkConditions = NetworkConditions.Unknown,
-    /** Where recordings are uploaded */
-    private val recordingStore: ChordFollowRecordingStore = ChordFollowRecordingStore.None,
-    /** Picks which sessions are recorded */
-    private val random: Random = Random,
+    /** Uploads what the tab screen's chord following reports and records */
+    val chordFollowUploads: ChordFollowUploads,
     /** Whether the user can open everyone's private and taken-down tabs now ([AccountRepository.awaitIsAdmin]) */
     private val isAdmin: suspend () -> Boolean = { false },
 ) {
+
+    /** The database's DAO */
+    private val dataAccess = database.dataAccess()
+    /** Stores the tabs fetched from [backend] */
+    private val downloader = TabDownloader(database, backend)
 
     /** Whether the tab with [tabId] is stored with its content */
     suspend fun isDownloaded(tabId: String): Boolean = dataAccess.existsWithContent(tabId)
@@ -98,7 +93,7 @@ class TabRepository(
         return try {
             // the author's own copy is worth showing without a long wait for a server that doesn't answer
             val fetched = if (own != null && !forceDownload) withTimeoutOrNull(OWN_TAB_RECHECK_TIMEOUT_MS) { backend.fetchTab(tabId) } ?: return own else fetchToOpen(tabId)
-            store(fetched)
+            downloader.store(fetched)
         } catch (ex: CancellationException) {
             throw ex
         } catch (ex: NotFoundException) {
@@ -136,21 +131,7 @@ class TabRepository(
 
     /** Downloads the tabs with [tabIds] again, whatever is stored; ones the user can't read are left as they are */
     suspend fun refresh(tabIds: List<String>) {
-        for (chunk in tabIds.chunked(TabsBackend.MAX_TABS_PER_FETCH)) {
-            try {
-                backend.fetchTabs(chunk).forEach { store(it) }
-            } catch (ex: NotFoundException) {
-                AppLog.i(TAG, "None of the tabs to refresh are readable", ex)
-            }
-        }
-    }
-
-    /** Stores [fetched] and returns it as stored: with the content already here if the server's is blank, as this may be the last copy */
-    private suspend fun store(fetched: Tab): Tab {
-        val storedContent = if (fetched.content.isBlank()) dataAccess.getTabs(listOf(fetched.tabId)).firstOrNull()?.content else null
-        val tab = if (storedContent.isNullOrBlank()) fetched else fetched.copy(content = storedContent)
-        dataAccess.upsert(tab)
-        return tab
+        downloader.fetchAndStore(tabIds)
     }
 
     /**
@@ -201,7 +182,7 @@ class TabRepository(
     /** They're downloaded again when next opened. Returns how many tabs' content was forgotten. */
     suspend fun clearUnusedContent(): Int {
         val open = openTabCounts.load().keys.toList()
-        return dataAccess.clearContentOfTabsNotInPlaylists(open)
+        return dataAccess.clearContentOfUnsavedTabs(open)
     }
 
     /**
@@ -213,7 +194,7 @@ class TabRepository(
 
     /** Including ones other users created, which search doesn't return */
     suspend fun refreshVersions(songId: String) {
-        dataAccess.upsertAll(backend.fetchTabsBySongId(songId))
+        downloader.store(backend.fetchTabsBySongId(songId))
         songsWithVersions.update { it + songId }
     }
 
@@ -246,7 +227,7 @@ class TabRepository(
 
     /** Fetches and stores the tabs whose song is named exactly [songName] */
     suspend fun refreshExactMatches(songName: String, allowPending: Boolean) {
-        dataAccess.upsertAll(backend.fetchTabsBySongName(songName, allowPending))
+        downloader.store(backend.fetchTabsBySongName(songName, allowPending))
     }
 
     /**
@@ -280,10 +261,9 @@ class TabRepository(
     }
 
     /** [stars] is 1-5; it replaces the user's earlier rating of the tab. See [TabsBackend.rateTab] for [canAskForReview]. */
-    suspend fun rateTab(tab: Tab, stars: Int, canAskForReview: Boolean = false): RatingResult {
-        val result = backend.rateTab(tab.tabId, stars, canAskForReview)
-        // the stored tab may have changed since the screen loaded [tab]
-        changeStored(tab.tabId) { it.copy(rating = result.rating, votes = result.votes) }
+    suspend fun rateTab(tabId: String, stars: Int, canAskForReview: Boolean = false): RatingResult {
+        val result = backend.rateTab(tabId, stars, canAskForReview)
+        changeStored(tabId) { it.copy(rating = result.rating, votes = result.votes) }
         return result
     }
 
@@ -303,23 +283,38 @@ class TabRepository(
         return note
     }
 
-    /** The editor the last draft saved for [editor] is under, for [draft]; null if there's none */
-    suspend fun latestDraftEditor(editor: String): String? = dataAccess.getTabDraftEditors(editor).maxByOrNull(TabDraft::numberOf)
+    /** Every unfinished tab saved on this device, last edited first; those from before their date was kept are last */
+    val drafts: Flow<List<DraftSummary>> = dataAccess.observeDrafts()
 
-    /** Keeps [draft] for [editor] beside any it has; returns the editor it's saved under, for [draft], [saveDraft] and [deleteDraft] */
-    suspend fun saveAnotherDraft(editor: String, draft: String): String = dataAccess.saveAnotherTabDraft(editor, draft)
+    /** The [drafts] for the song with [songId] */
+    fun observeDraftsOfSong(songId: String): Flow<List<DraftSummary>> = dataAccess.observeDraftsOfSong(songId)
+
+    /** The editor the last edited draft of those saved for [editor] is under, for [draft]; null if there's none */
+    suspend fun latestDraftEditor(editor: String): String? = dataAccess.getTabDraftEditors(editor).firstOrNull()
+
+    /** Keeps [draft], as edited now, beside any others for its editor; returns the editor it's saved under, for [draft], [saveDraft] and [deleteDraft] */
+    suspend fun saveAnotherDraft(draft: TabDraft): String = dataAccess.saveAnotherTabDraft(draft.copy(editedAt = clock.now().toEpochMilliseconds()))
 
     /** The unfinished tab saved on this device under [editor], or null if there's none */
-    suspend fun draft(editor: String): String? = dataAccess.getTabDraft(editor)
+    suspend fun draft(editor: String): TabDraft? = dataAccess.getTabDraft(editor)
 
-    /** Keeps [draft] for [editor], replacing the one it had */
-    suspend fun saveDraft(editor: String, draft: String) = dataAccess.saveTabDraft(TabDraft(editor, draft))
+    /** Keeps [draft], as edited now, replacing the one saved under its editor */
+    suspend fun saveDraft(draft: TabDraft) = dataAccess.saveTabDraft(draft.copy(editedAt = clock.now().toEpochMilliseconds()))
 
-    /** Deletes the draft saved for [editor] */
+    /** Replaces what's encoded in the draft saved under [editor], for a change the user didn't make: it doesn't count as edited */
+    suspend fun updateDraft(editor: String, draft: String) = dataAccess.updateTabDraft(editor, draft)
+
+    /** Deletes the draft saved under [editor] */
     suspend fun deleteDraft(editor: String) = dataAccess.deleteTabDraft(editor)
+
+    /** Puts back [draft] as it was before [deleteDraft] */
+    suspend fun restoreDraft(draft: TabDraft) = dataAccess.restoreTabDraft(draft)
 
     /** The font size and autoscroll position saved for the tab, or null if it has none */
     suspend fun tabSettings(tabId: String): TabSettings? = dataAccess.getTabSettings(tabId)
+
+    /** The font size and autoscroll position of every tab that has one saved */
+    suspend fun allTabSettings(): List<TabSettings> = dataAccess.getAllTabSettings()
 
     /** Saves the tab's font size */
     suspend fun saveFontSize(tabId: String, fontSizeSp: Float) = dataAccess.setTabFontSize(tabId, fontSizeSp)
@@ -395,6 +390,24 @@ class TabRepository(
     /** The search suggestions stored for [query], or null until they're fetched with [refreshSearchSuggestions] */
     fun searchSuggestions(query: String): Flow<List<String>?> =
         dataAccess.getRawSearchSuggestions(suggestionKey(query)).map { stored -> stored?.suggestedSearches }
+
+    /** Names of the downloaded songs or their artists, whichever [completion] is of, that it can be finished with; none if they may not fit what else is typed */
+    fun savedNames(completion: SearchCompletion): Flow<List<String>> {
+        if (completion.songsQuery != null) return flowOf(emptyList())
+        val names = if (completion.scope == SearchScope.Artist) dataAccess.observeArtistNames() else dataAccess.observeSongNames()
+        return names.map(completion::fitting).distinctUntilChanged()
+    }
+
+    /** Names from tabslite.com that [completion] can be finished with, the most popular first; none before anything is typed that says which */
+    suspend fun findNames(completion: SearchCompletion): List<String> {
+        val query = completion.songsQuery
+        val names = when {
+            query != null -> findSongs(query).sortedByDescending { it.votes }.map { if (completion.scope == SearchScope.Artist) it.artistName else it.songName }
+            completion.typed.isEmpty() -> emptyList()
+            else -> backend.searchSuggest(completion.typed, completion.scope)?.suggestedSearches.orEmpty()
+        }
+        return completion.fitting(names)
+    }
 
     /** Counts an anonymous view of the song [songId] in the background, where the edition sends them */
     fun recordView(songId: String) {
@@ -515,6 +528,12 @@ class TabRepository(
         AppLog.w(TAG, "No chord shapes for $name on ${tuning.instrument} in ${tuning.notes} (tab $tabId)")
         if (!ChordLookup.isNoChord(name)) ChordFetchReports.notFound(name, tuning, tabId)
     }
+
+    /** A tab of each song on the first page matching [query], of every kind; unlike [search], it isn't stored or counted as a search the user made */
+    suspend fun findSongs(query: String): List<Tab> = backend.search(query, artistId = null, page = 1, types = TabType.entries.toSet()).getSongs()
+
+    /** Tabs of songs named exactly [songName], also ones waiting for review, which search leaves out */
+    suspend fun findSongsNamed(songName: String): List<Tab> = backend.fetchTabsBySongName(songName, allowPending = true)
 
     /** Creates a song on the server, or finds the one with the same name, artist and genre, and returns its ID */
     suspend fun createSong(song: SongRequestType): String = withWriteTimeout { backend.createSong(song) }
@@ -664,7 +683,7 @@ class TabRepository(
         if (!isPro) throw SharingException(SharingProblem.ProNeeded, "Inviting people needs Pro")
         val secret = SharingRules.newSecret()
         try {
-            withWriteTimeout { backend.createTabInvite(tab.tabId, secret, SharingRules.newInvite(uid, clock.now().toEpochMilliseconds())) }
+            withWriteTimeout { backend.sharing.createTabInvite(tab.tabId, secret, SharingRules.newInvite(uid, clock.now().toEpochMilliseconds())) }
         } catch (ex: AccessDeniedException) {
             // taken down, no longer private, or no longer shared with the user
             throw SharingException(SharingProblem.NotShareable, "The server refused an invite to tab ${tab.tabId}", ex)
@@ -675,21 +694,16 @@ class TabRepository(
     /**
      * Does nothing more than store it if the user can already read it.
      * @throws SharingException if the invite can't be used
+     * @throws WriteQueuedException if the server didn't answer in time; they've joined once it does
      */
     suspend fun join(tabId: String, secret: String, name: String, uid: String?): Tab {
         if (uid == null) throw SharingException(SharingProblem.SignInNeeded, "Sign in to join a tab")
         // already one of its readers, its author, or it's public
         fetchReadable(tabId)?.let { return it }
 
-        val invite = backend.fetchTabInvite(tabId, secret)
-        when (val check = SharingRules.checkInvite(invite, clock.now().toEpochMilliseconds())) {
-            SharingRules.InviteCheck.Missing -> throw SharingException(SharingProblem.InviteNotWorking, "No such invite to tab $tabId")
-            SharingRules.InviteCheck.Expired -> throw SharingException(SharingProblem.InviteExpired, "The invite to tab $tabId expired")
-            is SharingRules.InviteCheck.Live -> try {
-                withWriteTimeout { backend.joinTab(tabId, uid, SharingRules.accessDocument(uid, name, SharingRules.Via.Invite(secret, check.by))) }
-            } catch (ex: AccessDeniedException) {
-                throw SharingException(SharingProblem.InviteNotWorking, "The server refused joining tab $tabId", ex)
-            }
+        val invite = backend.sharing.fetchTabInvite(tabId, secret)
+        joinWithInvite("tab $tabId", secret, invite, clock.now().toEpochMilliseconds()) { via ->
+            backend.sharing.joinTab(tabId, uid, SharingRules.accessDocument(uid, name, via))
         }
         return fetchReadable(tabId) ?: throw SharingException(SharingProblem.InviteNotWorking, "Tab $tabId isn't readable after joining")
     }
@@ -699,35 +713,48 @@ class TabRepository(
 
     /** The tab from the server, stored, if the user can read it; null if they can't */
     private suspend fun fetchReadable(tabId: String): Tab? = try {
-        store(backend.fetchTab(tabId))
+        downloader.store(backend.fetchTab(tabId))
     } catch (ex: NotFoundException) {
         null
     }
 
-    /** Its content is forgotten */
-    suspend fun leave(tab: Tab, uid: String) {
-        withWriteTimeout { backend.removeTabReader(tab.tabId, uid) }
-        dataAccess.upsert(dataAccess.getTabInstance(tab.tabId).copy(content = "", readers = tab.readers - uid, sharedVia = emptyList()))
-    }
+    /**
+     * Its content is forgotten once the server has taken the user off its readers. [onSent] as for [createTab].
+     * @throws WriteQueuedException if the server didn't answer in time
+     */
+    suspend fun leave(tab: Tab, uid: String, onSent: suspend () -> Unit = {}) =
+        sendOwn("access.remove_late", "Couldn't leave tab ${tab.tabId} after waiting for the server") {
+            backend.sharing.removeTabReader(tab.tabId, uid)
+            changeStored(tab.tabId) { it.copy(content = "", readers = it.readers - uid, sharedVia = emptyList()) }
+            onSent()
+        }
 
     /** Who [tab] is shared with, as the server has it now: its readers other than its author */
     suspend fun peopleWithAccess(tab: Tab): List<SharingRules.Access> {
-        val fresh = backend.fetchTab(tab.tabId).also { dataAccess.upsert(it) }
-        return SharingRules.peopleWithAccess(fresh.readers, backend.fetchTabAccess(tab.tabId), fresh.contributorUserId)
+        val fresh = downloader.store(backend.fetchTab(tab.tabId))
+        return SharingRules.peopleWithAccess(fresh.readers, backend.sharing.fetchTabAccess(tab.tabId), fresh.contributorUserId)
     }
 
     /** Invite links that still work could let someone removed come back */
-    suspend fun hasLiveInvites(tab: Tab): Boolean = backend.hasLiveTabInvites(tab.tabId, clock.now().toEpochMilliseconds())
+    suspend fun hasLiveInvites(tab: Tab): Boolean = backend.sharing.hasLiveTabInvites(tab.tabId, clock.now().toEpochMilliseconds())
 
-    /** Cancels the tab's invite links that still work */
-    suspend fun cancelInviteLinks(tab: Tab) = withWriteTimeout { backend.cancelTabInvites(tab.tabId, clock.now().toEpochMilliseconds()) }
+    /**
+     * Cancels the tab's invite links that still work. A timeout is a failure to try again, as only the invites read so far
+     * are cancelled then.
+     */
+    suspend fun cancelInviteLinks(tab: Tab) = withWriteTimeout { backend.sharing.cancelTabInvites(tab.tabId, clock.now().toEpochMilliseconds()) }
 
-    /** Invite links they made to it are cancelled first, so they can't use one to come back */
+    /**
+     * Invite links they made to it are cancelled first, so they can't use one to come back.
+     * @throws WriteQueuedException if the links are cancelled but the server didn't answer in time about removing them
+     */
     suspend fun removeReader(tab: Tab, readerUid: String) {
-        withWriteTimeout { backend.cancelTabInvitesBy(tab.tabId, readerUid) }
-        withWriteTimeout { backend.removeTabReader(tab.tabId, readerUid) }
-        val stored = dataAccess.getTabInstance(tab.tabId)
-        dataAccess.upsert(stored.copy(readers = stored.readers - readerUid))
+        // not queued: if this times out, removing them below is never sent
+        withWriteTimeout { backend.sharing.cancelTabInvitesBy(tab.tabId, readerUid) }
+        sendOwn("access.remove_late", "Couldn't remove someone from tab ${tab.tabId} after waiting for the server") {
+            backend.sharing.removeTabReader(tab.tabId, readerUid)
+            changeStored(tab.tabId) { it.copy(readers = it.readers - readerUid) }
+        }
     }
 
     /**
@@ -769,81 +796,9 @@ class TabRepository(
     /** The signed in user's suggested fix to the tab, or null if there isn't one or nobody is signed in */
     suspend fun fetchMyEdit(tabId: String): TabEditRequestType? = backend.fetchMyTabEdit(tabId)
 
-    /** Uploads what a chord following calibration found as a new report, to improve the defaults; signed in only, and nothing in foss */
-    suspend fun reportChordFollowCalibration(report: ChordFollowCalibrationReport) =
-        withWriteTimeout { backend.addChordFollowCalibration(report) }
-
-    /**
-     * Uploads how a stretch of chord following went, in the app's scope so closing the tab doesn't cancel it: [build]
-     * returns the report, or null if there's nothing worth sending. Signed in only; a failure only means it's not sent.
-     */
-    fun reportChordFollowSession(build: suspend () -> ChordFollowSessionReport?) {
-        scope.launch {
-            try {
-                val report = build() ?: return@launch
-                withWriteTimeout { backend.addChordFollowSession(report) }
-            } catch (ex: CancellationException) {
-                throw ex
-            } catch (ex: Exception) {
-                ErrorReports.unexpected(TAG, "Couldn't upload a chord following session", ex, what = "tab.chord_follow.session_upload")
-            }
-        }
-    }
-
-    /** Recordings waiting for a connection that isn't metered, oldest first; at most [MAX_PENDING_RECORDINGS] */
-    private val pendingRecordings = mutableListOf<ChordFollowRecording>()
-
-    /** Guards [pendingRecordings], and makes uploads run one at a time */
-    private val recordingsLock = Mutex()
-
-    /** Whether the uploads waiting for a connection that isn't metered have been started */
-    private val recordingUploadsStarted = AtomicBoolean(false)
-
-    /** Whether to record the chord following session starting now frame by frame, as the remote setting's share picks */
-    fun shouldRecordChordFollowing(): Boolean = random.nextDouble() * 100 < remoteSettings.chordFollowRecordingPercent
-
-    /**
-     * Uploads [recording] in the background once the device is on a connection that isn't metered, as long as the app
-     * runs; signed in only. Only the latest [MAX_PENDING_RECORDINGS] wait, since each is up to about half a megabyte.
-     */
-    suspend fun queueChordFollowRecording(recording: ChordFollowRecording) {
-        recordingsLock.withLock {
-            pendingRecordings += recording
-            while (pendingRecordings.size > MAX_PENDING_RECORDINGS) pendingRecordings.removeAt(0)
-        }
-        if (recordingUploadsStarted.compareAndSet(expectedValue = false, newValue = true)) {
-            scope.launch { network.unmetered.collect { if (it) uploadRecordings() } }
-        } else if (network.unmetered.value) {
-            scope.launch { uploadRecordings() }
-        }
-    }
-
-    /** Uploads the recordings waiting, oldest first, stopping at the first failure so they're tried again later */
-    private suspend fun uploadRecordings() = recordingsLock.withLock {
-        while (pendingRecordings.isNotEmpty() && network.unmetered.value) {
-            try {
-                val name = secureRandomBytes(16).toHexString() + "." + ChordFollowRecording.FILE_EXTENSION
-                withWriteTimeout { recordingStore.upload(name, pendingRecordings.first().toFile()) }
-                pendingRecordings.removeAt(0)
-            } catch (ex: CancellationException) {
-                throw ex
-            } catch (ex: AccessDeniedException) {
-                // signed out since it was recorded: it would be refused every time
-                AppLog.w(TAG, "A chord following recording was refused, so it's dropped: ${ex.message}")
-                pendingRecordings.removeAt(0)
-            } catch (ex: Exception) {
-                ErrorReports.unexpected(TAG, "Couldn't upload a chord following recording", ex, what = "tab.chord_follow.recording_upload")
-                break
-            }
-        }
-    }
-
     companion object {
         /** How long opening the user's own unapproved tab waits for its latest version, in milliseconds */
         private const val OWN_TAB_RECHECK_TIMEOUT_MS = 5_000L
-
-        /** At most this many recordings wait to be uploaded */
-        const val MAX_PENDING_RECORDINGS = 3
 
         /** How many simpler chords to look for in place of one with no shapes */
         private const val MAX_SIMPLER_CHORDS = 3

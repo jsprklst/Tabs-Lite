@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeContent
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -48,9 +46,7 @@ internal fun TabEnd(
         if (showRating) {
             TabRating(
                 myRating = state.myRating,
-                canRate = state.canRate,
                 onRate = onRate,
-                onSignInToRate = navigation.toSignIn,
                 // beside the autoscroll button, never under it, even while its slider and
                 // mode toggle stretch the button's column up the screen
                 modifier = Modifier.padding(top = 32.dp, end = AUTOSCROLL_BUTTON_CLEARANCE)
@@ -69,8 +65,8 @@ internal fun TabEnd(
         Modifier.windowInsetsPadding(
             WindowInsets(
                 bottom = max(
-                    WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 16.dp,
-                    WindowInsets.safeContent.asPaddingValues().calculateBottomPadding()
+                    TabInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 16.dp,
+                    TabInsets.safeContent.asPaddingValues().calculateBottomPadding()
                 ) + bottomClearance
             )
         )

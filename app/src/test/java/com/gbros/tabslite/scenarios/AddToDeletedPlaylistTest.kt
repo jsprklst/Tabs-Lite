@@ -1,5 +1,6 @@
 package com.gbros.tabslite.scenarios
 
+import com.gbros.tabslite.testing.songsIn
 import com.gbros.tabslite.ui.common.Message
 import com.gbros.tabslite.testing.TestApp
 import org.junit.Assert.assertEquals
@@ -18,9 +19,6 @@ class AddToDeletedPlaylistTest {
     /** The freshly installed app this test runs on. */
     @get:Rule
     val app = TestApp()
-
-    /** The song names the playlist screen shows for [playlistId], in order. */
-    private fun TestApp.songsIn(playlistId: Int) = newPlaylistScreen(playlistId).state.shown().songs.map { it.tab.songName }
 
     @Test
     fun addingATabToADeletedPlaylistAddsNothing() = app.scenario {
@@ -51,7 +49,7 @@ class AddToDeletedPlaylistTest {
     @Test
     fun addingPickedSongsToADeletedPlaylistAddsNothingAndSaysNothing() = app.scenario {
         val creep = backend.addTab(songName = "Creep", artistName = "Radiohead")
-        newTabScreen(creep.tabId).tapFavorite()
+        newTabScreen(creep.tabId).onFavoriteButtonClick()
         settle()
         newHome().createPlaylist("Gig")
         val home = newHome()

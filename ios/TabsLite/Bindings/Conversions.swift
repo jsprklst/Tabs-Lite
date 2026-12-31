@@ -58,6 +58,7 @@ extension SharedStubs.UserMessage {
             formatArgs: message.formatArgs,
             isError: message.isError,
             action: message.action?.sameCase(in: SharedStubs.UserMessage.Action.self),
+            secondaryAction: message.secondaryAction?.sameCase(in: SharedStubs.UserMessage.Action.self),
             id: id
         )
     }
@@ -233,17 +234,6 @@ extension SharedStubs.PianoChordVoicing {
     }
 }
 
-extension SharedStubs.ChordCustomization {
-    init(_ customization: Shared.ChordCustomization) {
-        self.init(
-            added: Set(customization.added.map { $0.sameCase(in: SharedStubs.ChordQuality.self) }),
-            removed: Set(customization.removed.map { $0.sameCase(in: SharedStubs.ChordQuality.self) }),
-            keepBass: customization.keepBass?.boolValue,
-            keepRepeats: customization.keepRepeats?.boolValue
-        )
-    }
-}
-
 extension SharedStubs.ChordEvent {
     init(_ event: Shared.ChordEvent) {
         self.init(index: Int(event.index), blockIndex: Int(event.blockIndex), charOffset: Int(event.charOffset), name: event.name)
@@ -258,12 +248,95 @@ extension SharedStubs.ChordSequence {
 
 // MARK: - UI states
 
+extension SharedStubs.PlaylistChecklistUiState {
+    init(_ state: Shared.PlaylistChecklistUiState) {
+        self.init(
+            playlists: state.playlists.map(SharedStubs.Playlist.init),
+            withAll: Set(state.withAll.map { Int($0.intValue) }),
+            withSome: Set(state.withSome.map { Int($0.intValue) })
+        )
+    }
+}
+
+extension SharedStubs.SongTag {
+    init(_ tag: Shared.SongTag) {
+        self.init(tagId: Int(tag.tagId), name: tag.name, color: tag.color)
+    }
+}
+
+extension SharedStubs.TagChecklistUiState {
+    init(_ state: Shared.TagChecklistUiState) {
+        self.init(
+            tags: state.tags.map(SharedStubs.SongTag.init),
+            withAll: Set(state.withAll.map { Int($0.intValue) }),
+            withSome: Set(state.withSome.map { Int($0.intValue) })
+        )
+    }
+}
+
+extension TagChange {
+    var kotlin: Shared.TagRepository.Change {
+        Shared.TagRepository.Change(
+            add: Set(add.map { KotlinInt(int: Int32($0)) }),
+            remove: Set(remove.map { KotlinInt(int: Int32($0)) }),
+            create: create.map { Shared.TagRepository.NewTag(name: $0.name, color: $0.color) }
+        )
+    }
+}
+
+extension SharedStubs.SearchDefinition {
+    init(_ definition: Shared.SearchDefinition) {
+        self.init(
+            query: definition.query,
+            kinds: definition.kinds.map { Set($0.map { $0.sameCase(in: SharedStubs.TabType.self) }) },
+            tagIds: Set(definition.tagIds.map { Int($0.intValue) }),
+            recent: definition.recent?.sameCase(in: SharedStubs.Recent.self)
+        )
+    }
+
+    var kotlin: Shared.SearchDefinition {
+        Shared.SearchDefinition(
+            query: query,
+            kinds: kinds.map { Set($0.map { $0.sameCase(in: Shared.TabType.self) }) },
+            tagIds: Set(tagIds.map { KotlinInt(int: Int32($0)) }),
+            recent: recent?.sameCase(in: Shared.Recent.self)
+        )
+    }
+}
+
+extension SharedStubs.SavedSearchDetails {
+    init(_ details: Shared.SavedSearchDetails) {
+        self.init(id: Int(details.id), name: details.search.name, definition: SharedStubs.SearchDefinition(details.definition), tagNames: details.tagNames)
+    }
+}
+
+extension SharedStubs.PlaylistsItem {
+    init(_ item: any Shared.PlaylistsItem) {
+        self = switch onEnum(of: item) {
+        case .ofPlaylist(let item): .ofPlaylist(SharedStubs.Playlist(item.playlist))
+        case .ofSearch(let item): .ofSearch(SharedStubs.SavedSearchDetails(item.details))
+        }
+    }
+}
+
+extension SharedStubs.SearchTagsUiState {
+    init(_ state: Shared.SearchTagsUiState) {
+        self.init(tags: state.tags.map { Item(tag: SharedStubs.SongTag($0.tag), songCount: Int($0.songCount), picked: $0.picked) })
+    }
+}
+
+extension SharedStubs.ManageTagsUiState {
+    init(_ state: Shared.ManageTagsUiState) {
+        self.init(tags: state.tags.map { Item(tag: SharedStubs.SongTag($0.tag), songCount: Int($0.songCount)) }, isLoading: state.isLoading)
+    }
+}
+
 extension SharedStubs.SongSelectionUiState {
     init(_ state: Shared.SongSelectionUiState) {
         self.init(
             selectedEntryIds: Set(state.selectedEntryIds.map { Int($0.intValue) }),
-            playlists: state.playlists.map(SharedStubs.Playlist.init),
-            targetPlaylist: state.targetPlaylist.map(SharedStubs.Playlist.init),
+            checklist: SharedStubs.PlaylistChecklistUiState(state.checklist),
+            tagChecklist: SharedStubs.TagChecklistUiState(state.tagChecklist),
             canAddToFavorites: state.canAddToFavorites,
             canRemove: state.canRemove
         )
@@ -272,7 +345,66 @@ extension SharedStubs.SongSelectionUiState {
 
 extension SharedStubs.SongListUiState {
     init(_ state: Shared.SongListUiState) {
-        self.init(songs: state.songs.map(SharedStubs.PlaylistTab.init), sortBy: state.sortBy.sameCase(in: SharedStubs.SortBy.self))
+        self.init(
+            songs: state.songs.map(SharedStubs.PlaylistTab.init),
+            sortBy: state.sortBy.sameCase(in: SharedStubs.SortBy.self),
+            sortOptions: state.sortOptions.map { $0.sameCase(in: SharedStubs.SortBy.self) },
+            lastPlayed: state.lastPlayed.map { played in played.mapValues { Date(timeIntervalSince1970: Double($0.int64Value) / 1000) } },
+            timesPlayed: state.timesPlayed.map { times in times.mapValues { $0.intValue } },
+            filter: state.filter.map(SharedStubs.SongFilterUiState.init),
+            more: state.more.map(SharedStubs.MoreSongsUiState.init)
+        )
+    }
+}
+
+extension SharedStubs.MoreSongsUiState {
+    init(_ more: Shared.MoreSongsUiState) {
+        self.init(loadingState: SharedStubs.LoadingState(more.loadingState), loadsAtEnd: more.loadsAtEnd)
+    }
+}
+
+extension SharedStubs.SongFilterUiState {
+    init(_ state: Shared.SongFilterUiState) {
+        self.init()
+        text = state.text
+        options = Dictionary(uniqueKeysWithValues: state.options.map { group, options in
+            (group.sameCase(in: SharedStubs.FilterGroup.self), options.map(SharedStubs.FilterOption.init))
+        })
+        playlistTitles = Dictionary(uniqueKeysWithValues: state.playlistTitles.map { (Int($0.key.intValue), $0.value) })
+        tags = Dictionary(uniqueKeysWithValues: state.tags.map { (Int($0.key.intValue), SharedStubs.SongTag($0.value)) })
+        shownCount = Int(state.shownCount)
+        totalCount = Int(state.totalCount)
+        moreInPlaylist = state.moreInPlaylist.map { MoreInPlaylist(playlistId: Int($0.playlistId), title: $0.title, count: Int($0.count)) }
+    }
+}
+
+extension SharedStubs.FilterOption {
+    init(_ option: Shared.FilterOption) {
+        self.init(value: SharedStubs.FilterValue(option.value), count: Int(option.count), picked: option.picked)
+    }
+}
+
+extension SharedStubs.FilterValue {
+    init(_ value: any Shared.FilterValue) {
+        switch onEnum(of: value) {
+        case .withTag(let value): self = .withTag(Int(value.tagId))
+        case .inPlaylist(let value): self = .inPlaylist(Int(value.playlistId))
+        case .ofKind(let value): self = .ofKind(value.type.sameCase(in: SharedStubs.TabType.self))
+        case .ofDifficulty(let value): self = .ofDifficulty(value.difficulty.sameCase(in: SharedStubs.TabDifficulty.self))
+        case .withCapo(let value): self = .withCapo(Int(value.fret))
+        case .inTuning(let value): self = .inTuning(value.notes)
+        }
+    }
+
+    var kotlin: any Shared.FilterValue {
+        switch self {
+        case .withTag(let tagId): Shared.FilterValueWithTag(tagId: Int32(tagId))
+        case .inPlaylist(let playlistId): Shared.FilterValueInPlaylist(playlistId: Int32(playlistId))
+        case .ofKind(let type): Shared.FilterValueOfKind(type: type.sameCase(in: Shared.TabType.self))
+        case .ofDifficulty(let difficulty): Shared.FilterValueOfDifficulty(difficulty: difficulty.sameCase(in: Shared.TabDifficulty.self))
+        case .withCapo(let fret): Shared.FilterValueWithCapo(fret: Int32(fret))
+        case .inTuning(let notes): Shared.FilterValueInTuning(notes: notes)
+        }
     }
 }
 
@@ -282,6 +414,10 @@ extension SharedStubs.HomeUiState {
         favorites = SharedStubs.SongListUiState(state.favorites)
         popular = SharedStubs.SongListUiState(state.popular)
         playlists = state.playlists.map(SharedStubs.Playlist.init)
+        playlistQuery = state.playlistQuery
+        playlistItems = state.playlistItems.map { SharedStubs.PlaylistsItem($0) }
+        playlistCount = Int(state.playlistCount)
+        savedSearchCount = Int(state.savedSearchCount)
         playlistsSortBy = state.playlistsSortBy.sameCase(in: SharedStubs.PlaylistsSortBy.self)
         sharedPlaylistSyncIds = state.sharedPlaylistSyncIds
         playlistsSharedWithPeople = state.playlistsSharedWithPeople
@@ -289,11 +425,76 @@ extension SharedStubs.HomeUiState {
         fontStyle = state.fontStyle.sameCase(in: SharedStubs.FontStyle.self)
         isPlus = state.isPlus
         importProgress = Double(state.importProgress)
+        askToRestoreSettings = state.askToRestoreSettings
         userMessage = state.userMessage.map(SharedStubs.UserMessage.init)
         selection = SharedStubs.SongSelectionUiState(state.selection)
         storageFull = state.storageFull
         proAvailable = state.proAvailable
         newResponses = state.newResponses.map(SharedStubs.ReviewResponse.init)
+        tagsOfTabs = state.tagsOfTabs.mapValues { $0.map(SharedStubs.SongTag.init) }
+        draftCount = Int(state.draftCount)
+        isSignedIn = state.isSignedIn
+        folderImport = SharedStubs.FolderImportState(state.folderImport)
+    }
+}
+
+extension SharedStubs.FolderImportState {
+    init(_ state: Shared.FolderImportState) {
+        self.init()
+        stage = state.stage.sameCase(in: SharedStubs.FolderImportState.Stage.self)
+        name = state.name
+        fileCount = Int(state.fileCount)
+        skippedCount = Int(state.skippedCount)
+        doneCount = Int(state.doneCount)
+        importedCount = Int(state.importedCount)
+        failedFiles = state.failedFiles
+        isCancelled = state.isCancelled
+        isOffline = state.isOffline
+        playlistId = state.playlistId.map { Int($0.intValue) }
+    }
+}
+
+extension SharedStubs.PlaylistExportState {
+    init(_ state: Shared.PlaylistExportState) {
+        self.init()
+        stage = state.stage.sameCase(in: SharedStubs.PlaylistExportState.Stage.self)
+        playlistTitle = state.playlistTitle
+        songCount = Int(state.songCount)
+        doneCount = Int(state.doneCount)
+        exportedCount = Int(state.exportedCount)
+        failedSongs = state.failedSongs
+        isCancelled = state.isCancelled
+        isOffline = state.isOffline
+        couldNotWrite = state.couldNotWrite
+    }
+}
+
+extension SharedStubs.DraftSummary {
+    init(_ draft: Shared.DraftSummary) {
+        self.init(
+            editor: draft.editor,
+            kind: draft.kind.sameCase(in: SharedStubs.DraftKind.self),
+            startedFrom: draft.startedFrom,
+            songId: draft.songId,
+            songName: draft.songName,
+            artistName: draft.artistName,
+            firstLine: draft.firstLine,
+            editedAt: draft.editedAt.map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
+        )
+    }
+
+    /// The Kotlin draft this mirrors
+    var kotlin: Shared.DraftSummary {
+        Shared.DraftSummary(
+            editor: editor, songId: songId, songName: songName, artistName: artistName, firstLine: firstLine,
+            editedAt: editedAt.map { KotlinLong(longLong: Int64($0.timeIntervalSince1970 * 1000)) }
+        )
+    }
+}
+
+extension SharedStubs.DraftsUiState {
+    init(_ state: Shared.DraftsUiState) {
+        self.init(drafts: state.drafts.map(SharedStubs.DraftSummary.init), isLoading: state.isLoading, userMessage: state.userMessage.map(SharedStubs.UserMessage.init))
     }
 }
 
@@ -318,7 +519,7 @@ extension SharedStubs.ReviewResponsesUiState {
 
 extension SharedStubs.SearchSuggestionsUiState {
     init(_ state: Shared.SearchSuggestionsUiState) {
-        self.init(tabs: state.tabs.map(SharedStubs.TabSuggestion.init), searches: state.searches)
+        self.init(tabs: state.tabs.map(SharedStubs.TabSuggestion.init), searches: state.searches.map { SharedStubs.SuggestedSearch(query: $0.query, label: $0.label) })
     }
 }
 
@@ -331,6 +532,20 @@ extension SharedStubs.SearchUiState {
             loadingState: SharedStubs.LoadingState(state.loadingState),
             allResultsLoaded: state.allResultsLoaded
         )
+        tags = state.tags.map(SharedStubs.SongTag.init)
+        recent = state.recent?.sameCase(in: SharedStubs.Recent.self)
+        localResults = state.localResults.map { found in
+            SharedStubs.FoundTab(tab: SharedStubs.Tab(found.tab), at: found.at.map { Date(timeIntervalSince1970: $0.doubleValue / 1000) })
+        }
+        isLocal = state.isLocal
+        saved = state.saved.map {
+            SharedStubs.SavedSearchUiState(id: Int($0.id), name: $0.name, isChanged: $0.isChanged, hasMissingTag: $0.hasMissingTag)
+        }
+        canSave = state.canSave
+        explainSavedSearches = state.explainSavedSearches
+        isDeleted = state.isDeleted
+        keepPlayHistory = state.keepPlayHistory
+        userMessage = state.userMessage.map(SharedStubs.UserMessage.init)
     }
 }
 
@@ -411,6 +626,20 @@ extension SharedStubs.CastPickerUiState {
     }
 }
 
+extension SharedStubs.KeyChoice {
+    init(_ choice: Shared.KeyChoice) {
+        self.init(transpose: Int(choice.transpose), key: choice.key, chords: choice.chords, harderChords: choice.harderChords, capo: Int(choice.capo))
+    }
+}
+
+extension SharedStubs.KeyChoices {
+    init(_ keys: Shared.KeyChoices) {
+        self.init(
+            written: SharedStubs.KeyChoice(keys.written), current: SharedStubs.KeyChoice(keys.current), easier: keys.easier.map(SharedStubs.KeyChoice.init)
+        )
+    }
+}
+
 extension SharedStubs.TabUiState {
     init(_ state: Shared.TabUiState) {
         self.init()
@@ -421,12 +650,20 @@ extension SharedStubs.TabUiState {
         loadingState = SharedStubs.LoadingState(state.loadingState)
         tab = state.tab.map(SharedStubs.Tab.init)
         content = state.content.map(SharedStubs.TabContentBlock.init)
+        viewMode = state.viewMode.sameCase(in: SharedStubs.TabViewMode.self)
+        availableViewModes = Set(state.availableViewModes.map { $0.sameCase(in: SharedStubs.TabViewMode.self) })
         hasChords = state.hasChords
+        showsChords = state.showsChords
         transpose = Int(state.transpose)
+        keys = state.keys.map(SharedStubs.KeyChoices.init)
+        keyChoices = state.keyChoices.map(SharedStubs.KeyChoice.init)
         isFavorite = state.isFavorite
         isCopyFromPhone = state.isCopyFromPhone
         versionGroups = state.versionGroups.map {
             SharedStubs.VersionGroup(kind: $0.kind.sameCase(in: SharedStubs.NewTabKind.self), versions: $0.versions.map(SharedStubs.Tab.init))
+        }
+        versionMarks = state.versionMarks.mapValues {
+            SharedStubs.VersionMarks(isOwn: $0.isOwn, isFavorite: $0.isFavorite, inPlaylist: $0.inPlaylist, hasNewResponse: $0.hasNewResponse)
         }
         playlist = state.playlist.map { playlist in
             SharedStubs.TabPlaylistUiState(
@@ -437,13 +674,24 @@ extension SharedStubs.TabUiState {
         }
         myRating = state.myRating.map { Int($0.intValue) }
         canRate = state.canRate
+        signInPrompt = state.signInFor.map { reason in
+            switch reason {
+            case .rate: "sign_in_prompt_rate"
+            case .smartScroll: "smart_scroll_sign_in_prompt"
+            case .syncNote: "sign_in_prompt_note"
+            }
+        }
         myNote = state.myNote
         noteState = state.noteState.sameCase(in: SharedStubs.NoteState.self)
-        canEditNote = state.canEditNote
+        drafts = state.drafts.map(SharedStubs.DraftSummary.init)
+        leftoverNote = state.leftoverNote
         canEditOwn = state.canEditOwn
         fixLimit = state.fixLimit.map { $0.sameCase(in: SharedStubs.FixLimit.self) }
         isOwnTab = state.isOwnTab
+        isAdmin = state.isAdmin
+        isSeenAsAdmin = state.isSeenAsAdmin
         isChangingStatus = state.isChangingStatus
+        isTabDeleted = state.isTabDeleted
         ownFix = state.ownFix.map { $0.sameCase(in: SharedStubs.OwnFixStatus.self) }
         isReviewSlow = state.isReviewSlow
         reviewCard = state.reviewCard.map {
@@ -451,18 +699,24 @@ extension SharedStubs.TabUiState {
         }
         fontSizeSp = Double(state.fontSizeSp)
         fontStyle = state.fontStyle.sameCase(in: SharedStubs.FontStyle.self)
+        fitSongOnPage = state.fitSongOnPage
+        songTooLongToFit = state.songTooLongToFit
+        songColumns = state.songColumns.sameCase(in: SharedStubs.SongColumns.self)
+        compactSpacing = state.compactSpacing
+        immersiveMode = state.immersiveMode.sameCase(in: SharedStubs.ImmersiveMode.self)
         pageTurnerMode = state.pageTurnerMode.sameCase(in: SharedStubs.PageTurnerMode.self)
+        pageTurnerNeedsPro = state.pageTurnerNeedsPro
 
         var autoscroll = SharedStubs.AutoscrollUiState()
         autoscroll.paused = state.autoscroll.paused
         autoscroll.sliderPosition = Double(state.autoscroll.sliderPosition)
         autoscroll.mode = state.autoscroll.mode.sameCase(in: SharedStubs.AutoscrollMode.self)
         autoscroll.canFollowChords = state.autoscroll.canFollowChords
+        autoscroll.followChordsNeedsSignIn = state.autoscroll.followChordsNeedsSignIn
         autoscroll.followStatus = state.autoscroll.followStatus.map { $0.sameCase(in: SharedStubs.ChordFollowStatus.self) }
         autoscroll.buttonOpacity = Double(state.autoscroll.buttonOpacity)
-        autoscroll.hideSystemBars = state.autoscroll.hideSystemBars
-        autoscroll.systemBarsHidden = state.autoscroll.systemBarsHidden
         autoscroll.delayMs = state.autoscroll.delayMs.map { Double($0.floatValue) }
+        autoscroll.shownDelayMs = state.autoscroll.shownDelayMs.map { Double($0.floatValue) }
         self.autoscroll = autoscroll
 
         var chords = SharedStubs.TabChordsUiState()
@@ -475,6 +729,7 @@ extension SharedStubs.TabUiState {
         chords.pinnedInPortrait = state.chords.pinnedInPortrait
         chords.pinnedInLandscape = state.chords.pinnedInLandscape
         chords.pinnedColumns = state.chords.pinnedColumns.map { Int($0.intValue) }
+        chords.pinnedRows = state.chords.pinnedRows.map { Int($0.intValue) }
         chords.pinnedVariations = state.chords.pinnedVariations.map(SharedStubs.ChordVariation.init)
         chords.pinnedPianoChords = state.chords.pinnedPianoChords.map(SharedStubs.PianoChordVoicing.init)
         chords.instrumentOptions = state.chords.instrumentOptions.map { $0.sameCase(in: SharedStubs.Instrument.self) }
@@ -482,7 +737,11 @@ extension SharedStubs.TabUiState {
         var simplify = SharedStubs.SimplifyChordsUiState()
         simplify.level = Int(state.chords.simplify.level)
         simplify.customize = state.chords.simplify.customize
-        simplify.customization = SharedStubs.ChordCustomization(state.chords.simplify.customization)
+        // without Pro the options show what the level keeps, which is what applies, as on Android
+        let profile = state.chords.simplify.isPlus ? state.chords.simplify.customProfile : Shared.ChordProfile.companion.forLevel(level: state.chords.simplify.level)
+        simplify.kept = Set(profile.kept.map { $0.sameCase(in: SharedStubs.ChordQuality.self) })
+        simplify.keepsBass = profile.keepBass
+        simplify.keepsRepeats = !profile.removeRepeats
         simplify.isPlus = state.chords.simplify.isPlus
         simplify.proAvailable = state.chords.simplify.proAvailable
         simplify.notation = state.chords.simplify.notation.sameCase(in: SharedStubs.ChordNotation.self)
@@ -503,10 +762,8 @@ extension SharedStubs.TabUiState {
                 simplified: details.simplified.map { SharedStubs.SimplifiedChordUiState(simpler: $0.simpler, original: $0.original, showsOriginal: $0.showsOriginal) }
             )
         }
-        addToPlaylist = SharedStubs.AddToPlaylistUiState(
-            playlists: state.addToPlaylist.playlists.map(SharedStubs.Playlist.init),
-            selected: state.addToPlaylist.selected.map(SharedStubs.Playlist.init)
-        )
+        playlistChecklist = SharedStubs.PlaylistChecklistUiState(state.playlistChecklist)
+        tagChecklist = SharedStubs.TagChecklistUiState(state.tagChecklist)
         chordSequence = SharedStubs.ChordSequence(state.chordSequence)
         currentChord = state.currentChord.map(SharedStubs.ChordEvent.init)
         calibration = state.calibration.map(SharedStubs.ChordCalibrationUiState.init)
@@ -522,8 +779,9 @@ extension SharedStubs.PlaylistUiState {
         self.init()
         title = state.title
         description = state.description_
-        songs = state.songs.map(SharedStubs.PlaylistTab.init)
+        list = SharedStubs.SongListUiState(state.list)
         newResponseTabIds = state.newResponseTabIds
+        tagsOfTabs = state.tagsOfTabs.mapValues { $0.map(SharedStubs.SongTag.init) }
         isPlus = state.isPlus
         shareLink = state.shareLink
         isUpdatingShare = state.isUpdatingShare
@@ -539,5 +797,7 @@ extension SharedStubs.PlaylistUiState {
         selection = SharedStubs.SongSelectionUiState(state.selection)
         userMessage = state.userMessage.map(SharedStubs.UserMessage.init)
         canShare = state.canShare
+        canExport = state.canExport
+        songExport = SharedStubs.PlaylistExportState(state.songExport)
     }
 }

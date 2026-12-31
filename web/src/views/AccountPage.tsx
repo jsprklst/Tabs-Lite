@@ -20,15 +20,17 @@ import { accountSponsorship, isOnlySponsored, joinNames, longDate, sponsoredUnti
 import { formatTvCode } from '../model/tvCode';
 import { navigate } from '../router';
 import { isIosApp } from '../store/install';
+import { openFeedback } from './components/Feedback';
 import { Modal } from './components/Modal';
 import { Passkeys } from './components/Passkeys';
 import { ManageWebSubscription, PlusPurchase, PRO_PRICE } from './components/PlusPurchase';
 import { NewResponsesLink } from './components/ReviewResponses';
+import { PlusBenefits } from './components/PlusBenefits';
 import { SponsorPro } from './components/SponsorPro';
 import { TermsNotice } from './components/TermsNotice';
 import { useTitle } from './components/useTitle';
 import { inThisPlace } from './text';
-import { isIos, PLAY_SUBSCRIPTIONS_URL, ROKU_SUBSCRIPTIONS_URL, SUPPORT_EMAIL } from './links';
+import { PLAY_SUBSCRIPTIONS_URL, ROKU_SUBSCRIPTIONS_URL, SUPPORT_EMAIL } from './links';
 
 /** Whether the Roku app is out, as only it asks for a password (VITE_ROKU_ENABLED in web/.env) */
 const rokuAppReleased = import.meta.env.VITE_ROKU_ENABLED === 'true';
@@ -52,22 +54,6 @@ export function AccountPage() {
 
   if (!account.ready) return <p class="status">Loading…</p>;
   return <section>{account.user ? <SignedIn account={account} /> : <SignedOut />}</section>;
-}
-
-/** What Pro adds, to go in a card about it */
-function PlusBenefits() {
-  return (
-    <ul class="benefits">
-      {/* elsewhere, search is in the app */}
-      {isIos() && <li>Search over a million tabs, and browse songs and artists</li>}
-      <li>Sync favorites and playlists</li>
-      <li>Share playlists and private tabs</li>
-      <li>Bluetooth page turner and foot pedal support</li>
-      <li>More instruments and alternate tunings</li>
-      <li>Custom tab simplification</li>
-      <li>Priority support</li>
-    </ul>
-  );
 }
 
 /** The installed iOS app waiting to be signed in: what to do in Safari, and the code to check there */
@@ -181,6 +167,7 @@ function SignedOut() {
 function SignedIn({ account }: { account: AccountState }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [settingPassword, setSettingPassword] = useState(false);
+  const [showingBenefits, setShowingBenefits] = useState(false);
   const [error, setError] = useState('');
   const e = account.entitlement;
   const { active } = useSponsorships();
@@ -207,7 +194,14 @@ function SignedIn({ account }: { account: AccountState }) {
       <p>Signed in as {account.user?.email ?? account.user?.displayName}</p>
       <div class="card">
         <h2>Tabs Lite Pro</h2>
-        <p>{status}</p>
+        <p>
+          {status}{' '}
+          {account.isPlus && (
+            <button type="button" class="link-button" onClick={() => setShowingBenefits(true)}>
+              What's included
+            </button>
+          )}
+        </p>
         {account.isPlus && <SyncStatusLine />}
         {account.isPlus && (
           <div class="actions">
@@ -221,11 +215,16 @@ function SignedIn({ account }: { account: AccountState }) {
                 Manage Roku subscription
               </a>
             )}
-            <a class="button" href={supportHref}>
-              Contact priority support
-            </a>
             <ManageWebSubscription account={account} />
+            <button type="button" onClick={() => openFeedback({ title: 'Contact priority support' })}>
+              Contact priority support
+            </button>
           </div>
+        )}
+        {account.isPlus && (
+          <p class="hint">
+            Or email <a href={supportHref}>{SUPPORT_EMAIL}</a>
+          </p>
         )}
         {account.plusKnown && !account.isPlus && <PlusBenefits />}
         {account.plusKnown && <PlusPurchase account={account} />}
@@ -246,8 +245,13 @@ function SignedIn({ account }: { account: AccountState }) {
           Delete account
         </button>
       </div>
-      <p class="hint">Signing out keeps the favorites and playlists {inThisPlace()}.</p>
+      <p class="hint">Signing out keeps the favorites, playlists, tags and saved searches {inThisPlace()}.</p>
       {settingPassword && <PasswordDialog onClose={() => setSettingPassword(false)} />}
+      {showingBenefits && (
+        <Modal title="Tabs Lite Pro" onClose={() => setShowingBenefits(false)}>
+          <PlusBenefits />
+        </Modal>
+      )}
       {confirmingDelete && <DeleteAccountDialog onClose={() => setConfirmingDelete(false)} />}
     </>
   );
@@ -271,11 +275,11 @@ function SyncStatusLine() {
 function syncStatusText(status: SyncStatus): string {
   switch (status.kind) {
     case 'off':
-      return 'Playlist sync starts in a moment.';
+      return 'Sync starts in a moment.';
     case 'syncing':
-      return 'Syncing playlists…';
+      return 'Syncing…';
     case 'synced':
-      return `Playlists synced at ${new Date(status.at).toLocaleTimeString()}.`;
+      return `Synced at ${new Date(status.at).toLocaleTimeString()}.`;
     case 'error':
       return status.message;
   }
@@ -351,7 +355,7 @@ function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Delete account?" onClose={onClose}>
       <p>
-        This permanently deletes your account and the playlists synced to it. Favorites and playlists {inThisPlace()} are kept. A
+        This permanently deletes your account and the playlists, tags and saved searches synced to it. Favorites, playlists, tags and saved searches {inThisPlace()} are kept. A
         Google Play or Roku subscription isn't cancelled automatically; cancel it where you bought it.
       </p>
       {error && <p class="status error">{error}</p>}

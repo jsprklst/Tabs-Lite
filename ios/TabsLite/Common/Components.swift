@@ -8,11 +8,19 @@ struct SongRow: View {
     var showVersion = false
     /// Moderators answered about the tab, and the user hasn't seen that yet
     var hasNewResponse = false
+    /// The user's tags on the song
+    var tags: [SongTag] = []
+    /// One more line, or nil for none
+    var detail: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.editMode) private var editMode
+
+    /// Whether the rating goes under the song: at the accessibility sizes and while the list is edited, whose
+    /// circles and handles take room too, the name would be left a few letters beside it
+    private var ratingIsBelow: Bool { dynamicTypeSize.isAccessibilitySize || editMode?.wrappedValue.isEditing == true }
 
     var body: some View {
-        // at the accessibility sizes the rating goes under the song, whose name would be left half the row
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout = ratingIsBelow
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         layout {
@@ -22,19 +30,39 @@ struct SongRow: View {
                 Text(tab.artistName)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    if let type = tab.tabType { TabTypeLabel(type: type) }
-                    if showVersion { Text(L.s("tab_version_number", tab.version)).font(.caption).foregroundStyle(.secondary) }
-                    if tab.capo > 0 { Text(L.s("song_version_capo", tab.capo)).font(.caption).foregroundStyle(.secondary) }
-                    if let status = tab.reviewStatus { status.font(.caption).foregroundStyle(.secondary) }
+                // on lines of their own where one is too narrow, which would break their words
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { facts }
+                    VStack(alignment: .leading, spacing: 4) { facts }
                 }
+                if !tags.isEmpty { TagLabelLine(tags: tags).font(.caption) }
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
             }
-            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
+            if !ratingIsBelow { Spacer(minLength: 8) }
             if hasNewResponse { NewReviewResponseIcon() }
             RatingStars(rating: tab.rating, votes: tab.votes)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+    }
+
+    /// The kind of tab, and its version, capo and review status if there's one to show
+    @ViewBuilder private var facts: some View {
+        if let type = tab.tabType { TabTypeLabel(type: type) }
+        if showVersion { Text(L.s("tab_version_number", tab.version)).font(.caption).foregroundStyle(.secondary) }
+        if tab.capo > 0 { Text(L.s("song_version_capo", tab.capo)).font(.caption).foregroundStyle(.secondary) }
+        if let status = tab.reviewStatus { status.labelStyle(CompactLabelStyle()).font(.caption).foregroundStyle(.secondary) }
+    }
+}
+
+/// An icon right beside its title. A list's own style puts a wide gap between them that its width leaves out, so
+/// the title is broken where there's room for it, and starts the line between rows at the title.
+private struct CompactLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
     }
 }
 
@@ -293,8 +321,8 @@ struct SortMenu<Option: Hashable>: View {
 
 // MARK: - User messages
 
-/// Shows `UserMessage`s as a banner at the bottom for a few seconds (longer with a button for its
-/// `UserMessage.action`, which calls `onAction`), then reports them shown, as Android's snackbar host does
+/// Shows `UserMessage`s as a banner at the bottom for a few seconds (longer with a button for each
+/// action it has, which calls `onAction`), then reports them shown, as Android's snackbar host does
 struct UserMessageModifier: ViewModifier {
     let message: UserMessage?
     let onShown: () -> Void
@@ -305,21 +333,25 @@ struct UserMessageModifier: ViewModifier {
         content
             .overlay(alignment: .bottom) {
                 if let shown {
-                    HStack(spacing: 12) {
+                    // two buttons go under the text, since they don't fit beside it on an iPhone
+                    let layout = shown.secondaryAction == nil ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .trailing, spacing: 12))
+                    layout {
                         Label(L.message(shown), systemImage: shown.isError ? "exclamationmark.triangle.fill" : (shown.action != nil ? "info.circle.fill" : "checkmark.circle.fill"))
-                        if let action = shown.action {
-                            Button(L.actionLabel(action)) {
-                                withAnimation { self.shown = nil }
-                                onAction(action)
+                        HStack(spacing: 24) {
+                            ForEach([shown.secondaryAction, shown.action].compactMap { $0 }, id: \.self) { action in
+                                Button(L.actionLabel(action)) {
+                                    withAnimation { self.shown = nil }
+                                    onAction(action)
+                                }
+                                .bold()
+                                .foregroundStyle(.tint)
                             }
-                            .bold()
-                            .foregroundStyle(.tint)
                         }
                     }
                     .font(.subheadline)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
-                    .background(.regularMaterial, in: Capsule())
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
                     .foregroundStyle(shown.isError ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
                     .padding(.bottom, 12)
                     .padding(.horizontal)
@@ -365,7 +397,8 @@ struct SongSelectionButtons: View {
     /// What `onRemove`'s button is called, which depends on the list
     let removeLabel: String
     let onAddToFavorites: () -> Void
-    let onAddToPlaylist: () -> Void
+    let onPlaylists: () -> Void
+    let onTags: () -> Void
     /// Should ask before removing the songs
     let onRemove: () -> Void
 
@@ -373,67 +406,145 @@ struct SongSelectionButtons: View {
         if selection.canAddToFavorites {
             Button(L.s("action_add_to_favorites"), systemImage: "heart", action: onAddToFavorites)
         }
-        Button(L.s("title_add_to_playlist_dialog"), systemImage: "text.badge.plus", action: onAddToPlaylist)
+        Button(L.s("title_add_to_playlist_dialog"), systemImage: "text.badge.plus", action: onPlaylists)
+        Button(L.s("title_tags"), systemImage: "tag", action: onTags)
         if selection.canRemove {
             Button(removeLabel, systemImage: "trash", role: .destructive, action: onRemove)
         }
     }
 }
 
-/// Pick a playlist to add songs to, or make a new one (`AddToPlaylistDialog.kt`, `PlaylistDropdown.kt`)
-struct AddToPlaylistSheet: View {
-    let playlists: [Playlist]
-    let selected: Playlist?
-    let onSelect: (Playlist) -> Void
+/// `hidesTabBar(forSelectionToolbar:)`
+private struct SelectionToolbarTabBar: ViewModifier {
+    let isSelecting: Bool
+    @Environment(Router.self) private var router
+
+    func body(content: Content) -> some View {
+        // beside a tab (iPad) the tab bar is at the top, and hiding it would move the tab being played
+        content.toolbar(isSelecting && !router.isSplit ? .hidden : .automatic, for: .tabBar)
+    }
+}
+
+extension View {
+    /// Hides the tab bar while the toolbar for picked songs is shown, since iOS 26 draws the tab bar over it
+    func hidesTabBar(forSelectionToolbar isSelecting: Bool) -> some View {
+        modifier(SelectionToolbarTabBar(isSelecting: isSelecting))
+    }
+}
+
+/// What the user ticked and unticked in a list of what one or more songs are in
+struct ChecklistTicks {
+    /// The new state of each item the user changed, by ID; one left or put back as it was isn't in it
+    private var changes: [Int: Bool] = [:]
+
+    /// The items the user ticked
+    var ticked: Set<Int> { Set(changes.filter(\.value).keys) }
+    /// The items the user unticked
+    var unticked: Set<Int> { Set(changes.filter { !$0.value }.keys) }
+
+    /// Whether the item is ticked, or nil for a dash: it has only some of the songs
+    func isTicked(_ id: Int, withAll: Set<Int>, withSome: Set<Int>) -> Bool? {
+        if let change = changes[id] { return change }
+        return withSome.contains(id) ? nil : withAll.contains(id)
+    }
+
+    /// A dash goes to ticked, unticked and back to the dash
+    mutating func toggle(_ id: Int, withAll: Set<Int>, withSome: Set<Int>) {
+        if withSome.contains(id) {
+            switch changes[id] {
+            case nil: changes[id] = true
+            case true?: changes[id] = false
+            case false?: changes[id] = nil
+            }
+        } else {
+            changes[id] = changes[id] == nil ? !withAll.contains(id) : nil
+        }
+    }
+
+    /// Ticks the item, whatever it was
+    mutating func tick(_ id: Int, withAll: Set<Int> = []) { changes[id] = withAll.contains(id) ? nil : true }
+}
+
+/// A row to tick and untick
+struct ChecklistRow: View {
+    let title: String
+    /// A line under the title, unless it's empty
+    var details = ""
+    /// Nil for a dash: only some of the songs are in it
+    let isTicked: Bool?
+    let onToggle: () -> Void
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(title).foregroundStyle(Color.primary)
+                    if !details.isEmpty { Text(details).font(.caption).foregroundStyle(Color.secondary) }
+                }
+                Spacer()
+                Image(systemName: isTicked.map { $0 ? "checkmark.circle.fill" : "circle" } ?? "minus.circle.fill")
+                    .foregroundStyle(isTicked == false ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
+                    .imageScale(.large)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityAddTraits(isTicked == true ? .isSelected : [])
+        .accessibilityValue(isTicked == nil ? L.s("song_playlists_some") : "")
+    }
+}
+
+/// The user's playlists with a check mark at each that has the song (or a dash, if only some of the picked songs are in it), to
+/// tick and untick, or make a new one (`PlaylistChecklistDialog.kt`)
+struct PlaylistChecklistSheet: View {
+    let checklist: PlaylistChecklistUiState
     let onCreate: (_ title: String, _ description: String) -> Void
-    let onAdd: () -> Void
+    /// Done was tapped, with the playlists to add to and to remove from (none of either if nothing changed)
+    let onDone: (_ add: [Playlist], _ remove: [Playlist]) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var creating = false
+    @State private var ticks = ChecklistTicks()
+    /// The IDs of the playlists there were before the user made one here, until it's in the list
+    @State private var knownBeforeCreating: Set<Int>?
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ForEach(playlists) { playlist in
-                        Button { onSelect(playlist) } label: {
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(playlist.title).foregroundStyle(Color.primary)
-                                    if !playlist.description.isEmpty {
-                                        Text(playlist.description).font(.caption).foregroundStyle(Color.secondary)
-                                    }
-                                }
-                                Spacer()
-                                if playlist.playlistId == selected?.playlistId {
-                                    Image(systemName: "checkmark").foregroundStyle(.tint)
-                                }
-                            }
-                        }
-                        .accessibilityAddTraits(playlist.playlistId == selected?.playlistId ? .isSelected : [])
+                Button { creating = true } label: {
+                    Label(L.s("title_create_playlist_dialog"), systemImage: "plus")
+                }
+                ForEach(checklist.playlists) { playlist in
+                    let id = playlist.playlistId
+                    ChecklistRow(title: playlist.title, details: playlist.description, isTicked: ticks.isTicked(id, withAll: checklist.withAll, withSome: checklist.withSome)) {
+                        ticks.toggle(id, withAll: checklist.withAll, withSome: checklist.withSome)
                     }
-                    Button { creating = true } label: {
-                        Label(L.s("title_create_playlist_dialog"), systemImage: "plus")
-                    }
-                } footer: {
-                    if playlists.isEmpty { Text(L.s("select_playlist_dialog_no_selection")) }
                 }
             }
             .navigationTitle(L.s("title_add_to_playlist_dialog"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L.s("generic_action_close")) { dismiss() }
+                    Button(L.s("generic_action_cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L.s("generic_action_confirm")) {
-                        onAdd()
+                    Button(L.s("generic_action_done")) {
+                        onDone(
+                            checklist.playlists.filter { ticks.ticked.contains($0.playlistId) },
+                            checklist.playlists.filter { ticks.unticked.contains($0.playlistId) }
+                        )
                         dismiss()
                     }
-                    .disabled(selected == nil)
                 }
             }
             .sheet(isPresented: $creating) {
-                CreatePlaylistSheet(onCreate: onCreate)
+                CreatePlaylistSheet { title, description in
+                    knownBeforeCreating = Set(checklist.playlists.map(\.playlistId))
+                    onCreate(title, description)
+                }
+            }
+            .onChange(of: checklist.playlists) { _, playlists in
+                guard let known = knownBeforeCreating, let created = playlists.first(where: { !known.contains($0.playlistId) }) else { return }
+                ticks.tick(created.playlistId)
+                knownBeforeCreating = nil
             }
         }
         .presentationDetents([.medium, .large])
@@ -586,5 +697,71 @@ extension View {
     /// See `ReadableWidth`
     func readableWidth(_ maxWidth: CGFloat = formMaxWidth) -> some View {
         modifier(ReadableWidth(maxWidth: maxWidth))
+    }
+}
+
+// MARK: - Keyboard
+
+/// Has Esc do `action` instead of going back while `isActive` and the view is on the screen
+private struct EscapeAction: ViewModifier {
+    let isActive: Bool
+    let action: () -> Void
+    @Environment(Router.self) private var router
+    @State private var id = UUID()
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                isShown = true
+                if isActive { router.setEscapeAction(id, action) }
+            }
+            .onDisappear {
+                isShown = false
+                router.removeEscapeAction(id)
+            }
+            .onChange(of: isActive) { _, isActive in
+                if isActive && isShown { router.setEscapeAction(id, action) } else { router.removeEscapeAction(id) }
+            }
+    }
+}
+
+/// `songSelectionShortcuts` without Esc
+private struct SongSelectionShortcuts: ViewModifier {
+    let isSelecting: Bool
+    let canRemove: Bool
+    let onSelectAll: () -> Void
+    let onRemove: () -> Void
+    @Environment(Router.self) private var router
+
+    func body(content: Content) -> some View {
+        content.background {
+            if isSelecting {
+                KeyHolder { key in
+                    switch key {
+                    case .escape: router.escape()
+                    case .selectAll: onSelectAll()
+                    case .delete where canRemove: onRemove()
+                    case .delete: return false
+                    }
+                    return true
+                }
+                .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+extension View {
+    /// Has Esc do `action` instead of going back a screen, while `isActive`
+    func onEscape(when isActive: Bool, perform action: @escaping () -> Void) -> some View {
+        modifier(EscapeAction(isActive: isActive, action: action))
+    }
+
+    /// The keys for a list whose songs are being picked (`SongSelectionKeys`): ⌘A picks all of them, Delete asks to remove the
+    /// picked ones if `canRemove`, and Esc stops picking, through `Router.escape()`
+    func songSelectionShortcuts(isSelecting: Bool, canRemove: Bool, onSelectAll: @escaping () -> Void, onRemove: @escaping () -> Void, onDone: @escaping () -> Void) -> some View {
+        modifier(SongSelectionShortcuts(isSelecting: isSelecting, canRemove: canRemove, onSelectAll: onSelectAll, onRemove: onRemove))
+        .onEscape(when: isSelecting, perform: onDone)
     }
 }

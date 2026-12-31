@@ -22,6 +22,7 @@ import { isLetter } from './model/browse';
 import { AboutPage } from './views/AboutPage';
 import { AccountPage } from './views/AccountPage';
 import { NewResponseDot } from './views/components/ReviewResponses';
+import { DraftsPage } from './views/DraftsPage';
 import { ResponsesPage } from './views/ResponsesPage';
 import { startReviewResponses } from './data/reviewResponses';
 import { ArtistPage } from './views/ArtistPage';
@@ -31,7 +32,9 @@ import { ContentPage, contentPageFor } from './views/ContentPage';
 import { HomePage } from './views/HomePage';
 import { PlaylistPage } from './views/PlaylistPage';
 import { PlaylistsPage } from './views/PlaylistsPage';
-import { SearchPage } from './views/SearchPage';
+import { SavedSearchPage, SearchPage } from './views/SearchPage';
+import { ProOnly } from './views/components/ProOnly';
+import { isLocal } from './model/searchDefinition';
 import { SearchBox } from './views/components/SearchBox';
 import { SettingsPage } from './views/SettingsPage';
 import { SharedPlaylistPage } from './views/SharedPlaylistPage';
@@ -52,18 +55,20 @@ import { Icon } from './views/components/Icon';
 import { LoadProblem } from './views/components/LoadProblem';
 import { PhoneHeader, PhoneNav } from './views/components/PhoneNav';
 import { SignInLink } from './views/components/SignInLink';
+import { ShortcutList } from './views/components/ShortcutList';
 import { Snackbar } from './views/components/Snackbar';
 import { SponsorDialog } from './views/components/SponsorDialog';
 import { usePageChange } from './views/components/usePageChange';
 import { useAppLayout } from './views/components/usePhone';
 import { CastBar } from './views/components/Cast';
+import { fetchTab } from './data/tabs';
 import { startCast, subscribeCast } from './data/cast';
 import { PLAY_STORE_URL } from './views/links';
+import { useDrafts } from './store/tabDrafts';
 import { headerLinks, isCurrentLink } from './views/navigation';
 import { useTitle } from './views/components/useTitle';
 import { NotFound } from './views/components/NotFound';
-import { ProNeededPage } from './views/ProNeededPage';
-import { createUrl, inviteParam, parsePlaylistContext, searchKinds, transposeParam } from './views/routes';
+import { createUrl, DRAFTS_PATH, inviteParam, parsePlaylistContext, NO_SEARCH, searchDefinition, transposeParam } from './views/routes';
 
 /** The TV cast page: `/cast`, or `/tv/cast`, its first address, which people may have saved on their TV */
 const TV_CAST_PATH = /^(\/tv)?\/cast\/?$/;
@@ -110,12 +115,19 @@ function App({ url }: { url: URL }) {
         <BrowseArtistsPage key={browseLetter} letter={browseLetter} />
       </ProOnly>
     );
-  if (/^\/search\/?$/.test(path))
+  if (/^\/search\/?$/.test(path)) {
+    const definition = searchDefinition(url) ?? NO_SEARCH;
+    const search = <SearchPage definition={definition} />;
+    // looking through the user's own songs asks nothing of the server
+    if (isLocal(definition)) return search;
     return (
       <ProOnly placeholder={<SearchPagePlaceholder />}>
-        <SearchPage query={url.searchParams.get('q') ?? ''} kinds={searchKinds(url)} />
+        {search}
       </ProOnly>
     );
+  }
+  const saved = path.match(/^\/saved-search\/([^/]+)\/?$/);
+  if (saved) return <SavedSearchPage key={saved[1]} id={decodeURIComponent(saved[1])} changed={searchDefinition(url)} />;
   if (/^\/about\/?$/.test(path)) return <AboutPage />;
   if (/^\/guide\/?$/.test(path)) return <TabGuidePage />;
 
@@ -134,7 +146,7 @@ function App({ url }: { url: URL }) {
 
   // The create pages start from their query, so they're keyed on it: any change to it starts them over.
   if (/^\/create\/?$/.test(path)) {
-    return <CreateTabPage key={url.search} songQuery={url.searchParams.get('q') ?? ''} newSong={url.searchParams.get('new') === '1'} />;
+    return <CreateTabPage key={url.search} songQuery={url.searchParams.get('q') ?? ''} newSong={url.searchParams.get('new') === '1'} draftToOpen={url.searchParams.get('draft') ?? undefined} />;
   }
   // the old Create Song page: a new tab, describing the new song in the editor's song picker
   if (/^\/create\/song\/?$/.test(path)) {
@@ -145,10 +157,24 @@ function App({ url }: { url: URL }) {
       </ReplaceUrl>
     );
   }
-  const createTabSong = /^\/create\/tab\/?$/.test(path) && url.searchParams.get('song');
-  if (createTabSong) {
+  if (/^\/drafts\/?$/.test(path)) return <DraftsPage />;
+  if (/^\/create\/tab\/?$/.test(path)) {
     const param = (name: string) => url.searchParams.get(name) ?? undefined;
-    return <CreateTabPage key={url.search} songId={createTabSong} fromTabId={param('from')} fixTabId={param('fix')} editTabId={param('edit')} startInReview={param('review') === '1'} />;
+    const song = param('song');
+    if (song)
+      return (
+        <CreateTabPage
+          key={url.search}
+          songId={song}
+          fromTabId={param('from')}
+          fixTabId={param('fix')}
+          editTabId={param('edit')}
+          startInReview={param('review') === '1'}
+          draftToOpen={param('draft')}
+        />
+      );
+    const tabId = param('from') ?? param('fix') ?? param('edit');
+    if (tabId) return <FindSong key={url.search} url={url} tabId={tabId} />;
   }
 
   const content = contentPageFor(path);
@@ -184,25 +210,34 @@ function ReplaceUrl({ to, children }: { to: string; children: ComponentChildren 
   return <>{children}</>;
 }
 
+/** Adds the song of `tabId` to `url`, an editor's, for a draft from before its song was kept with it */
+function FindSong({ url, tabId }: { url: URL; tabId: string }) {
+  const [problem, setProblem] = useState<'notFound' | 'failed' | null>(null);
+  const load = () => {
+    setProblem(null);
+    fetchTab(tabId).then(
+      (tab) => {
+        if (!tab) return setProblem('notFound');
+        const params = new URLSearchParams(url.search);
+        params.set('song', tab.songId);
+        navigate(`${url.pathname}?${params}`, true);
+      },
+      (e: unknown) => {
+        reportError(e, 'create_tab.find_song');
+        setProblem('failed');
+      },
+    );
+  };
+  useEffect(load, []);
+  if (problem === 'notFound') return <p class="status">That tab wasn’t found.</p>;
+  if (problem === 'failed') return <LoadProblem onRetry={load}>Couldn’t load this tab.</LoadProblem>;
+  return <p class="status">Loading…</p>;
+}
+
 /** Loads the current URL again from the server, for pages that aren't part of the site's app */
 function FullPageLoad() {
   useEffect(() => location.reload(), []);
   return null;
-}
-
-/**
- * Search, browse, artist and song pages are only for signed-in Pro accounts: everyone else is told
- * so, and can sign in there and come back. `placeholder` stands for the page until it's known
- * whether the account has Pro.
- */
-function ProOnly({ placeholder, children }: { placeholder: ComponentChildren; children: ComponentChildren }) {
-  const { isPlus, plusKnown } = useAccount();
-  const allowed = plusKnown && isPlus;
-  useEffect(() => {
-    if (allowed) void onProFeatureUsed();
-  }, [allowed]);
-  if (!plusKnown) return <>{placeholder}</>;
-  return isPlus ? <>{children}</> : <ProNeededPage />;
 }
 
 /** The review page, in a chunk of its own as only admins open it. Anyone else gets the home page, or signs in first. */
@@ -271,6 +306,7 @@ function Header({ path }: { path: string }) {
 /** The site's other pages. The stylesheet hides it on phones, where Settings links to them, as in the installed app on tablets. */
 function Footer() {
   const { isPlus } = useAccount();
+  const drafts = useDrafts().length;
   return (
     <footer class="site-footer">
       <nav aria-label="More">
@@ -282,6 +318,7 @@ function Footer() {
           </>
         )}
         <a href="/create">Contribute</a>
+        {drafts > 0 && <a href={DRAFTS_PATH}>Drafts ({drafts})</a>}
         <a href="/Privacy">Privacy policy</a>
         <a href="/terms">Terms of use</a>
         <a href="/dmca">Copyright</a>
@@ -293,9 +330,9 @@ function Footer() {
 }
 
 /**
- * Ctrl/⌘ F focuses the page's search field (the browser's find in page still works on pages without one), and /
- * does too, going to the home page's search field (Pro accounts' home page has one) from a page without one. Never
- * while typing or in a dialog.
+ * Ctrl/⌘ F focuses the page's search field (the browser's find in page still works on pages without one), and
+ * Ctrl/⌘ K or / does too, going to the home page's search field (Pro accounts' home page has one) from a page
+ * without one. Never while typing or in a dialog, and not from the tab editor, which it would leave.
  */
 function startSearchShortcut() {
   const apple = isApplePlatform(navigator.platform);
@@ -310,7 +347,7 @@ function startSearchShortcut() {
       event.preventDefault();
       field.focus();
       field.select();
-    } else if (shortcut === 'slash' && getAccount().isPlus) {
+    } else if (shortcut === 'search' && getAccount().isPlus && !document.querySelector('main .create-editor')) {
       event.preventDefault();
       navigate('/'); // its search field takes focus as it opens
     }
@@ -341,6 +378,7 @@ function Root() {
       <Snackbar />
       <SponsorDialog />
       <ConfirmDialog />
+      <ShortcutList />
       <p class="visually-hidden" aria-live="polite">
         {announcement}
       </p>

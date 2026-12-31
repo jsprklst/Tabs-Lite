@@ -41,6 +41,18 @@ final class ReviewResponsesAdapter: ViewModelAdapter<Shared.ReviewResponsesViewM
     }
 }
 
+final class DraftsAdapter: ViewModelAdapter<Shared.DraftsViewModel, Shared.DraftsUiState, SharedStubs.DraftsUiState>, DraftsViewModeling {
+    init(_ kotlin: Shared.DraftsViewModel) {
+        super.init(kotlin, ViewModelLifetime(viewModel: kotlin), kotlin.state) { SharedStubs.DraftsUiState($0) }
+    }
+
+    func delete(editor: String) { kotlin.delete(editor: editor) }
+    func onUserMessageShown() { kotlin.onUserMessageShown() }
+    func onUserMessageAction(action: SharedStubs.UserMessage.Action) {
+        kotlin.onUserMessageAction(action: action.sameCase(in: Shared.UserMessage.Action.self))
+    }
+}
+
 final class AdvancedSettingsAdapter: ViewModelAdapter<Shared.AdvancedSettingsViewModel, Shared.AdvancedSettingsUiState, SharedStubs.AdvancedSettingsUiState>, AdvancedSettingsViewModeling {
     init(_ kotlin: Shared.AdvancedSettingsViewModel) {
         super.init(kotlin, ViewModelLifetime(viewModel: kotlin), kotlin.state) { SharedStubs.AdvancedSettingsUiState($0) }
@@ -48,10 +60,13 @@ final class AdvancedSettingsAdapter: ViewModelAdapter<Shared.AdvancedSettingsVie
 
     func setAppTheme(theme: SharedStubs.ThemeSelection) { kotlin.setAppTheme(theme: theme.sameCase(in: Shared.ThemeSelection.self)) }
     func setAutoscrollMode(mode: SharedStubs.AutoscrollMode) { kotlin.setAutoscrollMode(mode: mode.sameCase(in: Shared.AutoscrollMode.self)) }
+    func onSignInPromptClosed() { kotlin.onSignInPromptClosed() }
     func setAutoscrollButtonOpacity(opacity: Double) { kotlin.setAutoscrollButtonOpacity(opacity: Float(opacity)) }
-    func setAutoscrollHideSystemBars(hide: Bool) { kotlin.setAutoscrollHideSystemBars(hide: hide) }
+    func setImmersiveMode(mode: SharedStubs.ImmersiveMode) { kotlin.setImmersiveMode(mode: mode.sameCase(in: Shared.ImmersiveMode.self)) }
     func setPageTurnerMode(mode: SharedStubs.PageTurnerMode) { kotlin.setPageTurnerMode(mode: mode.sameCase(in: Shared.PageTurnerMode.self)) }
     func setAdminMode(on: Bool) { kotlin.setAdminMode(on: on) }
+    func setKeepPlayHistory(on: Bool) { kotlin.setKeepPlayHistory(on: on) }
+    func clearPlayHistory() { kotlin.clearPlayHistory() }
     func setChordNotation(notation: SharedStubs.ChordNotation) { kotlin.setChordNotation(notation: notation.sameCase(in: Shared.ChordNotation.self)) }
 }
 
@@ -93,7 +108,7 @@ extension SharedStubs.TunerUiState {
                 inTune: reading.inTune
             )
         }
-        trail = state.trail.map { ($0 as? KotlinDouble)?.doubleValue }
+        trail = state.trail.map { ($0 as? KotlinFloat)?.doubleValue }
         tuning = SharedStubs.Tuning(state.tuning)
         mode = state.mode.sameCase(in: SharedStubs.TunerMode.self)
         selectedString = Int(state.selectedString)
@@ -138,7 +153,7 @@ extension SharedStubs.AdvancedSettingsUiState {
         appTheme = state.appTheme.sameCase(in: SharedStubs.ThemeSelection.self)
         autoscrollMode = state.autoscrollMode.sameCase(in: SharedStubs.AutoscrollMode.self)
         autoscrollButtonOpacity = Double(state.autoscrollButtonOpacity)
-        autoscrollHideSystemBars = state.autoscrollHideSystemBars
+        immersiveMode = state.immersiveMode.sameCase(in: SharedStubs.ImmersiveMode.self)
         pageTurnerMode = state.pageTurnerMode.sameCase(in: SharedStubs.PageTurnerMode.self)
         isPlus = state.isPlus
         proAvailable = state.proAvailable
@@ -147,5 +162,8 @@ extension SharedStubs.AdvancedSettingsUiState {
         signedIn = state.signedIn
         showAdminMode = state.showAdminMode
         adminMode = state.adminMode
+        keepPlayHistory = state.keepPlayHistory
+        hasPlayHistory = state.hasPlayHistory
+        asksToSignIn = state.asksToSignIn
     }
 }

@@ -1,5 +1,6 @@
 package com.gbros.tabslite.scenarios
 
+import com.gbros.tabslite.testing.join
 import com.gbros.tabslite.LoadingState
 import com.gbros.tabslite.data.playlist.Playlist
 import com.gbros.tabslite.data.sync.SharingRules
@@ -59,15 +60,6 @@ class SharingTest {
         val link = screen.state.shown().inviteLink
         assertNotNull(link)
         return playlist to link!!
-    }
-
-    /** Joins through [link] as the signed-in account, typing [name] if given; returns the join status. */
-    private fun TestApp.join(link: String, name: String? = null): JoinStatus {
-        val sheet = newJoin(link)
-        sheet.state.shown()
-        if (name != null) sheet.typeName(name)
-        sheet.join()
-        return sheet.state.shown().status
     }
 
     @Test
@@ -353,5 +345,76 @@ class SharingTest {
 
         assertNull(screen.state.shown().inviteLink)
         assertEquals(Message.PlaylistSharedWithLink, screen.state.shown().userMessage?.message)
+    }
+
+    /** Asserts that the tab with [tabId] still shows its content, though the server's copy is blank */
+    private fun TestApp.assertContentKept(tabId: String) {
+        assertEquals("", backend.tab(tabId)!!.content)
+        assertTrue(newTabScreen(tabId).state.shown().content.isNotEmpty())
+    }
+
+    @Test
+    fun seeingWhoATabIsSharedWithKeepsTheLastCopyOfIt() = app.scenario {
+        val (tab, _) = alicesInviteToAPrivateTab()
+        backend.replaceContent(tab.tabId, "")
+
+        val share = newTabShareDialog(tab.tabId)
+        share.loadPeople()
+        share.state.shown()
+
+        assertContentKept(tab.tabId)
+    }
+
+    @Test
+    fun joiningATabThroughAPlaylistKeepsTheLastCopyOfIt() = app.scenario {
+        signInWithPro("alice")
+        val privateTab = backend.addPrivateTab(songName = "Secret Song", author = "alice")
+        val (playlist, link) = alicesInviteToAPlaylist(privateTab)
+        backend.replaceContent(privateTab.tabId, "")
+
+        signIn("bob")
+        join(link, "Bobby")
+        newSharedPlaylist(playlist.syncId).state.shown()
+
+        assertTrue("bob" in backend.tab(privateTab.tabId)!!.readers)
+        assertContentKept(privateTab.tabId)
+    }
+
+    @Test
+    fun openingASharedPlaylistKeepsTheLastCopyOfItsTabs() = app.scenario {
+        signInWithPro("alice")
+        val privateTab = backend.addPrivateTab(songName = "Secret Song", author = "alice")
+        val (playlist, link) = alicesInviteToAPlaylist(privateTab)
+        // public now, though the copy here is from when Bob couldn't read it, so it's downloaded again
+        backend.review(privateTab.tabId, Tab.STATUS_APPROVED)
+        backend.replaceContent(privateTab.tabId, "")
+
+        signIn("bob")
+        join(link, "Bobby")
+        newSharedPlaylist(playlist.syncId).state.shown()
+
+        assertContentKept(privateTab.tabId)
+    }
+
+    @Test
+    fun removingAMemberKeepsTheLastCopyOfTheTabsTheyJoined() = app.scenario {
+        signInWithPro("alice")
+        val privateTab = backend.addPrivateTab(songName = "Secret Song", author = "alice")
+        val (playlist, link) = alicesInviteToAPlaylist(privateTab)
+        signIn("bob")
+        join(link, "Bobby")
+        newSharedPlaylist(playlist.syncId).state.shown()
+
+        signInWithPro("alice")
+        backend.replaceContent(privateTab.tabId, "")
+        val screen = newPlaylistScreen(playlist.playlistId)
+        screen.state.shown()
+        screen.loadPeople()
+        screen.state.shown()
+        screen.removeMember("Bobby")
+        screen.state.shown()
+
+        assertFalse("bob" in backend.tab(privateTab.tabId)!!.readers)
+        assertContentKept(privateTab.tabId)
     }
 }

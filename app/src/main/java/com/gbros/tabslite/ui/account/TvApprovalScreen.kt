@@ -40,7 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
+import com.gbros.tabslite.ui.common.opaqueScreen
 import androidx.navigation.navDeepLink
 import androidx.navigation.toRoute
 import com.gbros.tabslite.R
@@ -60,12 +60,12 @@ data class TvApprovalRoute(val code: String? = null)
 
 /** Registers the TV approval screen, opened from its deep link */
 fun NavGraphBuilder.tvApprovalScreen(onNavigateBack: () -> Unit, onNavigateToSignIn: () -> Unit) {
-    composable<TvApprovalRoute>(
+    opaqueScreen<TvApprovalRoute>(
         deepLinks = listOf(navDeepLink { uriPattern = TvSignIn.APPROVE_LINK_PATTERN }),
     ) { backStackEntry ->
-        val account = LocalContext.current.appContainer.account
+        val app = LocalContext.current.appContainer
         val code = backStackEntry.toRoute<TvApprovalRoute>().code
-        val viewModel = viewModel { TvApprovalViewModel(account, code, createSavedStateHandle()) }
+        val viewModel = viewModel { app.viewModels.tvApproval(code, createSavedStateHandle()) }
         val state by viewModel.state.collectAsStateWithLifecycle()
         TvApprovalScreen(
             state = state,

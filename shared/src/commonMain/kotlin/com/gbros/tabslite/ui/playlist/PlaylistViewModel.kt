@@ -1,5 +1,11 @@
 package com.gbros.tabslite.ui.playlist
 
+import com.gbros.tabslite.data.filter.FilterValue
+import com.gbros.tabslite.data.history.PlayHistoryRepository
+import com.gbros.tabslite.ui.common.SongListArrangement
+import com.gbros.tabslite.ui.common.SongListUiState
+import com.gbros.tabslite.ui.common.SortBy
+import kotlin.time.Clock
 import com.gbros.tabslite.utilities.AppLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,26 +14,27 @@ import com.gbros.tabslite.ui.common.Message
 import com.gbros.tabslite.ui.common.PeopleSharing
 import com.gbros.tabslite.ui.common.RemovePersonUiState
 import com.gbros.tabslite.data.AccountRepository
+import com.gbros.tabslite.data.PlaylistExportFormat
+import com.gbros.tabslite.data.PlaylistExportState
+import com.gbros.tabslite.data.PlaylistExporter
 import com.gbros.tabslite.data.PlaylistRepository
+import com.gbros.tabslite.data.tag.SongTag
+import com.gbros.tabslite.data.tag.TagRepository
 import com.gbros.tabslite.data.ReviewResponseRepository
 import com.gbros.tabslite.data.playlist.Playlist
 import com.gbros.tabslite.data.playlist.PlaylistEntry
 import com.gbros.tabslite.data.playlist.PlaylistTab
-import com.gbros.tabslite.data.sync.PrivateTabsException
-import com.gbros.tabslite.data.sync.ShareException
-import com.gbros.tabslite.data.sync.SharedWithPeopleException
+import com.gbros.tabslite.data.sync.SharingException
+import com.gbros.tabslite.data.sync.SharingProblem
 import com.gbros.tabslite.data.sync.WriteQueuedException
 import com.gbros.tabslite.data.sync.SharingRules
-import com.gbros.tabslite.ui.common.message
 import com.gbros.tabslite.ui.common.sharingFailureMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.withContext
 import com.gbros.tabslite.utilities.FeedbackSender
 import com.gbros.tabslite.utilities.Screenshot
-import com.gbros.tabslite.utilities.UserFeedback
 import com.gbros.tabslite.ui.common.SongSelection
 import com.gbros.tabslite.ui.common.SongSelectionUiState
 import com.gbros.tabslite.ui.common.UserMessage
@@ -48,11 +55,9 @@ data class PlaylistUiState(
     val title: String = "",
     /** The playlist's description; empty until read or if it has none */
     val description: String = "",
-    /** The playlist's songs, in order */
-    val songs: List<PlaylistTab> = emptyList(),
+    /** The playlist's songs as they're shown: in the playlist's own order until the user sorts or filters them */
+    val list: SongListUiState = SongListUiState(sortBy = SortBy.PlaylistOrder),
 
-    /** The playlist hasn't been read yet, so the screen shows nothing rather than an empty playlist */
-    val isLoading: Boolean = false,
     /** Whether the signed in account has Tabs Lite Pro now, which sharing needs */
     val isPlus: Boolean = false,
     /** The signed in account's email address, to fill in the feedback form with, or null if signed out */
@@ -89,17 +94,29 @@ data class PlaylistUiState(
     val confirmingRemoval: RemovePersonUiState? = null,
     /** The songs picked from the playlist */
     val selection: SongSelectionUiState = SongSelectionUiState(),
+    /** The user's tags on each song, by its tab's ID */
+    val tagsOfTabs: Map<String, List<SongTag>> = emptyMap(),
     /** The tabs moderators answered about that the user hasn't seen the answer to, which the list marks */
     val newResponseTabIds: Set<String> = emptySet(),
+    /** Where exporting a playlist stands; there's one export at a time, so it may be of another playlist */
+    val songExport: PlaylistExportState = PlaylistExportState(),
     /** A message to show the user, or null; cleared once shown */
     val userMessage: UserMessage? = null,
 ) {
+    /** The songs that are shown */
+    val songs: List<PlaylistTab> get() = list.songs
+    /** The playlist hasn't been read yet, so the screen shows nothing rather than an empty playlist */
+    val isLoading: Boolean get() = list.isLoading
+    /** Whether songs can be moved, which only makes sense while all of them are shown in the playlist's own order */
+    val canReorder: Boolean get() = list.sortBy == SortBy.PlaylistOrder && list.filter?.isFiltering != true
+    /** Whether the playlist has songs to export */
+    val canExport: Boolean get() = list.allSongs.isNotEmpty()
     /** Whether the playlist has a Share button; sharing is a Pro feature, so an edition without Pro has none */
     val canShare: Boolean get() = proAvailable
     /** Whether Send feedback is an email (without accounts) rather than the feedback form */
     val sendsFeedbackByEmail: Boolean get() = !accountsAvailable
     /** Whether the playlist has been read and has no songs */
-    val isEmpty: Boolean get() = !isLoading && songs.isEmpty()
+    val isEmpty: Boolean get() = list.isEmpty
 }
 
 /** One of the user's playlists: its songs, title and description, and sharing it */
@@ -108,14 +125,22 @@ class PlaylistViewModel(
     private val playlistId: Int,
     /** The playlist, its songs and sharing it */
     private val playlists: PlaylistRepository,
+    /** The user's tags for songs */
+    tags: TagRepository,
+    /** When and how often songs were played, to sort by */
+    playHistory: PlayHistoryRepository,
     /** The signed in account, for its Pro status and email */
     private val account: AccountRepository,
     /** Sends the feedback the user writes in the menu */
     private val feedback: FeedbackSender,
     /** What moderators answered about the user's tabs and fixes */
     reviews: ReviewResponseRepository,
-    /** Where feedback is sent, which blocks */
+    /** Exports the playlist */
+    private val exporter: PlaylistExporter,
+    /** Where feedback is sent and songs are filtered, which block */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** The time */
+    clock: Clock = Clock.System,
 ) : ViewModel() {
 
     /** Sharing the playlist with a link: the work in progress and its result, which [state] shows */
@@ -133,24 +158,33 @@ class PlaylistViewModel(
     private val people = PeopleSharing(viewModelScope, account, showMessage = { userMessage.value = it }, target = { PlaylistTarget() })
 
     /** The songs picked from the playlist, which can be added to any other one */
-    private val selection = SongSelection(playlists, viewModelScope, excludedPlaylistId = playlistId)
+    private val selection = SongSelection(playlists, tags, viewModelScope, excludedPlaylistId = playlistId)
         .also { it.unpickRemovedFrom(playlists.observePlaylistTabs(playlistId)) }
 
     /** A message to show the user, or null once shown */
     private val userMessage = MutableStateFlow<UserMessage?>(null)
 
+    /** The order the songs are shown in, which starts as the playlist's own each time it's opened */
+    private val sortBy = MutableStateFlow(SortBy.PlaylistOrder)
+
+    /** The playlist's songs, sorted, and filtered while the filter is open */
+    private val songList = SongListArrangement(
+        playlists.observePlaylistTabs(playlistId), playlistId, page = "playlist", playlists, tags, playHistory,
+        chosenSort = sortBy, sortOptions = SortBy::forPlaylist, ioDispatcher, clock,
+    )
+
     /** The playlist and sharing, before the selection, message and email are added */
     private val playlistState = combine(
         playlists.observePlaylist(playlistId),
-        playlists.observePlaylistTabs(playlistId),
+        songList.state,
         account.isPlus,
         combine(playlists.observeShareLink(playlistId), playlists.observeMembers(playlistId)) { link, members -> link to members },
         combine(shareProgress, people.progress, ::Pair),
-    ) { playlist, songs, isPlus, (shareLink, members), (share, people) ->
+    ) { playlist, list, isPlus, (shareLink, members), (share, people) ->
         PlaylistUiState(
             title = playlist?.title.orEmpty(),
             description = playlist?.description.orEmpty(),
-            songs = songs,
+            list = list,
             isPlus = isPlus,
             accountsAvailable = account.accountsAvailable,
             proAvailable = account.proAvailable,
@@ -172,14 +206,14 @@ class PlaylistViewModel(
     /** What the playlist screen shows */
     val state: StateFlow<PlaylistUiState> = combine(
         playlistState,
-        combine(selection.state, playlists.observeFavoriteTabIds(), ::Pair),
-        userMessage,
+        combine(selection.picks, playlists.observeFavoriteTabIds(), tags.tagsOfTabs, ::Triple),
+        combine(userMessage, exporter.state, ::Pair),
         account.currentUser,
         reviews.unreadTabIds,
-    ) { playlist, (picked, favoriteTabIds), message, user, newResponses ->
-        val selection = picked.withOptions(playlist.songs, removable = playlist.songs, favoriteTabIds)
-        playlist.copy(newResponseTabIds = newResponses, selection = selection, userMessage = message, accountEmail = user?.email)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistUiState(isLoading = true, accountsAvailable = account.accountsAvailable, proAvailable = account.proAvailable))
+    ) { playlist, (picks, favoriteTabIds, tagsOfTabs), (message, export), user, newResponses ->
+        val selection = picks.uiState(playlist.list.allSongs, removable = playlist.list.allSongs, favoriteTabIds)
+        playlist.copy(newResponseTabIds = newResponses, tagsOfTabs = tagsOfTabs, selection = selection, songExport = export, userMessage = message, accountEmail = user?.email)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistUiState(list = SongListUiState(sortBy = SortBy.PlaylistOrder, isLoading = true), accountsAvailable = account.accountsAvailable, proAvailable = account.proAvailable))
 
     /** Shares the playlist with a link, or gets its link if it's already shared; the link is then in [PlaylistUiState.linkToSend] */
     fun share() = updateShare(Message.PlaylistShareFailed) {
@@ -208,21 +242,16 @@ class PlaylistViewModel(
         viewModelScope.launch {
             try {
                 action()
-            } catch (ex: WriteQueuedException) {
-                // the share sheet already shows the change, which is made once back online
-                userMessage.value = UserMessage(Message.SharingQueued)
-            } catch (ex: PrivateTabsException) {
-                userMessage.value = UserMessage(Message.PrivateTabInSharedPlaylist, isError = true)
-            } catch (ex: SharedWithPeopleException) {
-                userMessage.value = UserMessage(Message.PlaylistSharedWithPeople, isError = true)
-            } catch (ex: ShareException) {
-                shareProgress.update { it.copy(error = ex.problem.message()) }
             } catch (ex: CancellationException) {
                 throw ex
             } catch (ex: Exception) {
-                // e.g. the playlist was deleted on another device while it was open here
-                val message = sharingFailureMessage(ex, TAG, "Couldn't change how playlist $playlistId is shared", "playlist.share", failed)
-                shareProgress.update { it.copy(error = message) }
+                val message = sharingFailureMessage(ex, TAG, "Couldn't change how playlist $playlistId is shared", "playlist.share", failed, withLink = true)
+                when {
+                    // the share sheet already shows the change, which is made once back online
+                    ex is WriteQueuedException -> userMessage.value = UserMessage(message)
+                    ex is SharingException && ex.problem in PROBLEMS_WITH_THE_PLAYLIST -> userMessage.value = UserMessage(message, isError = true)
+                    else -> shareProgress.update { it.copy(error = message) }
+                }
             } finally {
                 shareProgress.update { it.copy(isUpdating = false) }
             }
@@ -243,6 +272,30 @@ class PlaylistViewModel(
 
     /** Removes the person [askToRemoveMember] asked about, doing [links] with the invite links that still work */
     fun onRemoveMemberConfirmed(links: InviteLinksChoice) = people.onRemoveConfirmed(links)
+
+    /** Shows the songs in [sortBy]'s order while this screen is open, leaving the playlist's own order as it is */
+    fun sort(sortBy: SortBy) {
+        songList.useLatestPlays()
+        this.sortBy.value = sortBy
+    }
+
+    /** The screen came to the front, which may sort the songs by later plays ([SongListArrangement.onShown]) */
+    fun onShown() = songList.onShown()
+
+    /** Opens the filter, with nothing picked or typed */
+    fun openFilter() = songList.openFilter()
+
+    /** Closes the filter, which shows every song again */
+    fun closeFilter() = songList.closeFilter()
+
+    /** Shows only the songs that match [text] and the picked values */
+    fun setFilterText(text: String) = songList.setFilterText(text)
+
+    /** Picks [value] to filter the songs by, or unpicks it */
+    fun toggleFilter(value: FilterValue) = songList.toggleFilter(value)
+
+    /** Unpicks every value and empties the text, leaving the filter open */
+    fun clearFilter() = songList.clearFilter()
 
     /** By entry IDs, so it's right even before the state shows an earlier move. */
     fun moveEntry(entryId: Int, targetEntryId: Int, after: Boolean) {
@@ -271,30 +324,39 @@ class PlaylistViewModel(
         playlists.edit { setTitle(playlistId, newTitle) }
     }
 
+    /** Exports the playlist to [destination]: a file for the song list, and otherwise a folder to make the tabs' folder in */
+    fun export(format: PlaylistExportFormat, destination: String) = exporter.start(playlistId, format, destination)
+
+    /** Ends the export after the song it's on, keeping the files written */
+    fun cancelExport() = exporter.cancel()
+
+    /** The user closed the export's result */
+    fun onExportClosed() = exporter.onClosed()
+
     /** Picks the song in playlist entry [entryId], or unpicks it if it's picked */
     fun toggleSongSelected(entryId: Int) = selection.toggle(entryId)
 
-    /** Unpicks every song, keeping the chosen playlist */
+    /** Picks the songs in playlist entries [entryIds], beside those already picked */
+    fun selectSongs(entryIds: Collection<Int>) = selection.select(entryIds)
+
+    /** Unpicks every song */
     fun clearSongSelection() = selection.clear()
 
-    /** Chooses the playlist to add the picked songs to */
-    fun chooseSelectionTargetPlaylist(playlist: Playlist) = selection.chooseTarget(playlist)
+    /** Creates a playlist from the picked songs' checklist, which then shows in it */
+    fun createPlaylistForSelectedSongs(title: String, description: String) = selection.createPlaylist(title, description)
 
-    /** Creates a playlist and chooses it as the one to add the picked songs to */
-    fun createSelectionTargetPlaylist(title: String, description: String) = selection.createTarget(title, description)
+    /** Adds the picked songs to the playlists [add], in the order they are shown in, and removes them from [remove] */
+    fun changeSelectedSongsPlaylists(add: List<Playlist>, remove: List<Playlist>) =
+        selection.changePlaylists(add, remove, state.value.list.allSongs) { userMessage.value = it }
 
-    /** Adds the picked songs to the playlist chosen for them, in this playlist's order */
-    fun addSelectedSongsToPlaylist() {
-        val state = state.value
-        val target = selection.targetIn(state.selection) ?: return
-        selection.addTo(target, state.songs) { userMessage.value = it }
-    }
+    /** Adds tags to the picked songs and removes others from them */
+    fun changeSelectedSongsTags(change: TagRepository.Change) = selection.changeTags(change, state.value.list.allSongs) { userMessage.value = it }
 
     /** Adds the picked songs that aren't in Favorites yet to it */
-    fun addSelectedSongsToFavorites() = selection.addToFavorites(state.value.songs) { userMessage.value = it }
+    fun addSelectedSongsToFavorites() = selection.addToFavorites(state.value.list.allSongs) { userMessage.value = it }
 
     /** Removes the picked songs from this playlist */
-    fun removeSelectedSongs() = selection.removeFrom(state.value.songs)
+    fun removeSelectedSongs() = selection.removeFrom(state.value.list.allSongs)
 
     /** Called once the screen has shown the user message, so it isn't shown again */
     fun onUserMessageShown() {
@@ -321,3 +383,6 @@ class PlaylistViewModel(
         override suspend fun remove(uid: String) = playlists.removeMember(playlistId, uid)
     }
 }
+
+/** What keeps a playlist from being shared with a link that the user can change on its screen, so they're told there rather than in the share sheet */
+private val PROBLEMS_WITH_THE_PLAYLIST = setOf(SharingProblem.PrivateTabs, SharingProblem.SharedWithPeople)

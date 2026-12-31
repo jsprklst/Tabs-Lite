@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,6 +53,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import com.gbros.tabslite.R
+import com.gbros.tabslite.utilities.KeepSystemBarsHidden
 import com.gbros.tabslite.ui.theme.AppTheme
 import com.gbros.tabslite.utilities.BitmapScreenshot
 import com.gbros.tabslite.utilities.AppLinks
@@ -59,25 +61,63 @@ import com.gbros.tabslite.utilities.MarkPrivateWhileShown
 import com.gbros.tabslite.utilities.Screenshot
 import com.gbros.tabslite.utilities.captureScreenshot
 import com.gbros.tabslite.utilities.openWebPage
+import com.gbros.tabslite.utilities.tryOpenUri
 import com.gbros.tabslite.utilities.withPlainLineBreaks
 
 /**
- * The Send feedback form as a bottom sheet. It screenshots the screen behind it on opening, which the
- * user can choose not to send, so only open it on screens without personal data (`SentryScreens.isPrivate`).
+ * What a Send feedback button does: opens the form ([FeedbackSheet]), whose feedback goes to [onSend], or if [byEmail]
+ * (without accounts, feedback is an email) writes one with [emailSubject] and [emailAbout], such as the screen it's about.
+ */
+@Composable
+fun rememberFeedback(
+    defaultEmail: String?,
+    isPro: Boolean,
+    title: String = stringResource(R.string.feedback_title),
+    offersScreenshot: Boolean = true,
+    byEmail: Boolean = false,
+    emailSubject: String = "Tabs Lite feedback",
+    emailAbout: String? = null,
+    onSend: (message: String, email: String?, screenshot: Screenshot?) -> Unit,
+): () -> Unit {
+    var showSheet by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    if (showSheet) {
+        FeedbackSheet(
+            title = title,
+            defaultEmail = defaultEmail,
+            isPro = isPro,
+            offersScreenshot = offersScreenshot,
+            onSend = { message, email, screenshot ->
+                showSheet = false
+                onSend(message, email, screenshot)
+            },
+            onDismiss = { showSheet = false },
+        )
+    }
+    return {
+        if (byEmail) uriHandler.tryOpenUri(supportEmailUri(context, subject = emailSubject, about = emailAbout)) else showSheet = true
+    }
+}
+
+/**
+ * The Send feedback form as a bottom sheet. It screenshots the screen behind it on opening, which the user can choose
+ * not to send; pass false for [offersScreenshot] on screens with personal data (`SentryScreens.isPrivate`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FeedbackSheet(
+private fun FeedbackSheet(
     title: String,
-    defaultEmail: String? = null,
-    isPro: Boolean = false,
+    defaultEmail: String?,
+    isPro: Boolean,
+    offersScreenshot: Boolean,
     onSend: (message: String, email: String?, screenshot: Screenshot?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     // the screen behind: the sheet is a window of its own, so it isn't in the screenshot
     val view = LocalView.current
     var screenshot by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(view) { screenshot = captureScreenshot(view) }
+    LaunchedEffect(view) { if (offersScreenshot) screenshot = captureScreenshot(view) }
 
     var message by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf(defaultEmail.orEmpty()) }
@@ -99,6 +139,7 @@ fun FeedbackSheet(
         }
     )
     ModalBottomSheet(onDismissRequest = requestClose, sheetState = sheetState) {
+        KeepSystemBarsHidden()
         // its email field isn't sent in error reports' screenshots
         MarkPrivateWhileShown()
         FeedbackForm(

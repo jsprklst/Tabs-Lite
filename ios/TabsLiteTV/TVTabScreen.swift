@@ -26,7 +26,7 @@ private struct TVTabContent: View {
     let model: TVTabModel
     @Environment(TVRouter.self) private var router
     @FocusState private var playFocused: Bool
-    @State private var addingToPlaylist = false
+    @State private var choosingPlaylists = false
     @State private var showingSettings = false
 
     private var viewModel: any TabViewModeling { model.viewModel }
@@ -67,7 +67,7 @@ private struct TVTabContent: View {
         .onChange(of: speed, initial: true) { _, speed in model.scroller.driver.pointsPerSecond = speed }
         .onChange(of: state.fontSizeSp, initial: true) { _, size in model.scroller.lineHeight = CGFloat(size) * 1.4 }
         .tvMessage(state.userMessage) { viewModel.onUserMessageShown() }
-        .sheet(isPresented: $addingToPlaylist) { TVAddToPlaylist(viewModel: viewModel) }
+        .sheet(isPresented: $choosingPlaylists) { TVPlaylistChecklist(viewModel: viewModel) }
         .fullScreenCover(isPresented: $showingSettings) {
             TVTabSettings(viewModel: viewModel) { router.open($0) }
         }
@@ -80,7 +80,7 @@ private struct TVTabContent: View {
     }
 
     private var speed: Double {
-        Autoscroll.pointsPerSecond(delayMs: state.autoscroll.delayMs) * state.fontSizeSp / Self.phoneFontSize
+        Autoscroll.pointsPerSecond(delayMs: state.autoscroll.shownDelayMs) * state.fontSizeSp / Self.phoneFontSize
     }
 
     private func header(_ tab: SharedStubs.Tab) -> some View {
@@ -94,13 +94,15 @@ private struct TVTabContent: View {
                 Text(tab.artistName).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            if tab.capo > 0 { Text(L.s("tab_capo", L.capo(tab.capo))).foregroundStyle(.secondary).lineLimit(1) }
+            // the easier keys are in the settings
+            let key = KeyPickerState(state)?.keyAndCapo ?? (tab.capo > 0 ? L.s("tab_capo", L.capo(tab.capo)) : "")
+            if !key.isEmpty { Text(key).foregroundStyle(.secondary).lineLimit(1) }
             if let playlist = state.playlist { playlistControls(playlist) }
             // a tab a phone sent isn't stored, so it can't be kept
             if !state.isCopyFromPhone {
                 iconButton(state.isFavorite ? "heart.fill" : "heart", L.s("tab_favorite_button_accessibility_text")) { viewModel.onFavoriteButtonClick() }
                     .accessibilityAddTraits(state.isFavorite ? .isSelected : [])
-                iconButton("text.badge.plus", L.s("title_add_to_playlist_dialog")) { addingToPlaylist = true }
+                iconButton("text.badge.plus", L.s("title_add_to_playlist_dialog")) { choosingPlaylists = true }
             }
             if state.hasChords {
                 Button { viewModel.onChordsPinnedToggled(pinChords: !state.chords.pinnedInLandscape, landscape: true) } label: {
@@ -144,7 +146,8 @@ private struct TVTabContent: View {
                     fontStyle: state.fontStyle,
                     notation: state.chords.chordNotation,
                     onChordClick: { _, _ in },
-                    fitsTablature: true,
+                    spacing: state.compactSpacing ? .compact : .normal,
+                    smallestTablature: 0,
                     onBlockFrames: { [scroller = model.scroller] in scroller.blockFrames = $0 }
                 )
                 // the last lines can scroll up to where they're easy to read

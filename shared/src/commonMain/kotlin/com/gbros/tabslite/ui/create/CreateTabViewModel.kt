@@ -11,7 +11,6 @@ import com.gbros.tabslite.ui.common.launchFeedback
 import com.gbros.tabslite.data.AccountUser
 import com.gbros.tabslite.utilities.FeedbackSender
 import com.gbros.tabslite.utilities.Screenshot
-import com.gbros.tabslite.utilities.UserFeedback
 import kotlinx.coroutines.withContext
 import com.gbros.tabslite.data.AccountRepository
 import com.gbros.tabslite.data.FontStyle
@@ -29,24 +28,14 @@ import com.gbros.tabslite.data.tab.GUITAR
 import com.gbros.tabslite.data.tab.instrumentId
 import com.gbros.tabslite.data.tab.TabContentBlock
 import com.gbros.tabslite.data.tab.TabDifficulty
+import com.gbros.tabslite.data.tab.TabDraft
 import com.gbros.tabslite.data.tab.TabFile
 import com.gbros.tabslite.data.tab.TabTuning
-import com.gbros.tabslite.data.tab.editor.ClipState
-import com.gbros.tabslite.data.tab.editor.DocLine
 import com.gbros.tabslite.data.tab.editor.FixLimit
 import com.gbros.tabslite.data.tab.editor.FixSize
 import com.gbros.tabslite.data.tab.editor.DocPosition
-import com.gbros.tabslite.data.tab.editor.DocSelection
 import com.gbros.tabslite.data.tab.editor.EditorClipboard
-import com.gbros.tabslite.data.tab.editor.EditorContent
-import com.gbros.tabslite.data.tab.editor.EditorHistory
-import com.gbros.tabslite.data.tab.editor.EditorSnapshot
 import com.gbros.tabslite.data.tab.editor.TabInstrument
-import com.gbros.tabslite.data.tab.editor.TabMarkup
-import com.gbros.tabslite.data.tab.editor.EditorSection
-import com.gbros.tabslite.data.tab.editor.StaffCursor
-import com.gbros.tabslite.data.tab.editor.TabStaff
-import com.gbros.tabslite.data.tab.editor.sanitizeChordName
 import com.gbros.tabslite.utilities.ErrorReports
 import com.gbros.tabslite.utilities.TAG
 import com.gbros.tabslite.data.tab.TabContent
@@ -55,18 +44,14 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import com.gbros.tabslite.data.servertypes.SongRequestType
 import com.gbros.tabslite.data.tab.SongGenre
-import com.gbros.tabslite.data.tab.SongSearchResult
 import com.gbros.tabslite.data.tab.TabType
 import com.gbros.tabslite.data.tab.tabType
 import com.gbros.tabslite.utilities.NotFoundException
 import com.gbros.tabslite.utilities.TabsBackend
-import com.gbros.tabslite.utilities.UsageMetrics
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +59,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -84,7 +70,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNames
 import kotlin.time.TimeSource
 
@@ -148,8 +133,11 @@ enum class NewTabKind(
     }
 }
 
-/** Where a fix went on as a new version: the song with [songId], starting from the tab with [tabId], on its review sheet if [openReview] */
-data class NewVersionOf(val songId: String, val tabId: String, val openReview: Boolean = true)
+/**
+ * Where a fix went on as a new version: the song with [songId], starting from the tab with [tabId], on its review sheet if
+ * [openReview]. It's in the draft saved under [draft], or null if nothing was changed yet.
+ */
+data class NewVersionOf(val songId: String, val tabId: String, val openReview: Boolean = true, val draft: String? = null)
 
 /** Something that stops the tab from being submitted, which the review sheet lists */
 enum class SubmitProblem {
@@ -277,6 +265,8 @@ data class CreateTabUiState(
     val hasUnsavedChanges: Boolean = false,
     /** What's written is in a draft the user saved, which the screen offers to discard */
     val isSavedDraft: Boolean = false,
+    /** How many drafts to offer instead of a new tab: 0 once something is written, and for anything but a new tab */
+    val draftsToOffer: Int = 0,
 
     /** The tab has changed since the draft was written; [CreateTabActions.loadLatestVersion] starts again from it as it is now */
     val tabChangedSinceDraft: Boolean = false,
@@ -304,7 +294,7 @@ data class CreateTabUiState(
     /** Once submitted, whether it's public already, rather than private or waiting for review */
     val wasPublished: Boolean = false,
 
-    /** Set once [CreateTabActions.makeNewVersion] has kept the draft: the screen goes on in the new version's editor, which opens with it */
+    /** Set once [CreateTabActions.makeNewVersion] has kept the draft: the screen goes on in the new version's editor, opening [NewVersionOf.draft] */
     val newVersionOf: NewVersionOf? = null,
 ) {
     /** Whether submitting sends the user's own declined tab for review again, rather than just saving the change */
@@ -375,8 +365,11 @@ interface CreateTabActions : IDocumentEditorActions {
      */
     fun makeNewVersion(openReview: Boolean = true)
 
-    /** Kept on this device, for the next time the screen is opened for the same thing */
+    /** Keeps what's written on this device, in the list of drafts, and closes the screen */
     fun saveDraft()
+
+    /** Saves what's written as a draft, if anything is, and says so, leaving the screen open */
+    fun saveDraftInPlace()
 
     /** Saves what's written as a draft, if anything is, without closing the screen: call it before leaving to sign in */
     fun keepDraftForSignIn()
@@ -420,6 +413,11 @@ class CreateTabViewModel(
     editOwn: Boolean = false,
     /** Only used if no song is picked */
     initialSongQuery: String? = null,
+    /**
+     * The editor of the draft to carry on from ([com.gbros.tabslite.data.tab.DraftSummary.editor]). With null, a new tab
+     * or version starts fresh, and a fix or a change to the user's own tab carries on from its last edited draft.
+     */
+    private val draftToOpen: String? = null,
     /** Outlives the app's process on Android */
     private val savedState: SavedStateHandle = SavedStateHandle(),
     /** Where the preview is parsed and feedback is sent */
@@ -434,163 +432,33 @@ class CreateTabViewModel(
         else -> CreateTabMode.NewTab
     }
 
-    /** As the tab has them, to tell whether the user changed anything */
-    @Serializable
-    private data class Original(
-        /** The content markup */
-        val content: String,
-        /** The version description */
-        val versionDescription: String,
-        /** The difficulty */
-        val difficulty: TabDifficulty,
-        /** The tuning, or null if there's none */
-        val tuning: TabTuning?,
-        /** The capo fret */
-        val capo: Int,
-    )
-
     /** Why the tuning sheet was opened without the user asking */
     private enum class TuningRequest {
         InsertTablature,
         Tablature,
     }
 
-    /**
-     * A field added here is also read in [snapshotOf], filled in by [fillIn] and [restore], and goes in
-     * [toOriginal] if a fix can change it.
-     */
-    @Serializable
-    private data class Snapshot(
-        /** The content markup */
-        val content: String = "",
-        /** The version description */
-        val versionDescription: String = "",
-        /** The summary of a fix */
-        val summary: String = "",
-        /** The type the tab is saved as */
-        val type: TabType = TabType.Chords,
-        /** What a new tab or version was picked to be */
-        val kind: NewTabKind = NewTabKind.Chords,
-        /** The instrument's ID; empty only in drafts from before it was kept, until [withInstrument] fills it in */
-        val instrumentId: String = "",
-        /** The difficulty */
-        val difficulty: TabDifficulty = TabDifficulty.NotSet,
-        /** The tuning, or null if none is chosen */
-        val tuning: TabTuning? = null,
-        /** The capo fret */
-        val capo: Int = 0,
-        /** The picked song, or null while none is picked or it's new */
-        val songId: String? = null,
-        /** Null unless the picked song is new */
-        val newSongGenre: SongGenre? = null,
-        /** The new song's name; null unless the picked song is new */
-        val newSongName: String? = null,
-        /** The new song's artist; null unless the picked song is new */
-        val newSongArtist: String? = null,
-    ) {
-        /** This with its instrument, which a draft without one has from its type */
-        fun withInstrument() = if (instrumentId.isEmpty()) copy(instrumentId = if (kind.isTabs) kind.instrumentId else type.instrument ?: GUITAR) else this
-    }
-
-    /** Tabs can be long, so each content is only stored where it differs. */
-    @Serializable
-    private data class Draft(
-        /** The fields as they are now */
-        val editing: Snapshot,
-        /** [baseline], whose content is [baselineContent], or [editing]'s if that's null */
-        val baseline: Snapshot,
-        /** [baseline]'s content, or null if it's the same as [editing]'s */
-        val baselineContent: String?,
-        /** [Form.original], whose content is [originalContent], or the baseline's if that's null */
-        val original: Original?,
-        /** [original]'s content, or null if it's the same as the baseline's */
-        val originalContent: String?,
-        /** [Form.songName] */
-        val songName: String,
-        /** [Form.artistName] */
-        val artistName: String,
-        /** [Form.newSongArtistId] */
-        val newSongArtistId: String?,
-        /** [Form.keepPrivate] */
-        val keepPrivate: Boolean,
-        /** [Form.hasPendingFix] */
-        val hasPendingFix: Boolean,
-        /** [Form.replacesEarlierFix] */
-        val replacesEarlierFix: Boolean = false,
-        /** [Form.declinedReason] */
-        val declinedReason: String? = null,
-        /** [Form.isOwnTabPrivate] */
-        val isOwnTabPrivate: Boolean = false,
-        /** [Form.wasPublished] */
-        val wasPublished: Boolean = false,
-        /** Whether the tab was submitted successfully */
-        val submitted: Boolean,
-        /** [Form.createdTabId] */
-        val createdTabId: String?,
-        /** [Form.isSavedDraft] */
-        val isSavedDraft: Boolean = false,
-        /** [CreateTabViewModel.unansweredTab], read only from a draft the user saved */
-        val unansweredTab: UnansweredTab? = null,
-        /** [Form.savedDraftEditor]; null in drafts from before there could be several, which are [draftEditor]'s */
-        val savedDraftEditor: String? = null,
-        /** [Form.partlySent] */
-        val partlySent: Boolean = false,
-        /** Whether [editing] is as in the draft the user saved ([Form.saved]) */
-        val asSaved: Boolean = false,
-    )
-
     /** The form's fields and progress, apart from the text ([markup], [details]), the editor and the song picker */
     private data class Form(
         /** Null while none is picked, or the picked song is new and not added yet */
         val songId: String? = null,
-        /** The picked song's name, or empty */
-        val songName: String = "",
-        /** The picked song's artist, or empty */
-        val artistName: String = "",
-
         /** Null unless the picked song is new */
         val newSongGenre: SongGenre? = null,
 
-        /** Once known: found by the song picker, or added on submitting */
-        val newSongArtistId: String? = null,
-        /** As [CreateTabUiState.type] */
-        val type: TabType = TabType.Chords,
-        /** As [CreateTabUiState.kind] */
-        val kind: NewTabKind = NewTabKind.Chords,
-        /** As [CreateTabUiState.instrumentId] */
-        val instrumentId: String = GUITAR,
-        /** As [CreateTabUiState.difficulty] */
-        val difficulty: TabDifficulty = TabDifficulty.NotSet,
-        /** As [CreateTabUiState.tuning] */
-        val tuning: TabTuning? = null,
+        /** The song's name, privacy, what the server has of it and so on */
+        val kept: KeptFields = KeptFields(songName = "", artistName = "", newSongArtistId = null, keepPrivate = true, hasPendingFix = false, createdTabId = null),
+        /** The type, tuning and so on */
+        val fields: TabFields = TabFields(instrumentId = GUITAR),
         /** Why the tuning sheet is open, or null if it isn't asked for */
         val tuningRequest: TuningRequest? = null,
-        /** As [CreateTabUiState.capo] */
-        val capo: Int = 0,
         /** As [CreateTabUiState.submissionStatus] */
         val submissionStatus: LoadingState = LoadingState.NotStarted,
-        /** As [CreateTabUiState.createdTabId] */
-        val createdTabId: String? = null,
         /** The fields as the tab being changed has them; null until it's loaded, and for a new tab */
         val original: Original? = null,
-        /** As [CreateTabUiState.hasPendingFix] */
-        val hasPendingFix: Boolean = false,
-        /** As [CreateTabUiState.replacesEarlierFix] */
-        val replacesEarlierFix: Boolean = false,
-        /** As [CreateTabUiState.declinedReason] */
-        val declinedReason: String? = null,
-        /** As [CreateTabUiState.isOwnTabPrivate] */
-        val isOwnTabPrivate: Boolean = false,
-        /** As [CreateTabUiState.wasPublished] */
-        val wasPublished: Boolean = false,
-        /** As [CreateTabUiState.keepPrivate] */
-        val keepPrivate: Boolean = true,
         /** As [CreateTabUiState.songLoadFailed] */
         val songLoadFailed: Boolean = false,
         /** The editor the draft the user saved of this is under, or null if this isn't in a saved draft */
         val savedDraftEditor: String? = null,
-        /** Whether the server has this new tab, but not the latest changes: submitting them updates that tab */
-        val partlySent: Boolean = false,
         /** As [CreateTabUiState.draftSaved] */
         val draftSaved: Boolean = false,
 
@@ -608,43 +476,31 @@ class CreateTabViewModel(
         /** The tab being changed as it was last loaded, for how much people rely on it */
         val baseTab: Tab? = null,
     ) {
-        /** As [CreateTabUiState.tunings] */
-        val tunings: List<TabTuning> get() = TabTuning.forInstrument(instrumentId)
-
         /** As [CreateTabUiState.isSavedDraft] */
         val isSavedDraft: Boolean get() = savedDraftEditor != null
 
         /** Whether the song, kind and privacy must stay as they were sent: updating a tab can't change them, so it'd add another */
-        val keepsWhatWasSent: Boolean get() = partlySent || submissionStatus is LoadingState.Loading
+        val keepsWhatWasSent: Boolean get() = kept.partlySent || submissionStatus is LoadingState.Loading
+
+        /** This with [kept] changed */
+        inline fun keeping(change: (KeptFields) -> KeptFields) = copy(kept = change(kept))
     }
 
     /** The form's fields and progress */
     private val form = MutableStateFlow(
         Form(
             songId = selectedSongId,
-            isOwnTabPrivate = mode == CreateTabMode.EditOwn,
             tabLoad = if (editTabId != null || startingContentTabId != null) TabLoad.Loading else TabLoad.Done,
-        )
+        ).keeping { it.copy(isOwnTabPrivate = mode == CreateTabMode.EditOwn) }
     )
 
-    /** What the song picker shows */
-    private val picker = MutableStateFlow(SongPickerState())
+    /** Changes the tab's type, tuning and so on */
+    private fun updateFields(change: (TabFields) -> TabFields) = form.update { it.copy(fields = change(it.fields)) }
 
-    /** The ID of the artist [SongPickerState.newSongArtist] names, once found */
-    private var pickerArtistId: String? = null
-
-    /** The running song search, which the next one cancels */
-    private var songSearchJob: Job? = null
-    /** The running artist lookup, which the next one cancels */
-    private var artistLookupJob: Job? = null
-    /** Whether a song search was already counted with [UsageMetrics.searchScreenOpened] */
-    private var songSearchCounted = false
-
-    /** The song an imported file names, to pick once the search for it finds it */
-    private var pickWhenFound: TabFile.Song? = null
-
-    /** [CreateTabUiState.content] */
-    private val markup = MutableStateFlow("")
+    /** Finds the tab's song, and picks the one an imported file names unless the user already picked one */
+    private val songPicker = SongPicker(viewModelScope, tabs) { song ->
+        if (form.value.songId == null && form.value.newSongGenre == null) songPicked(song)
+    }
 
     /** The version description and fix summary; [revision] goes up when the ViewModel filled them in */
     private data class Details(val versionDescription: String = "", val summary: String = "", val revision: Int = 0)
@@ -656,32 +512,27 @@ class CreateTabViewModel(
      * As the screen filled them in, before the user changed anything. A file imported over them counts as a
      * change, since leaving would lose it.
      */
-    private val baseline = MutableStateFlow(Snapshot(instrumentId = GUITAR, songId = selectedSongId))
+    private val baseline = MutableStateFlow(Snapshot(fields = TabFields(instrumentId = GUITAR), songId = selectedSongId))
 
     /** The fields the user can change, as they are in [form], [markup] and [details] */
     private fun snapshotOf(form: Form, markup: String, details: Details) = Snapshot(
         content = markup,
         versionDescription = details.versionDescription,
         summary = details.summary,
-        type = form.type,
-        kind = form.kind,
-        instrumentId = form.instrumentId,
-        difficulty = form.difficulty,
-        tuning = form.tuning,
-        capo = form.capo,
+        fields = form.fields,
         songId = form.songId,
         newSongGenre = form.newSongGenre,
-        newSongName = form.songName.takeIf { form.newSongGenre != null },
-        newSongArtist = form.artistName.takeIf { form.newSongGenre != null },
+        newSongName = form.kept.songName.takeIf { form.newSongGenre != null },
+        newSongArtist = form.kept.artistName.takeIf { form.newSongGenre != null },
     )
 
     /** The part of these fields that a fix can change */
     private fun Snapshot.toOriginal() = Original(
         content = content,
         versionDescription = versionDescription,
-        difficulty = difficulty,
-        tuning = tuning,
-        capo = capo,
+        difficulty = fields.difficulty,
+        tuning = fields.tuning,
+        capo = fields.capo,
     )
 
     /** Whether the screen changes an existing tab (a fix, or the user's own tab) rather than creating one */
@@ -693,38 +544,37 @@ class CreateTabViewModel(
     /** [form], [markup], [details] and [baseline] together, as [state] combines them */
     private data class Editing(val form: Form, val markup: String, val details: Details, val baseline: Snapshot)
 
-    /** What the editor shows; [writeEditorContent] copies its edits to [markup] */
-    private val editorState = MutableStateFlow(DocumentEditorState())
+    /** What the editor needs of the form */
+    private val editedTab = object : DocumentEditorModel.EditedTab {
+        override val isLoaded get() = form.value.tabLoad == TabLoad.Done
 
-    /** The change goes up a revision, so the screen's fields take it in. */
-    private fun updateEditor(change: (DocumentEditorState) -> DocumentEditorState) = editorState.update { current ->
-        val changed = change(current)
-        if (changed == current) changed else changed.copy(revision = current.revision + 1)
+        override var instrument: TabInstrument
+            get() = form.value.fields.instrument
+            set(value) = form.update { if (it.keepsWhatWasSent && it.fields.kind != value.kind) it else it.copy(fields = it.fields.writtenFor(value)) }
+
+        override val canChangeKind get() = canChangeType && !form.value.keepsWhatWasSent
+
+        override var capo: Int
+            get() = form.value.fields.capo
+            set(value) = capoUpdated(value)
+
+        override fun askForTuning(toInsertTablature: Boolean) = form.update {
+            when {
+                toInsertTablature -> it.copy(tuningRequest = TuningRequest.InsertTablature)
+                it.tuningRequest == null -> it.copy(tuningRequest = TuningRequest.Tablature)
+                else -> it
+            }
+        }
     }
 
-    /** The content as the editor shows it */
-    private val editor: EditorContent get() = editorState.value.content
+    /** The message for [CreateTabUiState.userMessage], or null */
+    private val userMessage = MutableStateFlow<UserMessage?>(null)
 
-    /** Where the cursor is in the editor, or null when it isn't placed */
-    private val editorSelection: DocSelection? get() = editorState.value.selection
+    /** Edits the content */
+    private val documentEditor = DocumentEditorModel(editedTab, clipboard, clock, userMessage)
 
-    /** What undo and redo go back to; [setHistory] shows whether there's anything */
-    private var history = EditorHistory()
-
-    /** Changes what can be undone and redone, which the fields don't show, so it needs no new revision */
-    private fun setHistory(changed: EditorHistory) {
-        history = changed
-        editorState.update { it.copy(canUndo = changed.canUndo, canRedo = changed.canRedo) }
-    }
-
-    /** The editor as it is now, for [history] */
-    private fun editorSnapshot() = EditorSnapshot(editor, editorSelection, content, editorState.value.staffAsText)
-
-    /** The last digit written with the fret pad, which a second digit can join to make a two-digit fret */
-    private data class LastDigit(val cursor: StaffCursor, val digit: Int, val time: Long)
-
-    /** The last fret pad digit, or null when the next digit can't join it */
-    private var lastDigit: LastDigit? = null
+    /** [CreateTabUiState.content] */
+    private val markup: StateFlow<String> get() = documentEditor.markup
 
     /** The content markup */
     private val content: String get() = markup.value
@@ -745,8 +595,8 @@ class CreateTabViewModel(
         mode == CreateTabMode.SuggestFix && original != null && FixSize.isBigChange(original, content, description)
     }.flowOn(ioDispatcher)
 
-    /** The message for [CreateTabUiState.userMessage], or null */
-    private val userMessage = MutableStateFlow<UserMessage?>(null)
+    /** As [CreateTabUiState.draftsToOffer], whatever is written */
+    private val draftsToOffer = if (mode == CreateTabMode.NewTab && draftToOpen == null) tabs.drafts.map { it.size }.distinctUntilChanged() else flowOf(0)
 
     /** The signed in account's parts of [state], and the message to show */
     private data class AccountPart(val uid: String?, val user: AccountUser?, val isPlus: Boolean, val isAdmin: Boolean, val userMessage: UserMessage?)
@@ -755,38 +605,40 @@ class CreateTabViewModel(
     val state: StateFlow<CreateTabUiState> = combine(
         combine(form, markup, details, baseline, ::Editing),
         combine(preview, isBigFix, ::Pair),
-        combine(editorState, picker, ::Pair),
-        settings.observe { it.fontStyle to it.tabGuideCardDismissed },
+        combine(documentEditor.state, songPicker.state, ::Pair),
+        combine(settings.observe { it.fontStyle to it.tabGuideCardDismissed }, draftsToOffer, ::Pair),
         combine(account.signedInUid, account.currentUser, account.isPlus, account.isAdmin, userMessage, ::AccountPart),
-    ) { (form, markup, details, baseline), (preview, isBigFix), (editorState, picker), (fontStyle, tabGuideCardDismissed), accountPart ->
+    ) { (form, markup, details, baseline), (preview, isBigFix), (editorState, picker), (settingsPart, draftsToOffer), accountPart ->
+        val (fontStyle, tabGuideCardDismissed) = settingsPart
         val uid = accountPart.uid
+        val written = snapshotOf(form, markup, details)
         CreateTabUiState(
             mode = mode,
-            songName = form.songName,
-            artistName = form.artistName,
+            songName = form.kept.songName,
+            artistName = form.kept.artistName,
             songIsNew = form.newSongGenre != null,
-            canChangeSong = mode == CreateTabMode.NewTab && !form.partlySent,
+            canChangeSong = mode == CreateTabMode.NewTab && !form.kept.partlySent,
             songPicker = picker,
-            type = form.type,
-            kind = form.kind,
-            canChangeType = canChangeType && !form.partlySent,
-            difficulty = form.difficulty,
-            tuning = form.tuning,
-            instrumentId = form.instrumentId,
-            tunings = form.tunings,
-            capo = form.capo,
+            type = form.fields.type,
+            kind = form.fields.kind,
+            canChangeType = canChangeType && !form.kept.partlySent,
+            difficulty = form.fields.difficulty,
+            tuning = form.fields.tuning,
+            instrumentId = form.fields.instrumentId,
+            tunings = form.fields.tunings,
+            capo = form.fields.capo,
             askForTuning = form.tuningRequest != null,
             preview = preview,
             fontStyle = fontStyle,
             showTabGuideCard = !tabGuideCardDismissed && canChangeType,
             submissionStatus = form.submissionStatus,
-            createdTabId = form.createdTabId,
+            createdTabId = form.kept.createdTabId,
             problems = problemsOf(form, markup, details),
             isSignedIn = uid != null,
-            hasPendingFix = form.hasPendingFix,
-            replacesEarlierFix = form.replacesEarlierFix,
-            declinedReason = form.declinedReason,
-            keepPrivate = form.keepPrivate,
+            hasPendingFix = form.kept.hasPendingFix,
+            replacesEarlierFix = form.kept.replacesEarlierFix,
+            declinedReason = form.kept.declinedReason,
+            keepPrivate = form.kept.keepPrivate,
             canChangePrivacy = !form.keepsWhatWasSent,
             content = markup,
             versionDescription = details.versionDescription,
@@ -795,16 +647,17 @@ class CreateTabViewModel(
             editor = editorState,
             tabLoad = form.tabLoad,
             hasUnsavedChanges = form.submissionStatus !is LoadingState.Success &&
-                snapshotOf(form, markup, details).let { it != baseline && it != form.saved },
+                written != baseline && written != form.saved,
             isSavedDraft = form.isSavedDraft,
+            draftsToOffer = if (form.isSavedDraft || written != baseline || form.submissionStatus is LoadingState.Success) 0 else draftsToOffer,
             tabChangedSinceDraft = form.changedTab != null,
             draftSaved = form.draftSaved,
             songLoadFailed = form.songLoadFailed,
             isBigFix = isBigFix,
             fixLimit = form.baseTab?.takeIf { mode == CreateTabMode.SuggestFix }?.let { FixLimit.of(it, uid, accountPart.isAdmin) },
             isAdmin = accountPart.isAdmin,
-            isOwnTabPrivate = form.isOwnTabPrivate,
-            wasPublished = form.wasPublished,
+            isOwnTabPrivate = form.kept.isOwnTabPrivate,
+            wasPublished = form.kept.wasPublished,
             newVersionOf = form.newVersionOf,
             accountEmail = accountPart.user?.email,
             isPlus = accountPart.isPlus,
@@ -825,9 +678,10 @@ class CreateTabViewModel(
 
     override fun onUserMessageAction(action: UserMessage.Action) {
         when (action) {
-            UserMessage.Action.UndoDelete -> restoreDeletedStaff()
+            UserMessage.Action.UndoDelete -> documentEditor.undoDeleteOrImport()
             // the tab screen's
-            UserMessage.Action.CalibrateChordFollowing, UserMessage.Action.UndoReloadReset, UserMessage.Action.TurnOffVolumeKeys -> Unit
+            UserMessage.Action.CalibrateChordFollowing, UserMessage.Action.UndoReloadReset, UserMessage.Action.TurnOffVolumeKeys,
+            UserMessage.Action.GetPro, UserMessage.Action.TurnOffPageTurner -> Unit
         }
     }
 
@@ -835,16 +689,17 @@ class CreateTabViewModel(
     private fun problemsOf(form: Form, markup: String, details: Details): List<SubmitProblem> = buildList {
         if (form.songId == null && form.newSongGenre == null) {
             add(SubmitProblem.NoSong)
-        } else if (!changesExistingTab && (form.songName.isEmpty() || form.artistName.isEmpty())) {
+        } else if (!changesExistingTab && (form.kept.songName.isEmpty() || form.kept.artistName.isEmpty())) {
             // a fix or change to the user's own tab is sent without the song
             add(SubmitProblem.SongNotLoaded)
         }
         if (markup.isBlank()) add(SubmitProblem.NoContent)
-        if (form.difficulty == TabDifficulty.NotSet) add(SubmitProblem.NoDifficulty)
-        val tunings = form.tunings
-        if (tunings.isNotEmpty() && form.tuning == null) add(SubmitProblem.NoTuning)
-        if (form.tuning != null && form.tuning !in tunings) add(SubmitProblem.TuningDoesNotFitType)
-        if (form.capo !in CAPO_RANGE) add(SubmitProblem.CapoOutOfRange)
+        val fields = form.fields
+        if (fields.difficulty == TabDifficulty.NotSet) add(SubmitProblem.NoDifficulty)
+        val tunings = fields.tunings
+        if (tunings.isNotEmpty() && fields.tuning == null) add(SubmitProblem.NoTuning)
+        if (fields.tuning != null && fields.tuning !in tunings) add(SubmitProblem.TuningDoesNotFitType)
+        if (fields.capo !in CAPO_RANGE) add(SubmitProblem.CapoOutOfRange)
         if (mode == CreateTabMode.NewVersion && details.versionDescription.isBlank()) add(SubmitProblem.NoDescription)
         if (details.versionDescription.length > MAX_DESCRIPTION_LENGTH) add(SubmitProblem.DescriptionTooLong)
         if (details.summary.length > MAX_SUMMARY_LENGTH) add(SubmitProblem.SummaryTooLong)
@@ -854,15 +709,15 @@ class CreateTabViewModel(
         if (changesExistingTab && form.original == null) add(SubmitProblem.TabNotLoaded)
     }
 
-    override fun difficultyUpdated(difficulty: TabDifficulty) = form.update { it.copy(difficulty = difficulty) }
+    override fun difficultyUpdated(difficulty: TabDifficulty) = updateFields { it.copy(difficulty = difficulty) }
 
     override fun kindUpdated(kind: NewTabKind) {
         if (canChangeType && !form.value.keepsWhatWasSent) {
-            form.update { it.copy(kind = kind, type = kind.type, instrumentId = kind.instrumentId, tuning = it.tuning?.takeIf(kind.tunings::contains)) }
+            updateFields { it.copy(kind = kind, type = kind.type, instrumentId = kind.instrumentId, tuning = it.tuning?.takeIf(kind.tunings::contains)) }
         }
     }
 
-    override fun capoUpdated(capo: Int) = form.update { it.copy(capo = capo) }
+    override fun capoUpdated(capo: Int) = updateFields { it.copy(capo = capo) }
 
     override fun versionDescriptionUpdated(versionDescription: String) {
         details.update { it.copy(versionDescription = versionDescription) }
@@ -872,499 +727,71 @@ class CreateTabViewModel(
         details.update { it.copy(summary = summary) }
     }
 
-    override fun keepPrivateUpdated(keepPrivate: Boolean) = form.update { if (it.keepsWhatWasSent) it else it.copy(keepPrivate = keepPrivate) }
-
-    /** Fills in the version description, so its field shows it */
-    private fun setVersionDescription(versionDescription: String) {
-        details.update { it.copy(versionDescription = versionDescription, revision = it.revision + 1) }
-    }
+    override fun keepPrivateUpdated(keepPrivate: Boolean) = form.update { if (it.keepsWhatWasSent) it else it.keeping { kept -> kept.copy(keepPrivate = keepPrivate) } }
 
     override fun tuningUpdated(tuning: TabTuning) {
-        if (tuning !in form.value.tunings) return
+        if (tuning !in form.value.fields.tunings) return
         val request = form.value.tuningRequest
-        form.update { it.copy(tuning = tuning, tuningRequest = null) }
+        form.update { it.copy(fields = it.fields.copy(tuning = tuning), tuningRequest = null) }
         if (request == TuningRequest.InsertTablature) insertTablature()
     }
 
     override fun tuningSheetClosed() = form.update { it.copy(tuningRequest = null) }
 
-    override fun songQueryUpdated(query: String) {
-        if (query == picker.value.query) return
-        pickWhenFound = null
-        picker.update { it.copy(query = query) }
-        searchSongs(query, wait = true)
-    }
-
-    /** The pause if [wait] is so typing doesn't search for every letter. */
-    private fun searchSongs(query: String, wait: Boolean) {
-        songSearchJob?.cancel()
-        val trimmed = query.trim()
-        if (trimmed.length < MIN_SONG_QUERY_LENGTH) {
-            picker.update { it.copy(results = emptyList(), searchState = LoadingState.NotStarted) }
-            return
-        }
-        picker.update { it.copy(searchState = LoadingState.Loading) }
-        songSearchJob = viewModelScope.launch {
-            if (wait) delay(SONG_SEARCH_DELAY)
-            if (!songSearchCounted) {
-                songSearchCounted = true
-                UsageMetrics.searchScreenOpened("song_selection")
-            }
-            val (results, searchState) = try {
-                val found = withTimeoutOrNull(SONG_SEARCH_TIMEOUT) { findSongs(trimmed) }
-                if (found == null) emptyList<SongChoice>() to LoadingState.Error(Message.SearchTimeout) else found to LoadingState.Success
-            } catch (ex: CancellationException) {
-                throw ex
-            } catch (ex: TabsBackend.NoInternetException) {
-                emptyList<SongChoice>() to LoadingState.Error(Message.SearchNoInternet)
-            } catch (ex: Exception) {
-                ErrorReports.unexpected(TAG, "Unexpected error searching for the song of a new tab", ex, "create_tab.song_search")
-                emptyList<SongChoice>() to LoadingState.Error(Message.SearchUnexpectedError)
-            }
-            picker.update { it.copy(results = results, searchState = searchState) }
-            pickWhenFound?.let { song ->
-                pickWhenFound = null
-                pickImportedSong(song, results)
-            }
-        }
-    }
-
-    /** Also songs users added that are named exactly [query], which search doesn't return */
-    private suspend fun findSongs(query: String): List<SongChoice> {
-        val exactMatches = try {
-            tabs.refreshExactMatches(query, allowPending = true)
-            tabs.observeExactMatches(query, allowPending = true).first()
-        } catch (ex: CancellationException) {
-            throw ex
-        } catch (ex: Exception) {
-            // best effort: the search results don't depend on this
-            AppLog.w(TAG, "Couldn't fetch exact song name matches", ex)
-            emptyList()
-        }
-        val found = tabs.search(query, artistId = null, types = TabType.entries.toSet()).nextPage()
-        return SongSearchResult.groupBySong(exactMatches + found).map { SongChoice(it.song.songId, it.song.songName, it.song.artistName) }
-    }
+    override fun songQueryUpdated(query: String) = songPicker.queryUpdated(query)
 
     override fun songPicked(song: SongChoice) {
         if (mode != CreateTabMode.NewTab || form.value.keepsWhatWasSent) return
-        form.update { it.copy(songId = song.songId, songName = song.songName, artistName = song.artistName, newSongGenre = null, newSongArtistId = null) }
+        form.update { it.copy(songId = song.songId, newSongGenre = null, kept = it.kept.copy(songName = song.songName, artistName = song.artistName, newSongArtistId = null)) }
     }
 
-    override fun newSongUpdated(songName: String, artistName: String, genre: SongGenre) {
-        val artistChanged = artistName.trim() != picker.value.newSongArtist.trim()
-        picker.update { it.copy(newSongName = songName, newSongArtist = artistName, newSongGenre = genre) }
-        if (artistChanged) lookUpArtist(artistName.trim(), wait = true)
-    }
-
-    /** The pause if [wait] is so typing doesn't look up every letter. */
-    private fun lookUpArtist(artistName: String, wait: Boolean) {
-        artistLookupJob?.cancel()
-        pickerArtistId = null
-        if (artistName.isEmpty()) {
-            picker.update { it.copy(artistMatch = ArtistMatch.Unknown) }
-            return
-        }
-        picker.update { it.copy(artistMatch = ArtistMatch.Checking) }
-        artistLookupJob = viewModelScope.launch {
-            if (wait) delay(ARTIST_LOOKUP_DELAY)
-            val match = try {
-                pickerArtistId = tabs.findArtistId(artistName)
-                ArtistMatch.Existing
-            } catch (ex: CancellationException) {
-                throw ex
-            } catch (ex: NotFoundException) {
-                ArtistMatch.New
-            } catch (ex: Exception) {
-                // it's looked up again when the tab is submitted
-                AppLog.w(TAG, "Couldn't look up the artist of a new song", ex)
-                ArtistMatch.Unknown
-            }
-            picker.update { it.copy(artistMatch = match) }
-        }
-    }
+    override fun newSongUpdated(songName: String, artistName: String, genre: SongGenre) = songPicker.newSongUpdated(songName, artistName, genre)
 
     override fun newSongPicked() {
-        val new = picker.value
-        if (mode != CreateTabMode.NewTab || !new.canPickNewSong || form.value.keepsWhatWasSent) return
-        val artistId = pickerArtistId.takeIf { new.artistMatch == ArtistMatch.Existing }
-        form.update {
-            it.copy(
-                songId = null,
-                songName = new.newSongName.trim(),
-                artistName = new.newSongArtist.trim(),
-                newSongGenre = new.newSongGenre,
-                newSongArtistId = artistId,
-            )
-        }
+        if (mode != CreateTabMode.NewTab || form.value.keepsWhatWasSent) return
+        val new = songPicker.newSong() ?: return
+        form.update { it.copy(songId = null, newSongGenre = new.genre, kept = it.kept.copy(songName = new.songName, artistName = new.artistName, newSongArtistId = new.artistId)) }
     }
 
-    /** Also describes it as the new song, in case it isn't found */
-    private fun prefillSongPicker(song: TabFile.Song) {
-        picker.update {
-            it.copy(query = song.title, newSongName = song.title, newSongArtist = song.artist.orEmpty(), revision = it.revision + 1)
-        }
-        song.artist?.let { lookUpArtist(it.trim(), wait = false) }
-        pickWhenFound = song
-        searchSongs(song.title, wait = false)
-    }
+    override fun sectionTextChanged(sectionIndex: Int, text: String, selection: TextSelection, composition: TextSelection?) = documentEditor.sectionTextChanged(sectionIndex, text, selection, composition)
 
-    /** Unless the user already picked one */
-    private fun pickImportedSong(song: TabFile.Song, results: List<SongChoice>) {
-        val current = form.value
-        if (current.songId != null || current.newSongGenre != null) return
-        results.filter { found ->
-            found.songName.equals(song.title.trim(), ignoreCase = true) &&
-                (song.artist == null || found.artistName.equals(song.artist.trim(), ignoreCase = true))
-        }.singleOrNull()?.let(::songPicked)
-    }
+    override fun textCopied() = documentEditor.textCopied()
 
-    override fun sectionTextChanged(sectionIndex: Int, text: String, selection: TextSelection, composition: TextSelection?) {
-        if (form.value.tabLoad != TabLoad.Done) return
-        val before = editorState.value
-        val snapshotBefore = editorSnapshot()
-        val section = before.content.sections.getOrNull(sectionIndex) ?: return
-        val textsBefore = before.content.sections.map(before.content::textOf)
-        val textChanged = text != textsBefore[sectionIndex]
-        if (textChanged) {
-            before.content.backspaceChord(sectionIndex, text, before.selection, selection.max)?.let { (content, cursor) ->
-                // the field deleted a character instead, so it needs a new revision even if the content's text is the same
-                editorState.value = before.copy(content = content, selection = DocSelection(cursor), composition = null, revision = before.revision + 1)
-                onEdited(snapshotBefore)
-                return
-            }
-        } else if (selection.min == selection.max && composition == null && section.kind == EditorSection.Kind.Text) {
-            val (content, cursor) = before.content.spreadChordRow(EditorContent.positionIn(text, section.start, selection.min))
-            if (content != before.content) {
-                // not written to the markup: moving the cursor isn't an edit
-                updateEditor { it.copy(content = content, selection = DocSelection(cursor), composition = null, fretPadOpen = false, staffAsText = false) }
-                return
-            }
-        }
-        // a word the keyboard is still composing was typed, even if it's the one that was copied
-        val clip = clipboard.copied?.takeIf { composition == null }?.let { ClipState(it, before.selection, selection.max) }
-        val content = if (textChanged) before.content.editSection(sectionIndex, text, clip, selection.max) else before.content
-        // the edited section's lines start where they did, so the field's selection maps onto them directly
-        val start = EditorContent.positionIn(text, section.start, selection.min)
-        val cursorLeftSection = content.sectionIndexOf(start) != sectionIndex
-        // typing a line of tablature moves it into a staff of its own; the cursor goes with it, to keep typing
-        val movedIntoStaff = textChanged && cursorLeftSection
-        // the edit reshaped the sections (tablature moved into a staff, say): every field shows the new content
-        val expectedTexts = textsBefore.toMutableList().also { it[sectionIndex] = text }
-        val reshaped = content.sections.map(content::textOf) != expectedTexts || cursorLeftSection
-        editorState.value = before.copy(
-            content = content,
-            selection = DocSelection(start, EditorContent.positionIn(text, section.start, selection.max)),
-            composition = if (movedIntoStaff) null else composition,
-            focusRequest = if (movedIntoStaff) before.focusRequest + 1 else before.focusRequest,
-            cursorFromHistory = before.cursorFromHistory && !movedIntoStaff,
-            fretPadOpen = false,
-            staffAsText = when {
-                movedIntoStaff -> true
-                section.kind == EditorSection.Kind.Text -> false
-                else -> before.staffAsText
-            },
-            // what the field reported is what it already shows, so it needs no new revision unless the edit changed more
-            revision = if (reshaped) before.revision + 1 else before.revision,
-        )
-        editorState.value.selection?.takeIf { it.start != it.end }?.let { lastSelected = content to it }
-        if (textChanged) {
-            onEdited(snapshotBefore) { typed(snapshotBefore, editorSnapshot(), isComposing = composition != null || before.composition != null) }
-            val stavesBefore = before.content.sections.count { it.kind == EditorSection.Kind.Staff }
-            val stavesAfter = content.sections.count { it.kind == EditorSection.Kind.Staff }
-            if (stavesAfter > stavesBefore && form.value.tuning == null && form.value.tunings.isNotEmpty()) {
-                form.update { if (it.tuningRequest == null) it.copy(tuningRequest = TuningRequest.Tablature) else it }
-            }
-        }
-    }
+    override fun staffCellTapped(sectionIndex: Int, line: Int, column: Int) = documentEditor.staffCellTapped(sectionIndex, line, column)
 
-    /** The last text that was selected, and the content it was in: a copy or cut may be reported once nothing is selected any more */
-    private var lastSelected: Pair<EditorContent, DocSelection>? = null
+    override fun fretPadKey(key: FretPadKey) = documentEditor.fretPadKey(key)
 
-    override fun textCopied() {
-        val (content, selection) = lastSelected ?: return
-        val text = content.copyText(selection)
-        clipboard.copied = text
-        // a cut reported afterwards was taken for deleting the text, which leaves its chords
-        if (text != null && editor == content.withoutText(selection)) {
-            editorState.update { it.copy(content = content.withoutText(selection, text)) }
-            writeEditorContent()
-        }
-    }
+    override fun closeFretPad() = documentEditor.closeFretPad()
 
-    override fun staffCellTapped(sectionIndex: Int, line: Int, column: Int) {
-        val section = editor.sections.getOrNull(sectionIndex)?.takeIf { it.kind == EditorSection.Kind.Staff } ?: return
-        val lines = staffLines(section)
-        lastDigit = null
-        if (lines.getOrNull(line)?.let(TabStaff::isStringLine) != true) {
-            // a line that isn't a string of a staff can only be edited as text
-            editStaffAsText(sectionIndex)
-            return
-        }
-        val cursor = TabStaff.clamp(lines, StaffCursor(line, column))
-        updateEditor {
-            it.copy(
-                selection = DocSelection(DocPosition(section.start + cursor.line, cursor.column)),
-                composition = null,
-                staffAsText = false,
-                fretPadOpen = true,
-            )
-        }
-    }
+    override fun editStaffAsText(sectionIndex: Int) = documentEditor.editStaffAsText(sectionIndex)
 
-    override fun fretPadKey(key: FretPadKey) {
-        val position = editorSelection?.start ?: return
-        val section = editor.sectionIndexOf(position)?.let { editor.sections[it] }?.takeIf { it.kind == EditorSection.Kind.Staff } ?: return
-        val lines = staffLines(section)
-        val cursor = StaffCursor(position.line - section.start, position.column)
-        val before = editorSnapshot()
-        var joinsLastEdit = false
-        val edit = when (key) {
-            is FretPadKey.Digit -> {
-                val now = clock()
-                val previous = lastDigit
-                // a second digit tapped quickly on the same cell makes a two-digit fret
-                val twoDigits = previous != null && previous.cursor == cursor && now - previous.time < TWO_DIGIT_WINDOW_MS && previous.digit in 1..2
-                joinsLastEdit = twoDigits
-                TabStaff.writeFret(lines, cursor, if (twoDigits) previous.digit * 10 + key.digit else key.digit).also { edit ->
-                    // where the digit went: making room for it beside another fret moves it
-                    lastDigit = if (twoDigits) null else LastDigit(edit.cursor, key.digit, now)
-                }
-            }
-            is FretPadKey.Symbol -> TabStaff.writeSymbol(lines, cursor, key.symbol)
-            FretPadKey.Clear -> TabStaff.clear(lines, cursor)
-            FretPadKey.Left -> TabStaff.move(lines, cursor, columns = -1)
-            FretPadKey.Right -> TabStaff.move(lines, cursor, columns = 1)
-            FretPadKey.Up -> TabStaff.move(lines, cursor, columns = 0, strings = -1)
-            FretPadKey.Down -> TabStaff.move(lines, cursor, columns = 0, strings = 1)
-            FretPadKey.InsertColumn -> TabStaff.insertColumn(lines, cursor)
-            FretPadKey.DeleteColumn -> TabStaff.deleteColumn(lines, cursor)
-            FretPadKey.Bar -> TabStaff.addBar(lines, cursor)
-        }
-        if (key !is FretPadKey.Digit) lastDigit = null
-        val linesChanged = edit.lines != lines
-        updateEditor {
-            it.copy(
-                content = if (linesChanged) it.content.replaceLines(section.start, edit.lines) else it.content,
-                selection = DocSelection(DocPosition(section.start + edit.cursor.line, edit.cursor.column)),
-            )
-        }
-        if (linesChanged) onEdited(before) { if (joinsLastEdit) joined() else edited(before) }
-    }
+    override fun deleteStaff(sectionIndex: Int) = documentEditor.deleteStaff(sectionIndex)
 
-    override fun closeFretPad() {
-        updateEditor { it.copy(fretPadOpen = false) }
-        lastDigit = null
-    }
+    override fun changeStaffTuning(sectionIndex: Int, kind: NewTabKind, tuning: TabTuning?, wholeTab: Boolean) = documentEditor.changeStaffTuning(sectionIndex, kind, tuning, wholeTab)
 
-    override fun editStaffAsText(sectionIndex: Int) {
-        val section = editor.sections.getOrNull(sectionIndex) ?: return
-        val position = editorSelection?.start
-        val cursorIsElsewhere = position == null || editor.sectionIndexOf(position) != sectionIndex
-        updateEditor {
-            it.copy(
-                selection = if (cursorIsElsewhere) DocSelection(DocPosition(section.start, 0)) else it.selection,
-                composition = null,
-                fretPadOpen = false,
-                staffAsText = true,
-                focusRequest = it.focusRequest + 1,
-                cursorFromHistory = false,
-            )
-        }
-    }
+    override fun addChordAtCursor(name: String) = documentEditor.addChordAtCursor(name)
 
-    override fun deleteStaff(sectionIndex: Int) {
-        val section = editor.sections.getOrNull(sectionIndex)?.takeIf { it.kind == EditorSection.Kind.Staff } ?: return
-        val removed = editor.lines.subList(section.start, section.end)
-        val remaining = editor.removeLines(section.start, section.end)
-        val before = editorSnapshot()
-        updateEditor {
-            it.copy(
-                content = remaining,
-                selection = null,
-                composition = null,
-                fretPadOpen = false,
-                staffAsText = false,
-            )
-        }
-        onEdited(before)
-        deletedStaff = DeletedStaff(section.start, removed, remaining)
-        userMessage.value = UserMessage(Message.TablatureDeleted, action = UserMessage.Action.UndoDelete)
-    }
+    override fun placeCursorAtEnd() = documentEditor.placeCursorAtEnd()
 
-    override fun changeStaffTuning(sectionIndex: Int, kind: NewTabKind, tuning: TabTuning?, wholeTab: Boolean) {
-        val current = form.value
-        // a chords tab with a staff in it is for guitar already
-        val newKind = if (kind == NewTabKind.GuitarTabs && current.kind == NewTabKind.Chords) current.kind else kind
-        val changesKind = newKind != current.kind
-        val type = if (changesKind) newKind.type else current.type
-        val instrumentId = if (changesKind) newKind.instrumentId else current.instrumentId
-        if (wholeTab && changesKind && (!canChangeType || current.keepsWhatWasSent)) return
-        if (editor.sections.getOrNull(sectionIndex)?.kind != EditorSection.Kind.Staff) return
-        val tunings = TabTuning.forInstrument(instrumentId)
-        if (tunings.isNotEmpty() && tuning !in tunings) return
-        val newTuning = tuning?.takeIf { it in tunings }
+    override fun selectChord(line: Int, chordIndex: Int) = documentEditor.selectChord(line, chordIndex)
 
-        val renamed = editor.renameStrings(staffStrings(current.instrumentId, current.tuning), staffStrings(instrumentId, newTuning), sectionIndex.takeUnless { wholeTab })
-        val before = editorSnapshot().let { if (wholeTab) it.copy(instrument = tabInstrument()) else it }
-        if (wholeTab) form.update { it.copy(kind = newKind, type = type, instrumentId = instrumentId, tuning = newTuning) }
-        updateEditor { it.copy(content = renamed, selection = null, composition = null, fretPadOpen = false, staffAsText = false) }
-        lastDigit = null
-        onEdited(before)
-    }
+    override fun deselectChord() = documentEditor.deselectChord()
 
-    /** What the tab is written for now */
-    private fun tabInstrument() = form.value.let { TabInstrument(it.kind, it.type, it.instrumentId, it.tuning) }
+    override fun renameChord(line: Int, chordIndex: Int, name: String) = documentEditor.renameChord(line, chordIndex, name)
 
-    /** The strings of a staff in a tab for [instrumentId], lowest first: the kit's lines for drums, and none until there's a [tuning] */
-    private fun staffStrings(instrumentId: String, tuning: TabTuning?): List<String> =
-        if (TabTuning.forInstrument(instrumentId).isEmpty()) TabStaff.DRUM_LINES else tuning?.strings.orEmpty()
+    override fun moveChord(line: Int, chordIndex: Int, delta: Int) = documentEditor.moveChord(line, chordIndex, delta)
 
-    /** [lines] that were at [index], and the content without them, to tell where they go if it's edited since */
-    private data class DeletedStaff(val index: Int, val lines: List<DocLine>, val remaining: EditorContent)
+    override fun moveChordTo(line: Int, chordIndex: Int, to: DocPosition) = documentEditor.moveChordTo(line, chordIndex, to)
 
-    /** The staff deleted last, or null once it's back */
-    private var deletedStaff: DeletedStaff? = null
+    override fun removeChord(line: Int, chordIndex: Int) = documentEditor.removeChord(line, chordIndex)
 
-    /** Puts [deletedStaff] back, keeping any edits made since it was deleted */
-    private fun restoreDeletedStaff() {
-        val deleted = deletedStaff ?: return
-        deletedStaff = null
-        val before = editorSnapshot()
-        val (restored, at) = editor.restoreLines(deleted.index, deleted.lines, deleted.remaining)
-        fun moved(position: DocPosition) = if (position.line >= at) position.copy(line = position.line + deleted.lines.size) else position
-        updateEditor { it.copy(content = restored, selection = it.selection?.let { cursor -> DocSelection(moved(cursor.start), moved(cursor.end)) }) }
-        onEdited(before)
-    }
+    override fun insertSectionHeader(name: String) = documentEditor.insertSectionHeader(name)
 
-    /** The text of each line of [section] */
-    private fun staffLines(section: EditorSection): List<String> = (section.start until section.end).map { editor.lines[it].line.text }
+    override fun insertTablature() = documentEditor.insertTablature()
 
-    override fun addChordAtCursor(name: String) {
-        if (form.value.tabLoad != TabLoad.Done || sanitizeChordName(name).isEmpty()) return
-        val snapshotBefore = editorSnapshot()
-        val before = cursorOrEnd()
-        val (withLine, at) = editor.withTextLineAt(before)
-        val (content, cursor) = withLine.addChordAtCursor(at, name)
-        updateEditor {
-            when {
-                cursor == before -> it.copy(content = content)
-                // still on its line, past the chord
-                at == before -> it.copy(content = content, selection = DocSelection(cursor))
-                // the cursor goes along to the line below the staff, so the next chord goes there too
-                else -> it.copy(content = content, selection = DocSelection(cursor), composition = null, staffAsText = false)
-            }
-        }
-        onEdited(snapshotBefore)
-    }
+    override fun undo() = documentEditor.undo()
 
-    override fun placeCursorAtEnd() {
-        updateEditor {
-            val (content, cursor) = it.content.spreadChordRow(it.content.end())
-            it.withCursorMovedTo(cursor, content).copy(fretPadOpen = false, staffAsText = false)
-        }
-        lastDigit = null
-    }
-
-    override fun renameChord(line: Int, chordIndex: Int, name: String) = editEditor { it.renameChord(line, chordIndex, name) }
-
-    override fun moveChord(line: Int, chordIndex: Int, delta: Int) = editEditor { it.moveChord(line, chordIndex, delta) }
-
-    override fun moveChordTo(line: Int, chordIndex: Int, to: DocPosition) = editEditor { it.moveChordTo(line, chordIndex, to) }
-
-    override fun removeChord(line: Int, chordIndex: Int) = editEditor { it.removeChord(line, chordIndex) }
-
-    override fun insertSectionHeader(name: String) {
-        if (form.value.tabLoad != TabLoad.Done) return
-        val before = editorSnapshot()
-        val (newContent, cursor) = editor.insertSectionHeader(cursorOrEnd().line, name)
-        updateEditor { it.withCursorMovedTo(cursor, newContent) }
-        onEdited(before)
-    }
-
-    override fun insertTablature() {
-        if (form.value.tabLoad != TabLoad.Done) return
-        // the staff's strings are named after the tuning, so choose that first; drums have none, so their lines are the kit's
-        val lines = if (form.value.tunings.isEmpty()) {
-            TabStaff.DRUM_LINES
-        } else {
-            (form.value.tuning ?: return form.update { it.copy(tuningRequest = TuningRequest.InsertTablature) }).strings
-        }
-        val staff = TabStaff.emptyStaff(TabStaff.stringNames(lines))
-        val before = editorSnapshot()
-        val (newContent, cursor) = editor.insertStaff(cursorOrEnd().line, staff)
-        val firstCell = cursor.copy(column = TabStaff.firstColumn(staff.first()))
-        updateEditor { it.withCursorMovedTo(firstCell, newContent).copy(staffAsText = false, fretPadOpen = true) }
-        onEdited(before)
-        lastDigit = null
-    }
-
-    /** The editor showing [newContent] with the cursor moved to [cursor], which takes the focus */
-    private fun DocumentEditorState.withCursorMovedTo(cursor: DocPosition, newContent: EditorContent) =
-        copy(content = newContent, selection = DocSelection(cursor), composition = null, focusRequest = focusRequest + 1, cursorFromHistory = false)
-
-    /** The cursor in the editor, or the end of the content if it hasn't been placed */
-    private fun cursorOrEnd(): DocPosition = editorSelection?.start ?: editor.lines.lastIndex.coerceAtLeast(0).let { line ->
-        DocPosition(line, editor.lines.getOrNull(line)?.line?.text?.length ?: 0)
-    }
-
-    /** Applies [edit] to the editor's content, and writes it to the markup */
-    private fun editEditor(edit: (EditorContent) -> EditorContent) {
-        val before = editorSnapshot()
-        updateEditor { it.copy(content = edit(it.content)) }
-        onEdited(before)
-    }
-
-    /** Writes the editor's content to the markup, and [record]s how to undo it, unless it's still as it was [before] */
-    private fun onEdited(before: EditorSnapshot, record: EditorHistory.() -> EditorHistory = { edited(before) }) {
-        if (editor == before.content) return
-        writeEditorContent()
-        setHistory(history.record())
-    }
-
-    override fun undo() = goTo(history.undo(editorSnapshot().copy(instrument = tabInstrument())))
-
-    override fun redo() = goTo(history.redo(editorSnapshot().copy(instrument = tabInstrument())))
-
-    /** Shows the editor as it was at a [step] of the history, if there is one */
-    private fun goTo(step: Pair<EditorSnapshot, EditorHistory>?) {
-        val (snapshot, historyThen) = step ?: return
-        val sectionBefore = editorSelection?.start?.let(editor::sectionIndexOf)
-        val section = snapshot.selection?.start?.let(snapshot.content::sectionIndexOf)
-        val isInStaff = section != null && snapshot.content.sections[section].kind == EditorSection.Kind.Staff
-        lastDigit = null
-        // the message's button would put the staff back a second time
-        deletedStaff = null
-        userMessage.update { message -> message?.takeUnless { it.action == UserMessage.Action.UndoDelete } }
-        updateEditor {
-            it.copy(
-                content = snapshot.content,
-                selection = snapshot.selection,
-                composition = null,
-                fretPadOpen = it.fretPadOpen && isInStaff,
-                staffAsText = snapshot.staffAsText && isInStaff && !it.fretPadOpen,
-                // closing the fret pad leaves the keyboard closed, which would open under a finger still tapping Undo
-                focusRequest = if (section != sectionBefore && !it.fretPadOpen) it.focusRequest + 1 else it.focusRequest,
-                cursorFromHistory = true,
-            )
-        }
-        snapshot.instrument?.let { instrument ->
-            form.update { if (it.keepsWhatWasSent && it.kind != instrument.kind) it else it.copy(kind = instrument.kind, type = instrument.type, instrumentId = instrument.instrumentId, tuning = instrument.tuning) }
-        }
-        markup.value = snapshot.markup
-        setHistory(historyThen)
-    }
-
-    /** Replaces the content with [text], and shows it in the editor, with nothing to undo */
-    private fun startEditing(text: String) {
-        markup.value = text
-        setHistory(EditorHistory())
-        updateEditor { it.copy(content = EditorContent.fromMarkup(text), selection = null, composition = null, fretPadOpen = false) }
-    }
-
-    /** Replaces the markup with the editor's content */
-    private fun writeEditorContent() {
-        markup.value = TabMarkup.serialize(editor.toDocument())
-    }
+    override fun redo() = documentEditor.redo()
 
     override fun submitTab() {
         val current = form.value
@@ -1401,25 +828,25 @@ class CreateTabViewModel(
             }
             // sent again: the same tab, so the server doesn't get it twice. Its ID is kept before
             // it's sent, in case the app is closed in the background before it's answered.
-            val unanswered = unansweredTab?.takeIf { it.songId == songId && it.isPrivate == current.keepPrivate }
-                ?: UnansweredTab(id = newTabId(), songId = songId, isPrivate = current.keepPrivate)
+            val unanswered = unansweredTab?.takeIf { it.songId == songId && it.isPrivate == current.kept.keepPrivate }
+                ?: UnansweredTab(id = newTabId(), songId = songId, isPrivate = current.kept.keepPrivate)
             unansweredTab = unanswered
             keepUnansweredTabInSavedDraft()
             // the rules refuse the combined names ("Bass Tabs") on new tabs: Tabs + bass instead
             val newTab = TabRequestType(
                 id = unanswered.id,
                 song_id = songId,
-                type = current.type.form,
-                instrument = current.instrumentId.takeUnless { it == GUITAR }.orEmpty(),
+                type = current.fields.type.form,
+                instrument = current.fields.instrumentId.takeUnless { it == GUITAR }.orEmpty(),
                 content = content,
                 version_description = versionDescription,
-                difficulty = current.difficulty.name,
+                difficulty = current.fields.difficulty.name,
                 tuning = tuningToSend(current),
-                capo = current.capo,
+                capo = current.fields.capo,
             )
             val sent = sentNow(current.copy(songId = songId, newSongGenre = null))
             try {
-                val completedTab = tabs.createTab(newTab, isPrivate = current.keepPrivate, publish = account.isAdmin.value) { created ->
+                val completedTab = tabs.createTab(newTab, isPrivate = current.kept.keepPrivate, publish = account.isAdmin.value) { created ->
                     val published = created.status == Tab.STATUS_APPROVED
                     // search shows neither private nor pending tabs, so Favorites is where the user finds it again
                     if (!published) playlists.edit { addToFavorites(created.tabId, 0) }
@@ -1432,9 +859,9 @@ class CreateTabViewModel(
                 AppLog.i(TAG, "The server hasn't answered yet about a new tab", ex)
                 showQueued(sent)
             } catch (ex: Exception) {
-                ErrorReports.unexpected(TAG, "Error submitting tab (private ${current.keepPrivate})", ex, if (current.keepPrivate) "tab.save_private" else "create_tab.submit")
+                ErrorReports.unexpected(TAG, "Error submitting tab (private ${current.kept.keepPrivate})", ex, if (current.kept.keepPrivate) "tab.save_private" else "create_tab.submit")
                 // only a tab that wasn't answered may have arrived, unless an earlier version of it did
-                if (ex !is TabsBackend.NoInternetException && !form.value.partlySent) unansweredTab = null
+                if (ex !is TabsBackend.NoInternetException && !form.value.kept.partlySent) unansweredTab = null
                 form.update { it.copy(submissionStatus = submissionError(ex, Message.TabCreationFailed)) }
             }
         }
@@ -1444,7 +871,7 @@ class CreateTabViewModel(
     private class Sent(
         /** The fields as sent */
         val snapshot: Snapshot,
-        /** [Form.keepPrivate] as sent */
+        /** [KeptFields.keepPrivate] as sent */
         val keepPrivate: Boolean,
         /** The saved draft it was written in, as stored when it was sent; null if there was none */
         val draft: String?,
@@ -1459,7 +886,7 @@ class CreateTabViewModel(
     /** What's being submitted now, with the fields in [current] */
     private suspend fun sentNow(current: Form): Sent = Sent(
         snapshot = snapshotOf(current, markup.value, details.value),
-        keepPrivate = current.keepPrivate,
+        keepPrivate = current.kept.keepPrivate,
         draft = storedDraft(),
     ).also { lastSent = it }
 
@@ -1479,23 +906,26 @@ class CreateTabViewModel(
         sent.arrived = true
         val now = form.value
         val written = snapshotOf(now, markup.value, details.value)
-        if (now.keepPrivate == sent.keepPrivate && written == sent.snapshot) {
+        if (now.kept.keepPrivate == sent.keepPrivate && written == sent.snapshot) {
             unansweredTab = null
-            form.update { it.copy(createdTabId = createdTabId, wasPublished = published, submissionStatus = LoadingState.Success) }
+            savedState.remove<String>(SAVED_DRAFT_KEY)
+            form.update { it.copy(submissionStatus = LoadingState.Success, kept = it.kept.copy(createdTabId = createdTabId, wasPublished = published)) }
             return
         }
         // a later submission says how it went itself
         if (sent !== lastSent) return
-        val sameTab = now.keepPrivate == sent.keepPrivate && written.songId == sent.snapshot.songId && written.kind == sent.snapshot.kind
+        val sameTab = now.kept.keepPrivate == sent.keepPrivate && written.songId == sent.snapshot.songId && written.fields.kind == sent.snapshot.fields.kind
         form.update {
             it.copy(
                 // a message that it's still on its way stays until it's dismissed
                 submissionStatus = if (it.submissionStatus is LoadingState.Loading) LoadingState.NotStarted else it.submissionStatus,
-                partlySent = !changesExistingTab && sameTab,
                 original = if (mode == CreateTabMode.EditOwn) sent.snapshot.toOriginal() else it.original,
-                hasPendingFix = it.hasPendingFix || mode == CreateTabMode.SuggestFix,
-                replacesEarlierFix = false,
-                declinedReason = null,
+                kept = it.kept.copy(
+                    hasPendingFix = it.kept.hasPendingFix || mode == CreateTabMode.SuggestFix,
+                    replacesEarlierFix = false,
+                    declinedReason = null,
+                    partlySent = !changesExistingTab && sameTab,
+                ),
                 // a draft saved since has the later changes too
                 saved = it.saved?.takeIf { saved -> saved == written } ?: sent.snapshot,
             )
@@ -1512,7 +942,7 @@ class CreateTabViewModel(
     private suspend fun deleteSentDraft(sent: Sent) {
         val stored = storedDraft() ?: return
         try {
-            if (stored == sent.draft || decodeDraft(stored).editing == sent.snapshot) form.value.savedDraftEditor?.let { tabs.deleteDraft(it) }
+            if (stored == sent.draft || Draft.decode(stored).editing == sent.snapshot) form.value.savedDraftEditor?.let { tabs.deleteDraft(it) }
         } catch (ex: CancellationException) {
             throw ex
         } catch (ex: Exception) {
@@ -1522,7 +952,7 @@ class CreateTabViewModel(
 
     /** The draft the user saved of this as it's stored, or null if there's none or it couldn't be read */
     private suspend fun storedDraft(): String? = try {
-        form.value.savedDraftEditor?.let { tabs.draft(it) }
+        form.value.savedDraftEditor?.let { tabs.draft(it) }?.draft
     } catch (ex: CancellationException) {
         throw ex
     } catch (ex: Exception) {
@@ -1530,15 +960,11 @@ class CreateTabViewModel(
         null
     }
 
-    /** The server may still get it, so submitting again sends it with the same ID rather than adding another. */
-    @Serializable
-    private data class UnansweredTab(val id: String, val songId: String, val isPrivate: Boolean)
-
     /** Kept in the saved state, so it outlives the app being closed in the background while it's sent */
     private var unansweredTab: UnansweredTab?
         get() = savedState.get<String>(UNANSWERED_TAB_KEY)?.let { saved ->
             try {
-                draftJson.decodeFromString(UnansweredTab.serializer(), saved)
+                UnansweredTab.decode(saved)
             } catch (ex: Exception) {
                 AppLog.w(TAG, "Couldn't read the tab that was sent without an answer", ex)
                 null
@@ -1546,15 +972,15 @@ class CreateTabViewModel(
         }
         set(value) {
             if (value == null) savedState.remove<String>(UNANSWERED_TAB_KEY)
-            else savedState[UNANSWERED_TAB_KEY] = draftJson.encodeToString(UnansweredTab.serializer(), value)
+            else savedState[UNANSWERED_TAB_KEY] = value.encode()
         }
 
     /** Adds [unansweredTab] to the draft the user saved, if any: leaving without changes doesn't save it again */
     private suspend fun keepUnansweredTabInSavedDraft() {
         val editor = form.value.savedDraftEditor ?: return
         try {
-            val saved = tabs.draft(editor)?.let { decodeDraft(it) } ?: return
-            tabs.saveDraft(editor, draftJson.encodeToString(Draft.serializer(), saved.copy(unansweredTab = unansweredTab)))
+            val saved = tabs.draft(editor)?.let { Draft.decode(it.draft) } ?: return
+            tabs.updateDraft(editor, saved.copy(unansweredTab = unansweredTab).encode())
         } catch (ex: CancellationException) {
             throw ex
         } catch (ex: Exception) {
@@ -1573,23 +999,23 @@ class CreateTabViewModel(
     /** What's added is remembered, so trying again after the tab fails doesn't add them twice. */
     private suspend fun addNewSong(current: Form): String {
         val genre = requireNotNull(current.newSongGenre)
-        val artistId = current.newSongArtistId ?: try {
-            tabs.findArtistId(current.artistName)
+        val artistId = current.kept.newSongArtistId ?: try {
+            tabs.findArtistId(current.kept.artistName)
         } catch (ex: NotFoundException) {
-            tabs.createArtist(current.artistName)
+            tabs.createArtist(current.kept.artistName)
         }
-        form.update { if (it.artistName == current.artistName) it.copy(newSongArtistId = artistId) else it }
+        form.update { if (it.kept.artistName == current.kept.artistName) it.keeping { kept -> kept.copy(newSongArtistId = artistId) } else it }
         val songId = tabs.createSong(
             SongRequestType(
-                song_name = current.songName,
-                artist_name = current.artistName,
+                song_name = current.kept.songName,
+                artist_name = current.kept.artistName,
                 artist_id = artistId,
                 song_genre = genre.toString(),
             )
         )
         // unless the user picked another song meanwhile
         form.update {
-            if (it.songId == null && it.songName == current.songName && it.artistName == current.artistName && it.newSongGenre == genre) {
+            if (it.songId == null && it.kept.songName == current.kept.songName && it.kept.artistName == current.kept.artistName && it.newSongGenre == genre) {
                 it.copy(songId = songId, newSongGenre = null)
             } else it
         }
@@ -1608,9 +1034,9 @@ class CreateTabViewModel(
             tab_id = tabId,
             content = content,
             version_description = versionDescription,
-            difficulty = current.difficulty.name,
+            difficulty = current.fields.difficulty.name,
             tuning = tuningToSend(current),
-            capo = current.capo,
+            capo = current.fields.capo,
             // only a suggested fix has a summary, which is for the admin
             summary = if (editOwn) "" else summary,
         )
@@ -1620,7 +1046,7 @@ class CreateTabViewModel(
             if (!editOwn && earlierFixCheckedFor != uid) {
                 withTimeoutOrNull(EARLIER_FIX_TIMEOUT) { checkEarlierFix(tabId, uid) }
                 // submitted right after signing in, before the user could see that this replaces a fix of theirs: they submit again if it should
-                if (form.value.replacesEarlierFix) {
+                if (form.value.kept.replacesEarlierFix) {
                     form.update { it.copy(submissionStatus = LoadingState.NotStarted) }
                     return@launch
                 }
@@ -1659,7 +1085,7 @@ class CreateTabViewModel(
         val before = baseline.value
         val wasAsSaved = snapshotOf(form.value, markup.value, details.value) == form.value.saved
         if (content == before.content) {
-            startEditing(filled.content)
+            documentEditor.startEditing(filled.content)
         }
         details.update {
             Details(
@@ -1668,16 +1094,7 @@ class CreateTabViewModel(
                 revision = it.revision + 1,
             )
         }
-        form.update {
-            it.copy(
-                type = if (it.type == before.type) filled.type else it.type,
-                kind = if (it.kind == before.kind) filled.kind else it.kind,
-                instrumentId = if (it.instrumentId == before.instrumentId) filled.instrumentId else it.instrumentId,
-                difficulty = if (it.difficulty == before.difficulty) filled.difficulty else it.difficulty,
-                tuning = if (it.tuning == before.tuning) filled.tuning else it.tuning,
-                capo = if (it.capo == before.capo) filled.capo else it.capo,
-            )
-        }
+        updateFields { it.filledIn(before.fields, filled.fields) }
         // filling in a saved draft isn't a change the user would lose
         if (wasAsSaved) form.update { it.copy(saved = snapshotOf(it, markup.value, details.value)) }
         baseline.value = filled
@@ -1688,12 +1105,14 @@ class CreateTabViewModel(
         content = tab.content,
         versionDescription = tab.versionDescription,
         summary = "",
-        type = tab.tabType ?: TabType.Chords,
-        kind = NewTabKind.of(tab.tabType, tab.instrumentId),
-        instrumentId = tab.instrumentId,
-        difficulty = difficultyOf(tab.difficulty),
-        tuning = tuningOf(tab.instrumentId, tab.tuning),
-        capo = tab.capo,
+        fields = TabFields(
+            type = tab.tabType ?: TabType.Chords,
+            kind = NewTabKind.of(tab.tabType, tab.instrumentId),
+            instrumentId = tab.instrumentId,
+            difficulty = difficultyOf(tab.difficulty),
+            tuning = tuningOf(tab.instrumentId, tab.tuning),
+            capo = tab.capo,
+        ),
     )
 
     /** The fix the user already suggested to [tab] if it's still waiting for review or was declined, or otherwise the tab itself */
@@ -1716,12 +1135,20 @@ class CreateTabViewModel(
                 content = it.content,
                 versionDescription = it.version_description,
                 summary = it.summary,
-                difficulty = difficultyOf(it.difficulty),
-                tuning = tuningOf(asTheTabIs.instrumentId, it.tuning),
-                capo = it.capo,
+                fields = asTheTabIs.fields.copy(
+                    difficulty = difficultyOf(it.difficulty),
+                    tuning = tuningOf(asTheTabIs.fields.instrumentId, it.tuning),
+                    capo = it.capo,
+                ),
             )
         }
-        form.update { it.copy(original = asTheTabIs.toOriginal(), hasPendingFix = pendingFix != null, declinedReason = declinedReason, isOwnTabPrivate = tab.isPrivate, baseTab = tab) }
+        form.update {
+            it.copy(
+                original = asTheTabIs.toOriginal(),
+                baseTab = tab,
+                kept = it.kept.copy(hasPendingFix = pendingFix != null, declinedReason = declinedReason, isOwnTabPrivate = tab.isPrivate),
+            )
+        }
         fillIn(asTheFixIs ?: asTheTabIs)
     }
 
@@ -1742,8 +1169,10 @@ class CreateTabViewModel(
         if (account.signedInUid.value != uid) return
         earlierFixCheckedFor = uid
         form.update {
-            val isFilledIn = it.hasPendingFix || it.declinedReason != null
-            it.copy(hasPendingFix = it.hasPendingFix && exists, replacesEarlierFix = exists && !isFilledIn)
+            it.keeping { kept ->
+                val isFilledIn = kept.hasPendingFix || kept.declinedReason != null
+                kept.copy(hasPendingFix = kept.hasPendingFix && exists, replacesEarlierFix = exists && !isFilledIn)
+            }
         }
     }
 
@@ -1756,7 +1185,7 @@ class CreateTabViewModel(
 
     /** The tuning sent for [current]: [TabTuning.NO_TUNING] for drums */
     private fun tuningToSend(current: Form): String =
-        if (current.tunings.isEmpty()) TabTuning.NO_TUNING else requireNotNull(current.tuning).notes
+        if (current.fields.tunings.isEmpty()) TabTuning.NO_TUNING else requireNotNull(current.fields.tuning).notes
 
     /** The difficulty named [name], or [TabDifficulty.NotSet] if none is */
     private fun difficultyOf(name: String) = TabDifficulty.entries.firstOrNull { it != TabDifficulty.NotSet && it.name == name } ?: TabDifficulty.NotSet
@@ -1765,14 +1194,14 @@ class CreateTabViewModel(
     private suspend fun prefillImport(readFile: suspend () -> String) {
         try {
             val text = readFile()
-            if (form.value.songId == null) TabFile.songOf(text)?.let(::prefillSongPicker)
+            if (form.value.songId == null) TabFile.songOf(text)?.let(songPicker::prefill)
             val imported = TabFile.read(text)
             val before = baseline.value
             if (content == before.content) {
-                startEditing(imported.content)
+                documentEditor.startEditing(imported.content)
             }
-            form.update { current ->
-                if (current.capo != before.capo) current else current.copy(capo = imported.capo?.takeIf { it in CAPO_RANGE } ?: current.capo)
+            updateFields { current ->
+                if (current.capo != before.fields.capo) current else current.copy(capo = imported.capo?.takeIf { it in CAPO_RANGE } ?: current.capo)
             }
         } catch (ex: CancellationException) {
             throw ex
@@ -1780,6 +1209,33 @@ class CreateTabViewModel(
             AppLog.w(TAG, "Couldn't import a tab file", ex)
             form.update { it.copy(submissionStatus = LoadingState.Error(message = Message.ImportFailed, errorDetails = ex.message ?: "Unknown error")) }
         }
+    }
+
+    /**
+     * Replaces the content with the tab file [readFile] reads, and the capo if the file names one, as one step to undo. Says
+     * so, or why it couldn't; ignored while the tab loads or is sent.
+     */
+    fun importFile(readFile: suspend () -> String) {
+        if (!canImport()) return
+        viewModelScope.launch {
+            try {
+                val text = readFile()
+                val imported = TabFile.read(text)
+                if (!canImport()) return@launch
+                if (form.value.songId == null && form.value.newSongGenre == null) TabFile.songOf(text)?.let(songPicker::prefill)
+                documentEditor.importContent(imported.content, imported.capo?.takeIf { it in CAPO_RANGE })
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                AppLog.w(TAG, "Couldn't import a tab file into the editor", ex)
+                userMessage.value = UserMessage(Message.ImportFailed, formatArgs = listOf(ex.message ?: "Unknown error"), isError = true)
+            }
+        }
+    }
+
+    /** Whether the content can be replaced: the tab is filled in, and isn't being sent or sent already */
+    private fun canImport(): Boolean = form.value.let {
+        it.tabLoad == TabLoad.Done && it.submissionStatus !is LoadingState.Loading && it.submissionStatus !is LoadingState.Success
     }
 
     /** Fills in the tab being changed or started from, and then the imported file */
@@ -1795,11 +1251,13 @@ class CreateTabViewModel(
                         content = startingTab.content,
                         // the user says what makes theirs different instead
                         versionDescription = "",
-                        capo = startingTab.capo,
-                        tuning = TabTuning.fromStringOrNull(startingTab.tuning)?.takeIf { it in kind.tunings },
-                        kind = kind,
-                        type = kind.type,
-                        instrumentId = kind.instrumentId,
+                        fields = baseline.value.fields.copy(
+                            capo = startingTab.capo,
+                            tuning = TabTuning.fromStringOrNull(startingTab.tuning)?.takeIf { it in kind.tunings },
+                            kind = kind,
+                            type = kind.type,
+                            instrumentId = kind.instrumentId,
+                        ),
                     )
                 )
             }
@@ -1841,7 +1299,7 @@ class CreateTabViewModel(
             return
         }
         // it may have been made private or submitted since
-        form.update { it.copy(isOwnTabPrivate = tab.isPrivate, baseTab = tab) }
+        form.update { it.copy(baseTab = tab, kept = it.kept.copy(isOwnTabPrivate = tab.isPrivate)) }
         if (snapshotOf(tab).toOriginal() != original) form.update { it.copy(changedTab = tab) }
     }
 
@@ -1850,29 +1308,26 @@ class CreateTabViewModel(
         if (form.value.submissionStatus is LoadingState.Loading || form.value.submissionStatus is LoadingState.Success) return
         viewModelScope.launch {
             deleteSavedDraft()
-            deletedStaff = null
+            documentEditor.forgetDeletedStaff()
             val latest = snapshotOf(tab)
             form.update {
                 it.copy(
-                    type = latest.type,
-                    kind = latest.kind,
-                    instrumentId = latest.instrumentId,
-                    difficulty = latest.difficulty,
-                    tuning = latest.tuning,
-                    capo = latest.capo,
+                    fields = latest.fields,
                     submissionStatus = LoadingState.NotStarted,
                     original = latest.toOriginal(),
-                    hasPendingFix = false,
-                    replacesEarlierFix = it.replacesEarlierFix || (mode == CreateTabMode.SuggestFix && (it.hasPendingFix || it.declinedReason != null)),
-                    // the user's own tab is still declined, but their declined fix was just replaced by the tab
-                    declinedReason = it.declinedReason.takeIf { mode == CreateTabMode.EditOwn },
+                    kept = it.kept.copy(
+                        hasPendingFix = false,
+                        replacesEarlierFix = it.kept.replacesEarlierFix || (mode == CreateTabMode.SuggestFix && (it.kept.hasPendingFix || it.kept.declinedReason != null)),
+                        // the user's own tab is still declined, but their declined fix was just replaced by the tab
+                        declinedReason = it.kept.declinedReason.takeIf { mode == CreateTabMode.EditOwn },
+                    ),
                     savedDraftEditor = null,
                     saved = null,
                     changedTab = null,
                 )
             }
             details.update { Details(latest.versionDescription, latest.summary, it.revision + 1) }
-            startEditing(latest.content)
+            documentEditor.startEditing(latest.content)
             baseline.value = latest
         }
     }
@@ -1891,74 +1346,76 @@ class CreateTabViewModel(
             }
             if (songDetails == null) {
                 AppLog.w(TAG, "Couldn't find song $songId for tab creation")
-                form.update { if (it.songId == songId) it.copy(songName = "", artistName = "", songLoadFailed = true) else it }
+                form.update { if (it.songId == songId) it.copy(songLoadFailed = true, kept = it.kept.copy(songName = "", artistName = "")) else it }
             } else {
-                form.update { if (it.songId == songId) it.copy(songName = songDetails.song_name, artistName = songDetails.artist_name, songLoadFailed = false) else it }
+                form.update { if (it.songId == songId) it.copy(songLoadFailed = false, kept = it.kept.copy(songName = songDetails.song_name, artistName = songDetails.artist_name)) else it }
             }
         }
-    }
-
-    /** The draft stored as [encoded]; throws an exception if it can't be read */
-    private fun decodeDraft(encoded: String): Draft = draftJson.decodeFromString(Draft.serializer(), encoded).let {
-        it.copy(editing = it.editing.withInstrument(), baseline = it.baseline.withInstrument())
     }
 
     /** The draft to keep for these fields */
     private fun draftOf(form: Form, markup: String, details: Details, baseline: Snapshot): Draft {
         val editing = snapshotOf(form, markup, details)
-        val baselineContent = baseline.content.takeIf { it != editing.content }
-        return Draft(
+        return Draft.of(
             editing = editing,
-            baseline = baseline.copy(content = ""),
-            baselineContent = baselineContent,
-            original = form.original?.copy(content = ""),
-            originalContent = form.original?.content?.takeIf { it != baseline.content },
-            songName = form.songName,
-            artistName = form.artistName,
-            newSongArtistId = form.newSongArtistId,
-            keepPrivate = form.keepPrivate,
-            hasPendingFix = form.hasPendingFix,
-            replacesEarlierFix = form.replacesEarlierFix,
-            declinedReason = form.declinedReason,
-            isOwnTabPrivate = form.isOwnTabPrivate,
-            wasPublished = form.wasPublished,
+            baseline = baseline,
+            original = form.original,
+            kept = form.kept,
             submitted = form.submissionStatus is LoadingState.Success,
-            createdTabId = form.createdTabId,
             isSavedDraft = form.isSavedDraft,
             unansweredTab = unansweredTab,
             savedDraftEditor = form.savedDraftEditor,
-            partlySent = form.partlySent,
             asSaved = editing == form.saved,
         )
     }
 
     /** What the screen is open for, which its saved drafts are kept for */
     private val draftEditor: String = when (mode) {
-        CreateTabMode.NewTab -> if (selectedSongId == null) "new" else "new:$selectedSongId"
-        CreateTabMode.NewVersion -> newVersionDrafts(startingContentTabId)
-        CreateTabMode.SuggestFix -> "fix:$editTabId"
-        CreateTabMode.EditOwn -> "own:$editTabId"
+        CreateTabMode.NewTab -> TabDraft.forNewTab(selectedSongId)
+        CreateTabMode.NewVersion -> TabDraft.forNewVersion(startingContentTabId)
+        CreateTabMode.SuggestFix -> TabDraft.forFix(editTabId)
+        CreateTabMode.EditOwn -> TabDraft.forOwnTab(editTabId)
     }
+
+    /** This draft to save under [editor], with what lists of drafts show about it */
+    private fun Draft.storedUnder(editor: String) = TabDraft(
+        editor = editor,
+        draft = encode(),
+        songId = editing.songId,
+        songName = kept.songName,
+        artistName = kept.artistName,
+        firstLine = TabDraft.firstLineOf(editing.content),
+    )
 
     /** So saving twice in a row doesn't save two drafts */
     private val draftLock = Mutex()
 
     override fun saveDraft() = saveDraft(closes = true)
 
-    override fun keepDraftForSignIn() {
-        if (snapshotOf(form.value, markup.value, details.value) != baseline.value) saveDraft(closes = false)
+    override fun saveDraftInPlace() {
+        val submission = form.value.submissionStatus
+        if (submission is LoadingState.Loading || submission is LoadingState.Success) return
+        if (isWritten) saveDraft(closes = false, saysSo = true)
     }
 
-    /** Saves what's written as a draft, and then closes the screen if it [closes] */
-    private fun saveDraft(closes: Boolean) {
+    override fun keepDraftForSignIn() {
+        if (isWritten) saveDraft(closes = false)
+    }
+
+    /** Whether anything differs from what the screen opened with */
+    private val isWritten: Boolean get() = snapshotOf(form.value, markup.value, details.value) != baseline.value
+
+    /** Saves what's written as a draft, and then closes the screen if it [closes], or shows that it's saved if it [saysSo] */
+    private fun saveDraft(closes: Boolean, saysSo: Boolean = false) {
         val draft = draftOf(form.value, markup.value, details.value, baseline.value).copy(isSavedDraft = true)
         viewModelScope.launch {
             try {
                 draftLock.withLock {
-                    val encoded = draftJson.encodeToString(Draft.serializer(), draft)
-                    // a draft this didn't open with is another tab's (an imported file opens without it), so both are kept
-                    val editor = form.value.savedDraftEditor?.also { tabs.saveDraft(it, encoded) } ?: tabs.saveAnotherDraft(draftEditor, encoded)
+                    // a draft this didn't open with is another tab's (an imported file opens without a fix's draft), so both are kept
+                    val editor = form.value.savedDraftEditor?.also { tabs.saveDraft(draft.storedUnder(it)) } ?: tabs.saveAnotherDraft(draft.storedUnder(draftEditor))
+                    savedState[SAVED_DRAFT_KEY] = editor
                     form.update { it.copy(savedDraftEditor = editor, draftSaved = closes, saved = draft.editing) }
+                    if (saysSo) userMessage.value = UserMessage(Message.TabDraftSaved)
                 }
             } catch (ex: CancellationException) {
                 throw ex
@@ -1982,43 +1439,43 @@ class CreateTabViewModel(
             return
         }
 
-        val kind = NewTabKind.of(current.type, current.instrumentId)
+        val kind = NewTabKind.of(current.fields.type, current.fields.instrumentId)
         // the tab's own description doesn't say what makes the version different
         val description = versionDescription.takeUnless { it == original.versionDescription }.orEmpty()
-        fun Snapshot.asVersion() = copy(summary = "", type = kind.type, kind = kind, instrumentId = kind.instrumentId, tuning = tuning?.takeIf { it in kind.tunings })
+        fun Snapshot.asVersion() = copy(
+            summary = "",
+            fields = fields.copy(type = kind.type, kind = kind, instrumentId = kind.instrumentId, tuning = fields.tuning?.takeIf { it in kind.tunings }),
+        )
         val editing = snapshotOf(current, markup.value, details.value).copy(versionDescription = description).asVersion()
-        val draft = Draft(
+        val draft = Draft.of(
             editing = editing,
             baseline = editing.copy(
-                content = "",
+                content = original.content,
                 versionDescription = "",
-                difficulty = original.difficulty,
-                tuning = original.tuning,
-                capo = original.capo,
+                fields = editing.fields.copy(difficulty = original.difficulty, tuning = original.tuning, capo = original.capo),
             ).asVersion(),
-            baselineContent = original.content,
             original = null,
-            originalContent = null,
-            songName = current.songName,
-            artistName = current.artistName,
-            newSongArtistId = null,
-            // a fix is for everyone, so the version is too
-            keepPrivate = false,
-            hasPendingFix = false,
-            submitted = false,
-            createdTabId = null,
+            kept = KeptFields(
+                songName = current.kept.songName,
+                artistName = current.kept.artistName,
+                newSongArtistId = null,
+                // a fix is for everyone, so the version is too
+                keepPrivate = false,
+                hasPendingFix = false,
+                createdTabId = null,
+            ),
             isSavedDraft = true,
         )
         viewModelScope.launch {
             try {
                 draftLock.withLock {
                     if (form.value.newVersionOf != null) return@launch
-                    // beside any draft of a version the user saved before; the last one saved is the one that opens
-                    tabs.saveAnotherDraft(newVersionDrafts(editTabId), draftJson.encodeToString(Draft.serializer(), draft))
+                    // beside any draft of a version the user saved before
+                    val editor = tabs.saveAnotherDraft(draft.storedUnder(TabDraft.forNewVersion(editTabId)))
                     deleteSavedDraft()
                     // the version takes the declined fix's place, which would otherwise stay on the tab to send again
-                    if (form.value.declinedReason != null) reviews.discardFix(editTabId)
-                    form.update { it.copy(newVersionOf = NewVersionOf(songId, editTabId, openReview)) }
+                    if (form.value.kept.declinedReason != null) reviews.discardFix(editTabId)
+                    form.update { it.copy(newVersionOf = NewVersionOf(songId, editTabId, openReview, draft = editor)) }
                 }
             } catch (ex: CancellationException) {
                 throw ex
@@ -2037,6 +1494,7 @@ class CreateTabViewModel(
     /** Deletes the draft the user saved for this, if this screen opened with it or saved it */
     private suspend fun deleteSavedDraft() {
         val editor = form.value.savedDraftEditor ?: return
+        savedState.remove<String>(SAVED_DRAFT_KEY)
         try {
             tabs.deleteDraft(editor)
         } catch (ex: CancellationException) {
@@ -2046,12 +1504,16 @@ class CreateTabViewModel(
         }
     }
 
-    /** Carries on from the last draft saved for this, if any; the ones before it open once it's finished or discarded. Returns whether there was one. */
-    private suspend fun restoreSavedDraft(): Boolean {
-        var editor: String? = null
+    /**
+     * Carries on from the draft this screen saved before the app's process was stopped, or else [draftToOpen], or else a
+     * tab's own draft, which only a fix or a change to the user's own tab has. Returns whether there was one.
+     */
+    private suspend fun restoreSavedDraft(importing: Boolean): Boolean {
+        var editor: String? = savedState.get<String>(SAVED_DRAFT_KEY) ?: draftToOpen
         val draft = try {
-            editor = tabs.latestDraftEditor(draftEditor)
-            editor?.let { tabs.draft(it) }?.let { decodeDraft(it) }
+            // a file picked to import is what the user wants now, rather than what they saved earlier
+            if (editor == null && changesExistingTab && !importing) editor = tabs.latestDraftEditor(draftEditor)
+            editor?.let { tabs.draft(it) }?.let { Draft.decode(it.draft) }
         } catch (ex: CancellationException) {
             throw ex
         } catch (ex: Exception) {
@@ -2067,42 +1529,25 @@ class CreateTabViewModel(
     /** Carries on from [draft], which an earlier ViewModel for this screen saved */
     private fun restore(draft: Draft) {
         val editing = draft.editing
-        val baselineContent = draft.baselineContent ?: editing.content
         // versions up to 5.0.7 let a new song be picked without a genre, which can't be submitted: it has to be picked again
         val songLacksGenre = editing.songId == null && editing.newSongGenre == SongGenre.Other
         if (songLacksGenre) {
-            picker.update { it.copy(newSongName = draft.songName, newSongArtist = draft.artistName, revision = it.revision + 1) }
-            lookUpArtist(draft.artistName, wait = false)
+            songPicker.describeNewSong(draft.kept.songName, draft.kept.artistName)
         }
-        baseline.value = draft.baseline.copy(content = baselineContent)
+        baseline.value = draft.fullBaseline
         form.value = Form(
             songId = editing.songId,
-            songName = if (songLacksGenre) "" else draft.songName,
-            artistName = if (songLacksGenre) "" else draft.artistName,
             newSongGenre = editing.newSongGenre.takeUnless { songLacksGenre },
-            newSongArtistId = draft.newSongArtistId,
-            type = editing.type,
-            kind = editing.kind,
-            instrumentId = editing.instrumentId,
-            difficulty = editing.difficulty,
-            tuning = editing.tuning,
-            capo = editing.capo,
+            kept = if (songLacksGenre) draft.kept.copy(songName = "", artistName = "") else draft.kept,
+            fields = editing.fields,
             submissionStatus = if (draft.submitted) LoadingState.Success else LoadingState.NotStarted,
-            createdTabId = draft.createdTabId,
-            original = draft.original?.copy(content = draft.originalContent ?: baselineContent),
-            hasPendingFix = draft.hasPendingFix,
-            replacesEarlierFix = draft.replacesEarlierFix,
-            declinedReason = draft.declinedReason,
-            isOwnTabPrivate = draft.isOwnTabPrivate,
-            wasPublished = draft.wasPublished,
-            keepPrivate = draft.keepPrivate,
+            original = draft.fullOriginal,
             savedDraftEditor = draft.savedDraftEditor ?: draftEditor.takeIf { draft.isSavedDraft },
-            partlySent = draft.partlySent,
             saved = editing.takeIf { draft.asSaved },
             tabLoad = if (changesExistingTab && draft.original == null) TabLoad.Loading else TabLoad.Done,
         )
         details.value = Details(editing.versionDescription, editing.summary, revision = 1)
-        startEditing(editing.content)
+        documentEditor.startEditing(editing.content)
     }
 
     /**
@@ -2117,7 +1562,7 @@ class CreateTabViewModel(
             val worthKeeping = form.submissionStatus is LoadingState.Success || snapshotOf(form, markup, details) != baseline
             if ((prefillFailed && !changesExistingTab) || !worthKeeping) null else draftOf(form, markup, details, baseline)
         }.distinctUntilChanged().collect { draft ->
-            val encoded = draft?.let { draftJson.encodeToString(Draft.serializer(), it) }
+            val encoded = draft?.encode()
             // a draft too big for the saved state would crash the app as it's saved: leave it out instead
             if (encoded != null && encoded.length <= MAX_DRAFT_LENGTH) savedState[DRAFT_KEY] = encoded else savedState.remove<String>(DRAFT_KEY)
         }
@@ -2126,7 +1571,7 @@ class CreateTabViewModel(
     init {
         val draft = savedState.get<String>(DRAFT_KEY)?.let { saved ->
             try {
-                decodeDraft(saved)
+                Draft.decode(saved)
             } catch (ex: Exception) {
                 AppLog.w(TAG, "Couldn't read the saved draft of a tab", ex)
                 null
@@ -2135,17 +1580,13 @@ class CreateTabViewModel(
         if (draft != null) restore(draft)
 
         viewModelScope.launch {
-            // the draft already has the tab and the file, and maybe changes to them. A file picked to import is
-            // what the user wants now, rather than what they saved earlier.
-            val restored = draft != null || (importFile == null && restoreSavedDraft())
+            // the draft already has the tab and the file, and maybe changes to them
+            val restored = draft != null || restoreSavedDraft(importing = importFile != null)
             if (restored) {
                 // separately, so what's typed meanwhile is still kept
                 launch { checkTabOfDraft() }
             } else {
-                initialSongQuery?.takeIf { selectedSongId == null && it.isNotBlank() }?.let { query ->
-                    picker.update { it.copy(query = query, newSongName = query, revision = it.revision + 1) }
-                    searchSongs(query, wait = false)
-                }
+                initialSongQuery?.takeIf { selectedSongId == null && it.isNotBlank() }?.let(songPicker::searchFor)
                 prefill(importFile)
             }
             if (editTabId != null && mode == CreateTabMode.SuggestFix) launch {
@@ -2154,13 +1595,10 @@ class CreateTabViewModel(
             saveDraftAsItChanges()
         }
 
-        if (selectedSongId != null && (form.value.songName.isEmpty() || form.value.artistName.isEmpty())) loadSongDetails()
+        if (selectedSongId != null && (form.value.kept.songName.isEmpty() || form.value.kept.artistName.isEmpty())) loadSongDetails()
     }
 
     companion object {
-        /** What drafts of new versions starting from the tab with [tabId] are kept for */
-        private fun newVersionDrafts(tabId: String?) = "version:$tabId"
-
         // The server rejects anything over these limits, and the website has the same ones: they're also in
         // the backend's firestore.rules and in web/src/model/newTab.ts, so change all three together.
         /** The longest version description that can be submitted, in characters */
@@ -2173,6 +1611,9 @@ class CreateTabViewModel(
         /** Where the draft is kept in the saved state */
         private const val DRAFT_KEY = "create_tab_draft"
 
+        /** Where the editor of the draft the user saved here is kept in the saved state, for one too long to be under [DRAFT_KEY] */
+        private const val SAVED_DRAFT_KEY = "create_tab_saved_draft"
+
         /** Where [unansweredTab] is kept in the saved state */
         private const val UNANSWERED_TAB_KEY = "create_tab_unanswered"
 
@@ -2182,24 +1623,7 @@ class CreateTabViewModel(
         /** Android keeps the saved state in a buffer of 1 MB shared by the whole app, two bytes a character. */
         private const val MAX_DRAFT_LENGTH = 100_000
 
-        /** Reads and writes the drafts and [UnansweredTab], ignoring fields it doesn't know */
-        private val draftJson = Json { ignoreUnknownKeys = true }
-
-        /** How soon, in milliseconds, a second digit has to follow the first to make a two-digit fret */
-        private const val TWO_DIGIT_WINDOW_MS = 1000L
-
-        /** Song queries shorter than this, once trimmed, aren't searched for */
-        private const val MIN_SONG_QUERY_LENGTH = 2
-
         /** How long submitting waits to find out whether it replaces an earlier fix; offline, the fix is sent without knowing */
         private val EARLIER_FIX_TIMEOUT = 5.seconds
-
-        /** How long typing pauses before the song picker searches */
-        private val SONG_SEARCH_DELAY = 400.milliseconds
-        /** How long a song search can take before it shows [Message.SearchTimeout] */
-        private val SONG_SEARCH_TIMEOUT = 15.seconds
-
-        /** How long typing pauses before the new song's artist is looked up */
-        private val ARTIST_LOOKUP_DELAY = 600.milliseconds
     }
 }

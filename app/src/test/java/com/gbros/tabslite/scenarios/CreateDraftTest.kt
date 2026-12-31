@@ -6,14 +6,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import com.gbros.tabslite.LoadingState
+import com.gbros.tabslite.data.tab.DraftSummary
 import com.gbros.tabslite.data.tab.SongGenre
 import com.gbros.tabslite.data.tab.TabDifficulty
 import com.gbros.tabslite.data.tab.TabTuning
+import com.gbros.tabslite.data.tab.TabType
 import com.gbros.tabslite.data.tab.editor.DocPosition
 import com.gbros.tabslite.data.tab.editor.DocSelection
 import com.gbros.tabslite.data.tab.editor.EditorContent
@@ -21,13 +24,16 @@ import com.gbros.tabslite.testing.FakeTabsBackend
 import com.gbros.tabslite.testing.TestApp
 import com.gbros.tabslite.ui.create.CreateTabActions
 import com.gbros.tabslite.ui.create.CreateTabContentScreen
+import com.gbros.tabslite.ui.create.CreateTabNavigation
 import com.gbros.tabslite.ui.create.CreateTabUiState
 import com.gbros.tabslite.ui.create.DocumentEditorState
 import com.gbros.tabslite.ui.create.NewTabKind
 import com.gbros.tabslite.ui.create.SubmitProblem
 import com.gbros.tabslite.ui.create.TabLoad
 import com.gbros.tabslite.ui.theme.AppTheme
+import com.gbros.tabslite.ui.common.Message
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -100,7 +106,7 @@ class CreateDraftTest {
         val state = mutableStateOf(CreateTabUiState(hasUnsavedChanges = true))
         compose.setContent {
             AppTheme {
-                CreateTabContentScreen(state = state.value, actions = NoActions, navigateBack = { navigatedBack++ }, navigateToTabByTabId = {}, onSignIn = {}, onOpenGuide = {})
+                CreateTabContentScreen(state = state.value, actions = NoActions, navigation = CreateTabNavigation(onBack = { navigatedBack++ }))
             }
         }
 
@@ -134,7 +140,7 @@ class CreateDraftTest {
         }
         compose.setContent {
             AppTheme {
-                CreateTabContentScreen(state = state(), actions = actions, navigateBack = {}, navigateToTabByTabId = {}, onSignIn = {}, onOpenGuide = {})
+                CreateTabContentScreen(state = state(), actions = actions, navigation = CreateTabNavigation())
             }
         }
     }
@@ -167,7 +173,10 @@ class CreateDraftTest {
     fun openingThePreviewClosesTheFretPad() {
         val state = mutableStateOf(writingAStaff)
         showScreen({ state.value }, onClosePad = { state.value = state.value.copy(editor = state.value.editor.copy(fretPadOpen = false)) })
-        compose.onNodeWithContentDescription("Preview").performClick()
+        // the first is the top bar's; the other is the editor's toolbar's
+        compose.onAllNodesWithContentDescription("More")[0].performClick()
+        compose.onNodeWithText("Import from a file").assertIsDisplayed()
+        compose.onNodeWithText("Preview").performClick()
         compose.onNodeWithText("Review and submit").assertIsDisplayed()
     }
 
@@ -305,7 +314,7 @@ class CreateDraftTest {
         close(screen)
 
         backend.failure = null
-        val reopened = newCreateTab(wonderwall.songId)
+        val reopened = openDraft(drafts().single())
         reopened.state.shown()
         reopened.submitTab()
         assertEquals(LoadingState.Success, reopened.state.shown().submissionStatus)
@@ -325,7 +334,7 @@ class CreateDraftTest {
         close(screen)
 
         // sent as it was saved, so leaving doesn't ask to save it again
-        val sent = newCreateTab(wonderwall.songId)
+        val sent = openDraft(drafts().single())
         sent.state.shown()
         backend.failure = FakeTabsBackend.Failure.AnswerLost
         sent.submitTab()
@@ -333,7 +342,7 @@ class CreateDraftTest {
         close(sent)
 
         backend.failure = null
-        val reopened = newCreateTab(wonderwall.songId)
+        val reopened = openDraft(drafts().single())
         reopened.state.shown()
         reopened.submitTab()
         assertEquals(LoadingState.Success, reopened.state.shown().submissionStatus)
@@ -341,7 +350,7 @@ class CreateDraftTest {
     }
 
     @Test
-    fun aSavedDraftOpensTheNextTime() = app.scenario {
+    fun aSavedDraftOpensWhenItsPicked() = app.scenario {
         signIn("alice")
         val wonderwall = backend.addTab(songName = "Wonderwall", artistName = "Oasis", content = "[Intro]\n{ch:Em7} {ch:G}", capo = 2)
         val screen = newCreateTab(wonderwall.songId)
@@ -357,7 +366,10 @@ class CreateDraftTest {
         assertEquals("", newCreateTab().also { it.state.shown() }.content)
         assertEquals("[Intro]\n{ch:Em7} {ch:G}", newSuggestFix(wonderwall.songId, wonderwall.tabId).also { it.state.shown() }.content)
 
-        val reopened = newCreateTab(wonderwall.songId)
+        // nor for another tab of the same song
+        assertEquals("", newCreateTab(wonderwall.songId).also { it.state.shown() }.content)
+
+        val reopened = openDraft(drafts().single())
         val shown = reopened.state.shown()
         assertTrue(shown.isSavedDraft)
         assertFalse(shown.draftSaved)
@@ -374,9 +386,29 @@ class CreateDraftTest {
         reopened.tuningUpdated(TabTuning.Standard)
         reopened.submitTab()
         assertEquals(LoadingState.Success, reopened.state.shown().submissionStatus)
-        val next = newCreateTab(wonderwall.songId)
-        assertFalse(next.state.shown().isSavedDraft)
-        assertEquals("", next.content)
+        assertEquals(emptyList<DraftSummary>(), drafts())
+    }
+
+    @Test
+    fun savingWithTheKeyboardStaysInTheEditor() = app.scenario {
+        val wonderwall = backend.addTab(songName = "Wonderwall", artistName = "Oasis")
+        val editor = newCreateTab(wonderwall.songId)
+        editor.saveDraftInPlace()
+        settle()
+        assertEquals("nothing is written yet", null, editor.state.shown().userMessage)
+
+        editor.typeContent("[Verse]\nToday")
+        editor.saveDraftInPlace()
+        settle()
+        assertEquals(Message.TabDraftSaved, editor.state.shown().userMessage?.message)
+        assertFalse(editor.state.shown().draftSaved)
+        assertFalse(editor.state.shown().hasUnsavedChanges)
+
+        // saving again changes the same draft
+        editor.typeContent("[Verse]\nToday is")
+        editor.saveDraftInPlace()
+        settle()
+        assertEquals("[Verse]\nToday is", openDraft(drafts().single()).also { it.state.shown() }.content)
     }
 
     @Test
@@ -401,15 +433,22 @@ class CreateDraftTest {
     }
 
     @Test
-    fun anImportedFileReplacesASavedDraft() = app.scenario {
-        val screen = newCreateTab()
+    fun aFileImportedIntoAFixOpensInsteadOfItsDraftAndKeepsIt() = app.scenario {
+        val wonderwall = backend.addTab(songName = "Wonderwall", artistName = "Oasis")
+        val screen = newSuggestFix(wonderwall.songId, wonderwall.tabId)
         screen.typeContent("Something from last week")
         screen.saveDraft()
         screen.state.shown()
+        close(screen)
 
-        val imported = newCreateTab(importFile = { "[Em7]Today is gonna be the day" })
+        val imported = newSuggestFix(wonderwall.songId, wonderwall.tabId, importFile = { "[Em7]Today is gonna be the day" })
         assertFalse(imported.state.shown().isSavedDraft)
         assertEquals("{ch:Em7}Today is gonna be the day", imported.content.removePrefix("[tab]").removeSuffix("[/tab]"))
+        imported.saveDraft()
+        imported.state.shown()
+        close(imported)
+
+        assertEquals(listOf("Today is gonna be the day", "Something from last week"), drafts().map { it.firstLine })
     }
 
     @Test
@@ -436,7 +475,7 @@ class CreateDraftTest {
         assertEquals(LoadingState.Success, submitted.state.shown().submissionStatus)
         close(submitted)
 
-        val reopened = newCreateTab(wonderwall.songId)
+        val reopened = openDraft(drafts().single())
         assertTrue(reopened.state.shown().isSavedDraft)
         assertEquals("Something from last week", reopened.content)
     }
@@ -460,22 +499,7 @@ class CreateDraftTest {
         assertTrue(imported.state.shown().isSavedDraft)
         close(imported)
 
-        // the last one saved opens first
-        val latest = newCreateTab()
-        assertTrue(latest.state.shown().isSavedDraft)
-        assertEquals("Today is gonna be the day, imported and changed", latest.content)
-        latest.discardDraft()
-        settle()
-        close(latest)
-
-        // and the other once that's finished with
-        val earlier = newCreateTab()
-        assertTrue(earlier.state.shown().isSavedDraft)
-        assertEquals("Something from last week", earlier.content)
-        earlier.discardDraft()
-        settle()
-        close(earlier)
-        assertFalse(newCreateTab().state.shown().isSavedDraft)
+        assertEquals(listOf("Today is gonna be the day, imported and changed", "Something from last week"), drafts().map { it.firstLine })
     }
 
     @Test
@@ -539,6 +563,139 @@ class CreateDraftTest {
         assertFalse(SubmitProblem.NoSong in restored.state.shown().problems)
     }
 
+    /** Checks that the draft in [savedState] is [expected], whatever order its fields are in */
+    private fun assertStored(expected: String, savedState: SavedStateHandle) =
+        assertEquals(Json.parseToJsonElement(expected), Json.parseToJsonElement(requireNotNull(savedState["create_tab_draft"])))
+
+    @Test
+    fun everyFieldOfADraftIsKept() = app.scenario {
+        val saved = """{"editing":{"content":"Today","versionDescription":"Easier","summary":"Changed","type":"Tabs","kind":"BanjoTabs","instrumentId":"banjo",""" +
+            """"difficulty":"novice","tuning":"BanjoDropC","capo":3,"songId":"12","newSongGenre":"Folk","newSongName":"First Song","newSongArtist":"Brand New Band"},""" +
+            """"baseline":{"versionDescription":"Hard","summary":"Nothing","type":"Bass","kind":"BassTabs","instrumentId":"bass",""" +
+            """"difficulty":"advanced","tuning":"BassDropD","capo":1,"songId":"34","newSongGenre":"Blues","newSongName":"Old Song","newSongArtist":"Old Band"},""" +
+            """"baselineContent":"Yesterday","original":{"content":"","versionDescription":"As it was","difficulty":"intermediate","tuning":"DropC","capo":5},"originalContent":"Tomorrow",""" +
+            """"songName":"First Song","artistName":"Brand New Band","newSongArtistId":"56","keepPrivate":false,"hasPendingFix":true,"replacesEarlierFix":true,""" +
+            """"declinedReason":"Wrong key","isOwnTabPrivate":true,"wasPublished":true,"submitted":true,"createdTabId":"78","isSavedDraft":true,""" +
+            """"unansweredTab":{"id":"90","songId":"12","isPrivate":true},"savedDraftEditor":"an editor","partlySent":true,"asSaved":true}"""
+        // the unknown field is only gone once the draft was written again
+        val savedState = SavedStateHandle(
+            mapOf(
+                "create_tab_draft" to saved.replaceFirst("{", """{"unknown":1,"""),
+                "create_tab_unanswered" to """{"id":"90","songId":"12","isPrivate":true}""",
+            )
+        )
+        val shown = newCreateTab(savedState = savedState).state.shown()
+
+        assertEquals("First Song" to "Brand New Band", shown.songName to shown.artistName)
+        assertFalse(shown.keepPrivate)
+        assertTrue(shown.hasPendingFix)
+        assertTrue(shown.replacesEarlierFix)
+        assertEquals("Wrong key", shown.declinedReason)
+        assertTrue(shown.isOwnTabPrivate)
+        assertTrue(shown.wasPublished)
+        assertEquals("78", shown.createdTabId)
+        assertFalse(shown.canChangeSong)
+        assertEquals(LoadingState.Success, shown.submissionStatus)
+        assertStored(saved, savedState)
+    }
+
+    @Test
+    fun aDraftFromBeforeTheNewerFieldsStillOpens() = app.scenario {
+        // only what every version has written, with nothing left out for being the default
+        fun draft(instrument: String) = """{"editing":{"content":"Today"$instrument},"baseline":{${instrument.removePrefix(",")}},"baselineContent":"","original":null,"originalContent":null,""" +
+            """"songName":"Wonderwall","artistName":"Oasis","newSongArtistId":null,"keepPrivate":true,"hasPendingFix":false,"submitted":false,"createdTabId":null}"""
+        val savedState = SavedStateHandle(mapOf("create_tab_draft" to draft(instrument = "")))
+        val shown = newCreateTab(savedState = savedState).state.shown()
+
+        assertEquals("Today", shown.content)
+        assertEquals("Wonderwall" to "Oasis", shown.songName to shown.artistName)
+        assertTrue(shown.keepPrivate)
+        assertFalse(shown.hasPendingFix)
+        assertFalse(shown.replacesEarlierFix)
+        assertEquals(null, shown.declinedReason)
+        assertFalse(shown.isOwnTabPrivate)
+        assertFalse(shown.wasPublished)
+        assertEquals(null, shown.createdTabId)
+        assertTrue(shown.canChangeSong)
+        assertFalse(shown.isSavedDraft)
+        assertStored(draft(instrument = ""","instrumentId":"guitar""""), savedState)
+    }
+
+    @Test
+    fun aNewVersionsDraftKeepsItsFormat() = app.scenario {
+        val wonderwall = backend.addTab(songName = "Wonderwall", artistName = "Oasis")
+        // drafts on devices have this format, so it must still open
+        val saved = """{"editing":{"content":"Today","versionDescription":"Easier","summary":"Changed","type":"Tabs","kind":"BanjoTabs",""" +
+            """"instrumentId":"banjo","difficulty":"novice","tuning":"DropD","capo":3,"songId":"${wonderwall.songId}"},""" +
+            """"baseline":{"type":"Bass","kind":"BassTabs","instrumentId":"bass","difficulty":"advanced","tuning":"BassDropD","capo":1,"songId":"${wonderwall.songId}"},""" +
+            """"baselineContent":"Yesterday","original":null,"originalContent":null,"songName":"Wonderwall","artistName":"Oasis",""" +
+            """"newSongArtistId":null,"keepPrivate":false,"hasPendingFix":false,"submitted":false,"createdTabId":null}"""
+        val savedState = SavedStateHandle(mapOf("create_tab_draft" to saved))
+        val screen = newCreateTab(wonderwall.songId, startingTabId = wonderwall.tabId, savedState = savedState)
+
+        val shown = screen.state.shown()
+        assertEquals("Today", shown.content)
+        assertEquals("Easier", shown.versionDescription)
+        assertEquals("Changed", shown.summary)
+        assertEquals(TabType.Tabs, shown.type)
+        assertEquals(NewTabKind.BanjoTabs, shown.kind)
+        assertEquals("banjo", shown.instrumentId)
+        assertEquals(TabDifficulty.novice, shown.difficulty)
+        assertEquals(TabTuning.DropD, shown.tuning)
+        assertEquals(3, shown.capo)
+        assertFalse(shown.keepPrivate)
+        assertTrue(shown.hasUnsavedChanges)
+        // written again as it was read
+        assertStored(saved, savedState)
+    }
+
+    @Test
+    fun aNewSongsDraftKeepsItsFormat() = app.scenario {
+        val saved = """{"editing":{"content":"Hello","instrumentId":"guitar","newSongGenre":"Folk","newSongName":"First Song","newSongArtist":"Brand New Band"},""" +
+            """"baseline":{"instrumentId":"guitar"},"baselineContent":"","original":null,"originalContent":null,"songName":"First Song","artistName":"Brand New Band",""" +
+            """"newSongArtistId":"12","keepPrivate":true,"hasPendingFix":false,"submitted":false,"createdTabId":null}"""
+        val savedState = SavedStateHandle(mapOf("create_tab_draft" to saved))
+        val shown = newCreateTab(savedState = savedState).state.shown()
+        assertEquals("First Song" to "Brand New Band", shown.songName to shown.artistName)
+        assertTrue(shown.songIsNew)
+        assertEquals("guitar", shown.instrumentId)
+        assertStored(saved, savedState)
+    }
+
+    @Test
+    fun aFixsDraftKeepsItsFormat() = app.scenario {
+        val wonderwall = backend.addTab(songName = "Wonderwall", artistName = "Oasis", content = "Today", capo = 2, difficulty = "intermediate")
+        val saved = """{"editing":{"content":"Today is","summary":"Added a word","instrumentId":"guitar","difficulty":"novice","tuning":"DropD","capo":4,"songId":"${wonderwall.songId}"},""" +
+            """"baseline":{"instrumentId":"guitar","difficulty":"intermediate","tuning":"Standard","capo":2,"songId":"${wonderwall.songId}"},"baselineContent":"Today",""" +
+            """"original":{"content":"","versionDescription":"","difficulty":"intermediate","tuning":"Standard","capo":2},"originalContent":null,""" +
+            """"songName":"Wonderwall","artistName":"Oasis","newSongArtistId":null,"keepPrivate":true,"hasPendingFix":false,"submitted":false,"createdTabId":null}"""
+        val savedState = SavedStateHandle(mapOf("create_tab_draft" to saved))
+        val screen = newSuggestFix(wonderwall.songId, wonderwall.tabId, savedState = savedState)
+        val shown = screen.state.shown()
+        assertEquals(TabDifficulty.novice, shown.difficulty)
+        assertEquals(TabTuning.DropD, shown.tuning)
+        assertEquals(4, shown.capo)
+        assertTrue(shown.canSubmit)
+        assertFalse(shown.tabChangedSinceDraft)
+        assertStored(saved, savedState)
+    }
+
+    @Test
+    fun aDraftFromBeforeInstrumentsWereKeptHasItsKinds() = app.scenario {
+        // OtherTabs was saved as guitar, and a chords tab's instrument was its type's
+        for ((fields, expected) in listOf(
+            """"type":"Tabs","kind":"OtherTabs"""" to (NewTabKind.GuitarTabs to "guitar"),
+            """"type":"Bass","kind":"BassTabs"""" to (NewTabKind.BassTabs to "bass"),
+            """"type":"Ukulele"""" to (NewTabKind.Chords to "ukulele"),
+        )) {
+            val saved = """{"editing":{"content":"Hello",$fields},"baseline":{},"baselineContent":"","original":null,"originalContent":null,"songName":"","artistName":"",""" +
+                """"newSongArtistId":null,"keepPrivate":true,"hasPendingFix":false,"submitted":false,"createdTabId":null}"""
+            val shown = newCreateTab(savedState = SavedStateHandle(mapOf("create_tab_draft" to saved))).state.shown()
+            assertEquals("Hello", shown.content)
+            assertEquals(expected, shown.kind to shown.instrumentId)
+        }
+    }
+
     @Test
     fun anUntouchedSavedDraftHasNothingToLoseAfterTheProcessStops() = app.scenario {
         val wonderwall = backend.addTab(songName = "Wonderwall", artistName = "Oasis")
@@ -548,7 +705,7 @@ class CreateDraftTest {
         first.state.shown()
         close(first)
         val savedState = SavedStateHandle()
-        val reopened = newCreateTab(wonderwall.songId, savedState = savedState)
+        val reopened = openDraft(drafts().single(), savedState = savedState)
         assertFalse(reopened.state.shown().hasUnsavedChanges)
 
         val restoredState = stopProcess(reopened, savedState)
@@ -686,7 +843,7 @@ class CreateDraftTest {
         }
         compose.setContent {
             AppTheme {
-                CreateTabContentScreen(state = CreateTabUiState(tabLoad = TabLoad.Failed), actions = actions, navigateBack = {}, navigateToTabByTabId = {}, onSignIn = {}, onOpenGuide = {})
+                CreateTabContentScreen(state = CreateTabUiState(tabLoad = TabLoad.Failed), actions = actions, navigation = CreateTabNavigation())
             }
         }
         compose.onNodeWithText("Tablature").assertDoesNotExist()

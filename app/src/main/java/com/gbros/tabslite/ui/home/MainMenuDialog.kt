@@ -24,10 +24,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DriveFolderUpload
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ButtonDefaults
@@ -85,14 +88,18 @@ fun MainMenuDialog(
     onCreateTabClicked: () -> Unit,
     /** Picks a tab file to import, or null to hide Import, in an edition without accounts (it needs sign-in to submit) */
     onImportTabClicked: (() -> Unit)?,
-    /** The user tapped Export playlists */
+    /** Picks a folder of tab files to import into a new playlist, or null to hide it, as for [onImportTabClicked] */
+    onImportFolderClicked: (() -> Unit)? = null,
+    /** The user tapped Export backup */
     onExportPlaylistsClicked: () -> Unit,
-    /** The user tapped Import playlists */
+    /** The user tapped Import backup */
     onImportPlaylistsClicked: () -> Unit,
     /** Opens the tuner, or null to hide it on a device without a microphone */
     onNavigateToTuner: (() -> Unit)?,
     /** Opens the advanced settings */
     onNavigateToAdvancedSettings: () -> Unit,
+    /** Shows the list of keyboard shortcuts, or null to hide it without a keyboard */
+    onKeyboardShortcutsClicked: (() -> Unit)? = null,
     /** The user tapped Send feedback */
     onSendFeedbackClicked: () -> Unit,
     /** What moderators answered about the user's tabs and fixes that the user hasn't seen */
@@ -104,6 +111,10 @@ fun MainMenuDialog(
     isPlus: Boolean = false,
     proAvailable: Boolean = true,
     onInstrumentSelected: ((Instrument) -> Unit)? = null,
+    /** How many unfinished tabs the user has; the link to them is hidden when it's 0 */
+    draftCount: Int = 0,
+    /** Opens the list of unfinished tabs */
+    onDraftsClicked: () -> Unit = {},
 ) {
     // a TV has no files to pick, no browser for the links, and creating a tab needs a touchscreen
     val isTv = LocalIsTv.current
@@ -146,6 +157,22 @@ fun MainMenuDialog(
                         if (!isTv) add { shape ->
                             MenuSection(shape = shape) {
                                 CreateImportButtons(onCreateTabClicked = onCreateTabClicked, onImportTabClicked = onImportTabClicked)
+                                if (onImportFolderClicked != null) {
+                                    MenuRow(
+                                        icon = Icons.Default.DriveFolderUpload,
+                                        title = stringResource(id = R.string.menu_action_import_folder),
+                                        description = stringResource(id = R.string.menu_description_import_folder),
+                                        onClick = onImportFolderClicked
+                                    )
+                                }
+                                if (draftCount > 0) {
+                                    MenuRow(
+                                        icon = Icons.Default.EditNote,
+                                        title = stringResource(id = R.string.menu_action_drafts, draftCount),
+                                        onClick = onDraftsClicked,
+                                        showChevron = true
+                                    )
+                                }
                             }
                         }
                         add { shape ->
@@ -179,6 +206,13 @@ fun MainMenuDialog(
                                     onClick = onNavigateToAdvancedSettings,
                                     showChevron = true
                                 )
+                                if (onKeyboardShortcutsClicked != null) {
+                                    MenuRow(
+                                        icon = Icons.Default.Keyboard,
+                                        title = stringResource(id = R.string.shortcut_list),
+                                        onClick = onKeyboardShortcutsClicked
+                                    )
+                                }
                             }
                         }
                     }
@@ -193,6 +227,7 @@ fun MainMenuDialog(
                             MenuRow(
                                 icon = ImageVector.vectorResource(id = R.drawable.ic_upload),
                                 title = stringResource(id = R.string.app_action_export_playlists),
+                                description = stringResource(id = R.string.menu_description_export_playlists),
                                 onClick = onExportPlaylistsClicked
                             )
                         }
@@ -395,17 +430,6 @@ private fun CreateImportButtons(onCreateTabClicked: () -> Unit, onImportTabClick
                 }
             }
         }
-        if (onImportTabClicked != null) {
-            Text(
-                text = stringResource(id = R.string.menu_description_import_tab),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp)
-            )
-        }
     }
 }
 
@@ -468,10 +492,12 @@ private fun MainMenuDialogPreview() {
     AppTheme {
         MainMenuDialog(
             newResponses = listOf(ReviewResponse("1", accountUid = "", isFix = false, isApproved = false, songName = "Wonderwall", artistName = "Oasis")),
+            draftCount = 3,
             onDismissRequest = {},
             onNavigateToAccount = {},
             onCreateTabClicked = {},
             onImportTabClicked = {},
+            onImportFolderClicked = {},
             onExportPlaylistsClicked = {},
             onImportPlaylistsClicked = {},
             onNavigateToTuner = {},

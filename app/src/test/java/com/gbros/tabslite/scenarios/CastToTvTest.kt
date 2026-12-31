@@ -1,6 +1,7 @@
 package com.gbros.tabslite.scenarios
 
 import com.gbros.tabslite.data.chord.ChordQuality
+import com.gbros.tabslite.ui.tab.SignInReason
 import com.gbros.tabslite.data.AutoscrollMode
 import com.gbros.tabslite.Edition
 import com.gbros.tabslite.data.cast.CastCommand
@@ -17,9 +18,7 @@ import com.gbros.tabslite.ui.common.Message
 import com.gbros.tabslite.ui.tab.phoneMayHaveTab
 import com.gbros.tabslite.ui.tab.toCastState
 import com.gbros.tabslite.ui.cast.CastBarUiState
-import com.gbros.tabslite.ui.cast.CastBarViewModel
 import com.gbros.tabslite.ui.cast.CastCodeError
-import com.gbros.tabslite.ui.cast.CastPickerViewModel
 import com.gbros.tabslite.utilities.UsageMetrics.TabSource
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -125,9 +124,9 @@ class CastToTvTest {
         tvSays(CastTvMessage.State(tabId = tabId, transpose = 11, fontSizeSp = 20f))
         castTransport.sent.clear()
 
-        tab.remoteTranspose(1)
-        tab.remotePlayPause(true)
-        tab.remotePage(forward = true)
+        tab.onCastTranspose(1)
+        tab.onCastAutoscroll(true)
+        tab.onCastScrollPage(forward = true)
         settle()
 
         // the TV's own transposition is the one that's changed, wrapping around the octave
@@ -161,7 +160,7 @@ class CastToTvTest {
         tvSays(CastTvMessage.State(tabId = tabId, autoscroll = false))
         castTransport.sent.clear()
 
-        tab.tapAutoscroll()
+        tab.onAutoscrollButtonClick()
         settle()
 
         assertEquals(listOf<CastCommand>(CastCommand.Autoscroll(running = true)), castTransport.commands)
@@ -174,7 +173,7 @@ class CastToTvTest {
         val tabId = backend.addTab(songName = "Creep", content = "{ch:G}When you {ch:B}were here").tabId
         signInWithPro("pro-user")
         val tab = newTabScreen(tabId)
-        tab.chooseInstrument(Instrument.Piano)
+        tab.onInstrumentSelected(Instrument.Piano)
         fun chordsShown() = tab.state.shown().chords.pinnedPianoChords.map { it.chordId }
         assertEquals(listOf("G", "B"), chordsShown())
         connectToTv()
@@ -249,7 +248,7 @@ class CastToTvTest {
         connectToTv()
         tvSays(CastTvMessage.State(tabId = tabId))
 
-        tab.stopCasting()
+        tab.onCastStop()
         settle()
 
         assertEquals(CastCommand.Stop, castTransport.commands.last())
@@ -343,7 +342,7 @@ class CastToTvTest {
         assertEquals(Message.CastTabNotShown, tab.state.shown().cast.remote?.problem)
         castTransport.sent.clear()
 
-        tab.retryCast()
+        tab.onCastRetry()
         dispatcher.scheduler.advanceTimeBy(2_000)
         assertEquals(tabId, openedOnTv().first())
         tvSays(CastTvMessage.State(tabId = tabId))
@@ -399,7 +398,7 @@ class CastToTvTest {
         signInWithPro("pro-user")
         newHome().createPlaylist("Gig")
         newTabScreen(tabId).apply {
-            tapFavorite()
+            onFavoriteButtonClick()
             settle()
             addToPlaylist(newHome().state.shown().playlists.single())
             settle()
@@ -410,7 +409,7 @@ class CastToTvTest {
         val tab = newPlaylistEntryScreen(entryId)
         castShowing(tabId)
 
-        tab.remoteTranspose(1)
+        tab.onCastTranspose(1)
         settle()
         close(tab)
 
@@ -426,15 +425,15 @@ class CastToTvTest {
         signInWithPro("pro-user")
         val tab = newTabScreen(tabId)
         castShowing(tabId)
-        tab.remoteTranspose(1)
-        tab.remoteTranspose(1)
+        tab.onCastTranspose(1)
+        tab.onCastTranspose(1)
         settle()
         assertEquals(listOf<CastCommand>(CastCommand.Transpose(1), CastCommand.Transpose(2)), castTransport.commands)
 
         // the TV has it, and somebody then changes it there
         tvSays(CastTvMessage.State(tabId = tabId, transpose = 2))
         tvSays(CastTvMessage.State(tabId = tabId, transpose = 7))
-        tab.remoteTranspose(1)
+        tab.onCastTranspose(1)
         settle()
         assertEquals(CastCommand.Transpose(8), castTransport.commands.last())
     }
@@ -447,7 +446,7 @@ class CastToTvTest {
         castShowing(tabId)
         tvSays(CastTvMessage.State(tabId = "picked-on-tv", transpose = 4))
 
-        tab.remoteTranspose(1)
+        tab.onCastTranspose(1)
         settle()
 
         assertEquals(listOf<CastCommand>(CastCommand.Transpose(5)), castTransport.commands)
@@ -472,9 +471,9 @@ class CastToTvTest {
     fun aPhoneDoesntChangeTheKeyInTheTvsFavorites() = app.scenario {
         val tabId = backend.addTab(songName = "Creep", content = "{ch:G}When you were here before").tabId
         newTabScreen(tabId).apply {
-            tapFavorite()
+            onFavoriteButtonClick()
             settle()
-            transposeUp()
+            onTransposeUpClick()
             settle()
             close(this)
         }
@@ -482,7 +481,7 @@ class CastToTvTest {
         onTv.phoneSends(CastCommand.Transpose(5))
         settle()
         assertEquals(5, onTv.state.shown().transpose)
-        onTv.transposeUp()
+        onTv.onTransposeUpClick()
         settle()
         assertEquals(6, onTv.state.shown().transpose)
         close(onTv)
@@ -501,7 +500,7 @@ class CastToTvTest {
         val tabId = backend.addTab(songName = "Creep", content = "{ch:G}When you were here before").tabId
         signInWithPro("pro-user")
         val tab = newTabScreen(tabId)
-        tab.setSimplifyLevel(0)
+        tab.onSimplifyLevelChange(0)
         connectToTv()
         val open = castTransport.commands.filterIsInstance<CastCommand.OpenTab>().first()
         assertTrue(open.simplify)
@@ -516,8 +515,8 @@ class CastToTvTest {
         connectToTv()
         castTransport.sent.clear()
 
-        tab.remoteSimplifyLevel(1)
-        tab.remoteSimplifyLevel(ChordProfile.ORIGINAL_LEVEL)
+        tab.onCastSimplifyLevel(1)
+        tab.onCastSimplifyLevel(ChordProfile.ORIGINAL_LEVEL)
         settle()
         assertEquals(listOf(CastCommand.Simplify(true, level = 1), CastCommand.Simplify(false)), castTransport.commands)
     }
@@ -538,7 +537,7 @@ class CastToTvTest {
     fun aPhoneSimplifiesTheTabOnTheTvButNotTheTvsSetting() = app.scenario {
         val tabId = backend.addTab(songName = "Creep", content = "{ch:Gm7}When {ch:B}you").tabId
         val own = newTabScreen(tabId)
-        own.setSimplifyLevel(1)
+        own.onSimplifyLevelChange(1)
         settle()
         close(own)
         val onTv = newTabScreen(tabId, from = TabSource.REMOTE)
@@ -555,7 +554,7 @@ class CastToTvTest {
         assertEquals(1, newTabScreen(tabId).state.shown().chords.simplify.level)
 
         // until it's changed on the TV itself
-        onTv.setSimplifyLevel(1)
+        onTv.onSimplifyLevelChange(1)
         settle()
         assertEquals(listOf("Gm", "B"), chordsShown())
     }
@@ -581,7 +580,7 @@ class CastToTvTest {
     fun theBarShowsWhatsOnTheTvAwayFromTheRemote() = app.scenario {
         val tabId = backend.addTab(songName = "Creep", content = "{ch:G}When you were here before").tabId
         signInWithPro("pro-user")
-        val bar = CastBarViewModel(cast)
+        val bar = viewModels.castBar()
         assertFalse(bar.state.shown().visible)
         val tab = newTabScreen(tabId)
         castShowing(tabId)
@@ -604,7 +603,7 @@ class CastToTvTest {
     @Test
     fun theBarSaysItsConnectingAwayFromTheRemote() = app.scenario {
         signInWithPro("pro-user")
-        val bar = CastBarViewModel(cast)
+        val bar = viewModels.castBar()
         castTransport.holdNextConnect = true
         connectToTv()
         assertEquals(CastBarUiState(visible = true, tvName = "Living room TV", connecting = true), bar.state.shown())
@@ -630,7 +629,7 @@ class CastToTvTest {
         castShowing(tabId)
         close(tab)
 
-        val bar = CastBarViewModel(cast)
+        val bar = viewModels.castBar()
         assertEquals(entryId, bar.state.shown().entryId)
         // not for a tab that isn't the one this phone asked for
         tvSays(CastTvMessage.State(tabId = "picked-on-tv"))
@@ -660,7 +659,7 @@ class CastToTvTest {
         close(tab)
 
         // the bar opens the tab itself, since the entry is gone
-        val bar = CastBarViewModel(cast)
+        val bar = viewModels.castBar()
         assertEquals(tabId, bar.state.shown().tabId)
         assertNull(bar.state.shown().entryId)
     }
@@ -721,7 +720,7 @@ class CastToTvTest {
         val tab = newTabScreen(tabId)
         connectToTv()
         tvSays(CastTvMessage.State(tabId = tabId))
-        tab.remoteSpeed(0.8f)
+        tab.onCastAutoscrollSpeed(0.8f)
         settle()
         assertEquals(CastCommand.Autoscroll(speed = 0.8f), castTransport.commands.last())
     }
@@ -740,14 +739,14 @@ class CastToTvTest {
         tab.pressVolumeKey(up = true)
         tab.pressVolumeKey(up = true)
         settle()
-        assertEquals(CastCommand.Autoscroll(speed = 0.7f), castTransport.commands.last())
+        assertEquals(CastCommand.Autoscroll(speed = 0.54f), castTransport.commands.last())
 
         // a speed set on the TV since is where the next press starts
-        tvSays(CastTvMessage.State(tabId = tabId, autoscroll = true, autoscrollSpeed = 0.7f))
+        tvSays(CastTvMessage.State(tabId = tabId, autoscroll = true, autoscrollSpeed = 0.54f))
         tvSays(CastTvMessage.State(tabId = tabId, autoscroll = true, autoscrollSpeed = 0.3f))
         tab.pressVolumeKey(up = false)
         settle()
-        assertEquals(CastCommand.Autoscroll(speed = 0.2f), castTransport.commands.last())
+        assertEquals(CastCommand.Autoscroll(speed = 0.28f), castTransport.commands.last())
     }
 
     @Test
@@ -765,7 +764,7 @@ class CastToTvTest {
     fun theNextTabIsSentWithTheChordSettingsChosenHere() = app.scenario {
         val (creep, wonderwall) = listOf("Creep", "Wonderwall").map { backend.addTab(songName = it, content = "{ch:G}When you were here before").tabId }
         signInWithPro("pro-user")
-        newTabScreen(creep).chooseInstrument(Instrument.Ukulele)
+        newTabScreen(creep).onInstrumentSelected(Instrument.Ukulele)
         settle()
         connectToTv()
         tvSays(CastTvMessage.State(tabId = creep))
@@ -783,9 +782,9 @@ class CastToTvTest {
         val tabId = backend.addTab(songName = "Creep", content = "[tab]{ch:G}When you {ch:B}were here {ch:C}before {ch:Cm}couldn't[/tab]").tabId
         signInWithPro("pro-user")
         val tab = newTabScreen(tabId)
-        tab.chooseAutoscrollMode(AutoscrollMode.FollowChords)
+        tab.onAutoscrollModeChange(AutoscrollMode.FollowChords)
         settle()
-        tab.tapAutoscroll()
+        tab.onAutoscrollButtonClick()
         assertTrue(tab.state.shown().wantsMicrophone)
 
         connectToTv()
@@ -804,7 +803,7 @@ class CastToTvTest {
         val tabId = backend.addTab(songName = "Creep", content = chordTab).tabId
         signInWithPro("pro-user")
         val tab = newTabScreen(tabId)
-        tab.chooseAutoscrollMode(AutoscrollMode.FollowChords)
+        tab.onAutoscrollModeChange(AutoscrollMode.FollowChords)
         settle()
         connectToTv()
         tvSays(CastTvMessage.State(tabId = tabId, autoscroll = tvAutoscrolls))
@@ -817,7 +816,7 @@ class CastToTvTest {
         val tab = castWithSmartScroll(tvAutoscrolls = true)
         assertTrue(tab.state.shown().castFollowsChords)
 
-        tab.remotePlayPause(true)
+        tab.onCastAutoscroll(true)
         settle()
         assertTrue(tab.state.shown().wantsMicrophone)
         assertTrue(tab.state.shown().castAutoscrollRunning)
@@ -826,17 +825,52 @@ class CastToTvTest {
         tvSays(CastTvMessage.State(tabId = tab.state.shown().tab?.tabId, autoscroll = false))
         assertTrue(tab.state.shown().castAutoscrollRunning)
 
-        tab.remotePlayPause(false)
+        tab.onCastAutoscroll(false)
         settle()
         assertFalse(tab.state.shown().wantsMicrophone)
         assertFalse(tab.state.shown().castAutoscrollRunning)
     }
 
     @Test
+    fun smartScrollCarriesOnWhenTheLinkComesBack() = app.scenario {
+        val tab = castWithSmartScroll()
+        val tabId = tab.state.shown().tab?.tabId
+        tab.onCastAutoscroll(true)
+        settle()
+        assertTrue(tab.state.shown().wantsMicrophone)
+
+        castTransport.linkDrops()
+        settle()
+        assertTrue(tab.state.shown().wantsMicrophone)
+
+        castTransport.linkReturns()
+        tvSaysBeforeSettling(CastTvMessage.State(tabId = tabId, autoscroll = false))
+        assertTrue(tab.state.shown().wantsMicrophone)
+        assertTrue(tab.state.shown().castAutoscrollRunning)
+    }
+
+    @Test
+    fun timedAutoscrollStartedOnThePhoneWhileTheLinkIsDownStopsWhenItComesBack() = app.scenario {
+        val tabId = backend.addTab(songName = "Creep", content = "{ch:G}When you were here before").tabId
+        signInWithPro("pro-user")
+        val tab = newTabScreen(tabId)
+        castShowing(tabId)
+        castTransport.linkDrops()
+        settle()
+        tab.onAutoscrollButtonClick()
+        assertFalse(tab.state.shown().autoscroll.paused)
+
+        castTransport.linkReturns()
+        tvSaysBeforeSettling(CastTvMessage.State(tabId = tabId, autoscroll = false))
+        // the TV isn't scrolling, and the phone follows it again
+        assertTrue(tab.state.shown().autoscroll.paused)
+    }
+
+    @Test
     fun withSmartScrollTheAutoscrollButtonListensOnThePhoneToo() = app.scenario {
         val tab = castWithSmartScroll()
 
-        tab.tapAutoscroll()
+        tab.onAutoscrollButtonClick()
         settle()
 
         assertTrue(tab.state.shown().wantsMicrophone)
@@ -846,31 +880,47 @@ class CastToTvTest {
     @Test
     fun switchingBetweenSmartScrollAndTheTvsAutoscrollOnTheRemoteKeepsScrolling() = app.scenario {
         val tab = castWithSmartScroll()
-        tab.remoteAutoscrollMode(AutoscrollMode.Timed)
+        tab.onCastAutoscrollModeChange(AutoscrollMode.Timed)
         settle()
         assertFalse(tab.state.shown().castFollowsChords)
-        tab.remotePlayPause(true)
+        tab.onCastAutoscroll(true)
         settle()
         tvSays(CastTvMessage.State(tabId = tab.state.shown().tab?.tabId, autoscroll = true))
         castTransport.sent.clear()
 
-        tab.remoteAutoscrollMode(AutoscrollMode.FollowChords)
+        tab.onCastAutoscrollModeChange(AutoscrollMode.FollowChords)
         settle()
         assertTrue(tab.state.shown().wantsMicrophone)
         assertEquals(listOf<CastCommand>(CastCommand.Autoscroll(running = false)), castTransport.commands)
         tvSays(CastTvMessage.State(tabId = tab.state.shown().tab?.tabId, autoscroll = false))
         castTransport.sent.clear()
 
-        tab.remoteAutoscrollMode(AutoscrollMode.Timed)
+        tab.onCastAutoscrollModeChange(AutoscrollMode.Timed)
         settle()
         assertFalse(tab.state.shown().wantsMicrophone)
         assertEquals(listOf<CastCommand>(CastCommand.Autoscroll(running = true)), castTransport.commands)
     }
 
     @Test
+    fun pickingSmartScrollSignedOutLeavesTheTvsAutoscrollRunning() = app.scenario {
+        val tabId = backend.addTab(songName = "Creep", content = chordTab).tabId
+        val tab = newTabScreen(tabId)
+        connectToTv()
+        tvSays(CastTvMessage.State(tabId = tabId, autoscroll = true))
+        castTransport.sent.clear()
+
+        tab.onCastAutoscrollModeChange(AutoscrollMode.FollowChords)
+        settle()
+
+        assertEquals(SignInReason.SmartScroll, tab.state.shown().signInFor)
+        assertFalse(tab.state.shown().wantsMicrophone)
+        assertEquals(emptyList<CastCommand>(), castTransport.commands)
+    }
+
+    @Test
     fun theTvsOwnAutoscrollStopsSmartScrollOnThePhone() = app.scenario {
         val tab = castWithSmartScroll()
-        tab.remotePlayPause(true)
+        tab.onCastAutoscroll(true)
         settle()
         assertTrue(tab.state.shown().wantsMicrophone)
 
@@ -887,7 +937,7 @@ class CastToTvTest {
         tvSays(CastTvMessage.State(tabId = "other", title = "Karma Police"))
         castTransport.sent.clear()
 
-        tab.remotePlayPause(true)
+        tab.onCastAutoscroll(true)
         settle()
 
         assertFalse(tab.state.shown().wantsMicrophone)
@@ -899,12 +949,12 @@ class CastToTvTest {
         val tabId = backend.addTab(songName = "Creep", content = "{ch:G}When you were here before").tabId
         signInWithPro("pro-user")
         val tab = newTabScreen(tabId)
-        tab.chooseAutoscrollMode(AutoscrollMode.FollowChords)
+        tab.onAutoscrollModeChange(AutoscrollMode.FollowChords)
         connectToTv()
         tvSays(CastTvMessage.State(tabId = tabId))
         castTransport.sent.clear()
 
-        tab.remotePlayPause(true)
+        tab.onCastAutoscroll(true)
         settle()
 
         assertFalse(tab.state.shown().castFollowsChords)
@@ -949,7 +999,7 @@ class CastToTvTest {
         tvBrowsers.codes += "ABC234"
         signInWithPro("pro-user")
         val tab = newTabScreen(tabId)
-        val picker = CastPickerViewModel(cast)
+        val picker = viewModels.castPicker()
         picker.opened()
         assertTrue(picker.state.shown().connectsWithCode)
 
@@ -974,7 +1024,7 @@ class CastToTvTest {
         val tabId = backend.addTab(songName = "Creep", content = "{ch:G}When you were here before").tabId
         signInWithPro("pro-user")
         val tab = newTabScreen(tabId)
-        val picker = CastPickerViewModel(cast)
+        val picker = viewModels.castPicker()
         picker.opened()
         picker.onCodeChanged("ZZZ999")
         picker.connectWithCode()
@@ -999,7 +1049,7 @@ class CastToTvTest {
     fun thePickerListsCastTvsAndConnectsToThePickedOne() = app.scenario {
         castTransport.foundDevices.value = listOf(CastDevice("tv-1", "Living room TV", CastDeviceKind.GOOGLE_CAST))
         signInWithPro("pro-user")
-        val picker = CastPickerViewModel(cast)
+        val picker = viewModels.castPicker()
         picker.opened()
         val device = picker.state.shown().devices.single()
         picker.connect(device)
@@ -1017,7 +1067,7 @@ class CastToTvTest {
         tvSays(CastTvMessage.State(tabId = tabId, transpose = 0))
         castTransport.sent.clear()
 
-        tab.transposeDown()
+        tab.onTransposeDownClick()
         settle()
         assertEquals(listOf<CastCommand>(CastCommand.Transpose(-1)), castTransport.commands)
         assertEquals(-1, tab.state.shown().transpose)
@@ -1025,12 +1075,12 @@ class CastToTvTest {
         // a TV that counts from 0 to 11 says it has it, and the next step is still from -1
         tvSays(CastTvMessage.State(tabId = tabId, transpose = 11))
         assertEquals(-1, tab.state.shown().castTranspose)
-        tab.transposeDown()
+        tab.onTransposeDownClick()
         settle()
         assertEquals(CastCommand.Transpose(-2), castTransport.commands.last())
 
         tvSays(CastTvMessage.State(tabId = tabId, transpose = 10))
-        tab.resetTranspose()
+        tab.onTransposeResetClick()
         settle()
         assertEquals(CastCommand.Transpose(0), castTransport.commands.last())
         assertEquals(0, tab.state.shown().transpose)
@@ -1046,25 +1096,25 @@ class CastToTvTest {
         castTransport.sent.clear()
         fun lastSimplify() = castTransport.commands.filterIsInstance<CastCommand.Simplify>().last()
 
-        tab.openSimplify()
+        tab.onSimplifyOpened()
         settle()
         assertEquals(emptyList<CastCommand>(), castTransport.commands)
 
-        tab.setSimplifyLevel(1)
+        tab.onSimplifyLevelChange(1)
         settle()
         assertEquals(CastCommand.Simplify(true, 1), lastSimplify())
 
-        tab.setSimplifyLevel(0)
+        tab.onSimplifyLevelChange(0)
         settle()
         assertEquals(CastCommand.Simplify(true, 0), lastSimplify())
 
-        tab.setCustomizeSimplify(true)
-        tab.keepChordQuality(ChordQuality.DOM7, keep = true)
+        tab.onSimplifyCustomizeToggled(true)
+        tab.onSimplifyQualityToggled(ChordQuality.DOM7, keep = true)
         settle()
         assertTrue(lastSimplify().enabled)
         assertNotNull(lastSimplify().customization)
 
-        tab.setSimplifyLevel(ChordProfile.ORIGINAL_LEVEL)
+        tab.onSimplifyLevelChange(ChordProfile.ORIGINAL_LEVEL)
         settle()
         assertFalse(lastSimplify().enabled)
     }
@@ -1078,8 +1128,8 @@ class CastToTvTest {
         tvSays(CastTvMessage.State(tabId = "picked-on-tv", transpose = 4))
         castTransport.sent.clear()
 
-        tab.transposeUp()
-        tab.setSimplifyLevel(0)
+        tab.onTransposeUpClick()
+        tab.onSimplifyLevelChange(0)
         settle()
 
         assertEquals(emptyList<CastCommand>(), castTransport.commands)
@@ -1092,7 +1142,7 @@ class CastToTvTest {
         castTransport.foundDevices.value = listOf(CLOSED_APPLE_TV)
         signInWithPro("pro-user")
         val tab = newTabScreen(tabId)
-        val picker = CastPickerViewModel(cast)
+        val picker = viewModels.castPicker()
         picker.opened()
         picker.connect(picker.state.shown().devices.single())
         settle()
@@ -1112,8 +1162,8 @@ class CastToTvTest {
     fun waitingForAClosedTvAppCanBeCancelledAndTheTvForgotten() = app.scenario {
         castTransport.foundDevices.value = listOf(CLOSED_APPLE_TV)
         signInWithPro("pro-user")
-        val bar = CastBarViewModel(cast)
-        val picker = CastPickerViewModel(cast)
+        val bar = viewModels.castBar()
+        val picker = viewModels.castPicker()
         picker.opened()
         picker.connect(CLOSED_APPLE_TV)
         settle()

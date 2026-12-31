@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -140,7 +138,7 @@ fun PinnedChords(
     showStripButtons: Boolean = true,
 ) {
     val fraction = stuckFraction.coerceIn(0f, 1f)
-    val topPadding = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() * fraction
+    val topPadding = TabInsets.safeDrawing.asPaddingValues().calculateTopPadding() * fraction
     val stuck = fraction >= 1f
     val background = pinnedChordsColor(fraction)
     val dividerAlpha by animateFloatAsState(if (stuck) 1f else 0f, label = "pinned chords divider")
@@ -397,7 +395,7 @@ fun ChordRail(
     automaticallyOptimizedChords: Set<String> = emptySet(),
     simplifiedChords: Set<String> = emptySet(),
 ) {
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val insets = TabInsets.safeDrawing.asPaddingValues()
     val endPadding = 8.dp + insets.calculateEndPadding(LocalLayoutDirection.current)
     val piano = instrument == Instrument.Piano
     val chordWidth = if (piano) PIANO_CHORD_WIDTH else CHORD_DIAGRAM_WIDTH
@@ -656,6 +654,10 @@ private val RAIL_GAP = 8.dp
 
 /** The space between the edge of [ChordRail] and its chords */
 private val RAIL_START_PADDING = 8.dp
+
+/** How wide the [ChordRail] is with one chord across, clear of the system's bars */
+internal fun narrowestChordRail(instrument: Instrument): Dp =
+    1.dp + RAIL_START_PADDING + (if (instrument == Instrument.Piano) PIANO_CHORD_WIDTH else CHORD_DIAGRAM_WIDTH) + 8.dp
 
 /** The width of a pinned chord diagram's card */
 private val CHORD_DIAGRAM_WIDTH = 90.dp

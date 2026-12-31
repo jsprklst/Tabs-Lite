@@ -126,6 +126,33 @@ final class TabLineLayoutTests: XCTestCase {
         XCTAssertEqual(TabLineLayout.chordOriginal(in: TabLineLayout.chordURL("D", original: "D/F#")), "D/F#")
     }
 
+    func testChordLinksSayWhereTheyAre() {
+        let position = TabTextPosition(block: 2, offset: 17)
+        let chord = TabLineLayout.chordURL("G/B", original: "G7/B", at: position)
+        XCTAssertEqual(TabLineLayout.position(in: chord), position)
+        XCTAssertEqual(TabLineLayout.chordName(in: chord), "G/B")
+        XCTAssertEqual(TabLineLayout.position(in: TabLineLayout.positionURL(position)), position)
+        XCTAssertNil(TabLineLayout.chordName(in: TabLineLayout.positionURL(position)))
+        XCTAssertNil(TabLineLayout.position(in: TabLineLayout.chordURL("G/B")))
+        XCTAssertNil(TabLineLayout.position(in: URL(string: "https://tabslite.com?block=1&offset=2")!))
+    }
+
+    /// Chords are followed by UTF-16 offsets in the block, but drawn by the characters of a line
+    func testColumnsTurnIntoOffsetsInTheBlock() {
+        let lines = TabLineLayout.lines(TabContentBlock(text: "🎸 one\ntwo", spans: [], tab: true))
+        XCTAssertEqual(lines[0].offset(ofColumn: 1), 2)
+        XCTAssertEqual(lines[1].start, 7)
+        XCTAssertEqual(lines[1].offset(ofColumn: 2), 9)
+        XCTAssertEqual(lines[1].offset(ofColumn: 50), 10)
+    }
+
+    /// A tap on a word follows from the last chord on it, and not from the next word's
+    func testAWordsLastOffsetIsAfterItsChords() {
+        XCTAssertEqual(LyricWord(text: "Amazing", chords: [WordChord(offset: 1, name: "G")]).lastOffset, 6)
+        XCTAssertEqual(LyricWord(text: "me", chords: [WordChord(offset: 2, name: "D")]).lastOffset, 2)
+        XCTAssertEqual(LyricWord(text: "").lastOffset, 0)
+    }
+
     func testSectionHeaders() {
         XCTAssertTrue(TabLineLayout.isSectionHeader("[Chorus]"))
         XCTAssertFalse(TabLineLayout.isSectionHeader("[a] and [b]"))
@@ -185,6 +212,44 @@ final class ChordTests: XCTestCase {
         tab.onAutoscrollSliderValueChange(newValue: 1)
         XCTAssertEqual(try XCTUnwrap(tab.state.autoscroll.delayMs), 1.8, accuracy: 0.001)
         XCTAssertEqual(Autoscroll.pointsPerSecond(delayMs: 15), 1000 / 15 / 2.75, accuracy: 0.001)
+    }
+}
+
+/// What the header and the menu of easier keys say (`KeyPickerTest` in Kotlin)
+final class KeyPickerTests: XCTestCase {
+    /// The picker for a song with the chords B, E and F#
+    private func picker(key: String = "B", capo: Int = 0, transpose: Int = 0, canChoose: Bool = true, tuning: ChordTuning? = ChordTuning.standard(.guitar)) throws -> KeyPickerState {
+        var state = TabUiState()
+        let keys = try XCTUnwrap(FakeKeyChoices.of(content: "{ch:B} {ch:E} {ch:F#}", key: key, capo: capo, transpose: transpose, useFlats: false))
+        state.keys = keys
+        if canChoose { state.keyChoices = [keys.written] + keys.easier }
+        state.chords.tuning = tuning
+        return try XCTUnwrap(KeyPickerState(state))
+    }
+
+    func testEveryEasierKeySaysItsCapo() throws {
+        let picker = try picker()
+        XCTAssertEqual(picker.summary, "Key: B · Easier: A")
+        XCTAssertEqual(picker.choices.map(picker.title), ["Key of B, as written", "Key of A (-2)", "Key of D (+3)", "Key of G (-4)"])
+        XCTAssertEqual(picker.choices.map(picker.notes), [
+            ["Harder: B, F#"], ["All easy chords", "Capo 2 for B"], ["All easy chords", "Capo 9 for B"], ["All easy chords", "Capo 4 for B"],
+        ])
+    }
+
+    func testATransposedTabSaysTheCapoForItsOriginalKey() throws {
+        XCTAssertEqual(try picker(transpose: -2).summary, "Key: A · Capo 2 for B")
+    }
+
+    func testATabWithoutAKeyIsLabeledByHalfSteps() throws {
+        let picker = try picker(key: "", capo: 2)
+        XCTAssertEqual(picker.summary, "Capo 2 · Easier: -2")
+        XCTAssertEqual(picker.keyAndCapo, "Capo 2")
+        XCTAssertEqual(picker.title(picker.choices[1]), "Transpose -2")
+        XCTAssertEqual(picker.notes(picker.choices[1]).last, "Capo 4 for original key")
+    }
+
+    func testAPianoHasNoCapo() throws {
+        XCTAssertEqual(try picker(transpose: -2, canChoose: false, tuning: nil).summary, "Key: A")
     }
 }
 
@@ -301,6 +366,67 @@ final class FakeViewModelTests: XCTestCase {
         XCTAssertEqual(firstChord, "A")
     }
 
+    func testColumnsShowTheSongOneAfterTheOther() {
+        func layout(_ chosen: SongColumns, width: CGFloat, height: CGFloat = 700, textSize: CGFloat = 14) -> TabColumnsLayout {
+            TabColumnsLayout(chosen: chosen, page: CGSize(width: width, height: height), textSize: textSize, longestFixedLine: 0, overlap: 40)
+        }
+        XCTAssertEqual(layout(.two, width: 358).count, 1, "an iPhone in portrait has no room for two")
+        let two = layout(.two, width: 1000)
+        XCTAssertEqual(two.count, 2)
+        XCTAssertEqual(two.width, 492)
+        XCTAssertEqual(two.stride, 660)
+        XCTAssertEqual(two.readableHeight, 1360)
+        XCTAssertEqual(two.heightAfterFirst, 660)
+        XCTAssertEqual(layout(.auto, width: 1000, textSize: 30).count, 1, "big text needs wide columns")
+        XCTAssertEqual(layout(.two, width: 1000, height: 100).count, 1, "a column would only be a line or two")
+        XCTAssertEqual(TabColumnsLayout.mostColumns(width: 1000), 3)
+        XCTAssertEqual(TabColumnsLayout.mostColumns(width: 0), 1)
+    }
+
+    func testZoomingStopsFittingSongsOnThePage() {
+        let store = FakeStore()
+        store.settings.fontSizeSp = 14
+        let tab = FakeTabViewModel(store: store, tabId: "sample-amazing-grace")
+        tab.onFitTextSize(fontSizeSp: 20)
+        XCTAssertEqual(tab.state.fontSizeSp, 14, "it isn't on")
+        tab.onFitSongOnPageChange(fit: true)
+        tab.onFitTextSize(fontSizeSp: 20)
+        XCTAssertEqual(tab.state.fontSizeSp, 20)
+        XCTAssertEqual(store.settings.fontSizeSp, 14, "the saved size stays")
+        tab.onFitTextSize(fontSizeSp: nil)
+        XCTAssertTrue(tab.state.songTooLongToFit)
+        XCTAssertEqual(tab.state.fontSizeSp, 14)
+        tab.onFitTextSize(fontSizeSp: 20)
+        tab.onZoom(zoomFactor: 1.5)
+        XCTAssertFalse(tab.state.fitSongOnPage)
+        XCTAssertEqual(tab.state.fontSizeSp, 30, accuracy: 0.001)
+    }
+
+    func testViewModesKeepEveryBlock() {
+        let store = FakeStore()
+        let tab = FakeTabViewModel(store: store, tabId: "sample-amazing-grace")
+        let blocks = tab.state.content.count
+        XCTAssertEqual(tab.state.availableViewModes, Set(TabViewMode.allCases))
+        tab.onViewModeChange(mode: .lyricsOnly)
+        XCTAssertEqual(tab.state.content.count, blocks)
+        XCTAssertFalse(tab.state.showsChords)
+        XCTAssertTrue(tab.state.content.contains { $0.text.hasPrefix("Amazing grace, how sweet the sound") })
+        XCTAssertFalse(tab.state.content.contains { block in block.spans.contains { $0.kind.isChord } })
+        tab.onViewModeChange(mode: .chordMap)
+        XCTAssertEqual(tab.state.content.count, blocks)
+        XCTAssertTrue(tab.state.showsChords)
+        XCTAssertFalse(tab.state.content.contains { $0.text.contains("Amazing") })
+    }
+
+    func testATabWithoutLyricsIsntShownAsLyrics() {
+        let store = FakeStore()
+        store.settings.viewMode = .lyricsOnly
+        store.tabs["sample-susanna"]?.content = "[tab]{ch:G} {ch:C}[/tab]"
+        let state = FakeTabViewModel(store: store, tabId: "sample-susanna").state
+        XCTAssertEqual(state.viewMode, .default)
+        XCTAssertEqual(state.availableViewModes, [.default, .chordMap])
+    }
+
     func testRemovingAFavoriteAndDeletingAPlaylist() throws {
         let store = FakeStore()
         let home = FakeHomeViewModel(store: store)
@@ -329,15 +455,206 @@ final class FakeViewModelTests: XCTestCase {
     func testSearchGroupsVersionsBySong() {
         let store = FakeStore()
         store.settings.searchTabTypes = Set(TabType.allCases)
-        let search = FakeSearchViewModel(store: store, query: "amazing grace")
+        let search = FakeSearchViewModel(store: store, definition: SearchDefinition(query: "amazing grace"))
         XCTAssertEqual(search.state.results.count, 1)
         XCTAssertEqual(search.state.results[0].typeCounts, [.chords: 2, .ukulele: 1, .tabs: 1])
+    }
+
+    /// Searching for the artist whose songs are listed lists them again, as their ID finds them better than their name
+    func testAnArtistsSongsStartWithASearchForThem() {
+        let factory = FakeViewModelFactory(store: FakeStore())
+        let songs = factory.artistSongs(artistId: "1", artistName: "John Newton")
+        XCTAssertEqual(songs.tabSearchBarViewModel.query, "artist:\"John Newton\"")
+        XCTAssertTrue(songs.isThisArtist(definition: SearchDefinition(query: songs.tabSearchBarViewModel.query)))
+        XCTAssertFalse(songs.isThisArtist(definition: SearchDefinition(query: "John Newton")))
+        XCTAssertFalse(songs.isThisArtist(definition: SearchDefinition(query: songs.tabSearchBarViewModel.query, tagIds: [1])))
+
+        let fromLink = factory.artistSongs(artistId: "1", artistName: "")
+        XCTAssertEqual(fromLink.tabSearchBarViewModel.query, "")
+        XCTAssertFalse(fromLink.isThisArtist(definition: SearchDefinition(query: "")))
+    }
+
+    func testTicksGoBackToWhatTheyWere() {
+        var ticks = ChecklistTicks()
+        ticks.toggle(1, withAll: [1], withSome: [2])
+        XCTAssertEqual(ticks.isTicked(1, withAll: [1], withSome: [2]), false)
+        XCTAssertEqual(ticks.unticked, [1])
+        ticks.toggle(1, withAll: [1], withSome: [2])
+        XCTAssertEqual(ticks.unticked, [])
+
+        XCTAssertNil(ticks.isTicked(2, withAll: [1], withSome: [2]))
+        ticks.toggle(2, withAll: [1], withSome: [2])
+        XCTAssertEqual(ticks.ticked, [2])
+        ticks.toggle(2, withAll: [1], withSome: [2])
+        XCTAssertEqual(ticks.unticked, [2])
+        ticks.toggle(2, withAll: [1], withSome: [2])
+        XCTAssertNil(ticks.isTicked(2, withAll: [1], withSome: [2]))
+    }
+
+    func testTagsAreFoundAndNamedWhateverTheirCase() {
+        let checklist = TagChecklistUiState(tags: [SongTag(tagId: 1, name: "Café"), SongTag(tagId: 2, name: "Easy")])
+        XCTAssertEqual(checklist.find("CAFE").map(\.tagId), [1])
+        XCTAssertEqual(checklist.find(" ").count, 2)
+        XCTAssertNil(checklist.newName("cafe"))
+        XCTAssertNil(checklist.newName("campfire", added: [NewTag(name: "Campfire", color: TagColor.red.rawValue)]))
+        XCTAssertEqual(checklist.newName("  Campfire  songs "), "Campfire songs")
+    }
+
+    func testATagsChipIsATintOfItsColor() {
+        let light = TagChipColors(hex: "#F76B15", dark: false)
+        XCTAssertEqual([light.background, light.text], [0xFCD9C9, 0x632A0B])
+        let dark = TagChipColors(hex: "#0090FF", dark: true)
+        XCTAssertEqual([dark.background, dark.text], [0x143E69, 0xD4E7FD])
+    }
+
+    func testTagColorsAreStoredInCapitalsAndOfferedInTurn() {
+        XCTAssertEqual(TagColor.parse("#12abEF"), "#12ABEF")
+        for bad in [nil, "", "red", "12ABEF", "#12ABE", "#12ABEFF", "#12ABEG"] { XCTAssertNil(TagColor.parse(bad)) }
+        let all = TagColor.allCases.map(\.rawValue)
+        XCTAssertEqual(TagColor.suggest(used: []), all[0])
+        XCTAssertEqual(TagColor.suggest(used: [all[0], "#123456"]), all[1])
+        XCTAssertEqual(TagColor.suggest(used: all + [all[0], all[1]]), all[2])
+    }
+
+    func testSearchingByTagFindsOnlyTheSongsWithEveryTag() {
+        let store = FakeStore()
+        let search = FakeSearchViewModel(store: store, definition: SearchDefinition(tagIds: [1, 2]))
+        XCTAssertTrue(search.state.isLocal)
+        XCTAssertEqual(search.state.localResults.map(\.id), ["sample-amazing-grace"])
+    }
+
+    func testRecentlyPlayedListsTheSongsPlayedLastFirst() {
+        let store = FakeStore()
+        let search = FakeSearchViewModel(store: store, savedSearchId: 1)
+        XCTAssertEqual(search.state.localResults.map(\.id), ["sample-amazing-grace", "sample-greensleeves"])
+        XCTAssertFalse(search.state.canSave)
+
+        search.onTypeToggled(type: .chords)
+
+        XCTAssertEqual(search.state.saved?.isChanged, true)
+        XCTAssertTrue(search.state.canSave)
+    }
+
+    func testFavoritesNotPlayedRecentlyNeedAPlayHistory() {
+        let store = FakeStore()
+        let home = FakeHomeViewModel(store: store)
+        home.sortFavorites(sortBy: .notPlayedRecently)
+        XCTAssertEqual(home.state.favorites.sortBy, .notPlayedRecently)
+        XCTAssertNotNil(home.state.favorites.lastPlayed?["sample-amazing-grace"])
+        XCTAssertFalse(home.state.popular.sortOptions.contains(.notPlayedRecently))
+
+        store.settings.keepPlayHistory = false
+        XCTAssertEqual(home.state.favorites.sortBy, .dateAdded)
+        XCTAssertNil(home.state.favorites.lastPlayed)
+        XCTAssertFalse(home.state.favorites.sortOptions.contains(.notPlayedRecently))
+    }
+
+    func testFavoritesMostPlayedSayHowOften() {
+        let store = FakeStore()
+        let home = FakeHomeViewModel(store: store)
+        home.sortFavorites(sortBy: .mostPlayed)
+        XCTAssertEqual(home.state.favorites.sortBy, .mostPlayed)
+        XCTAssertNil(home.state.favorites.lastPlayed)
+        let counts = home.state.favorites.songs.map { home.state.favorites.timesPlayed?[$0.tab.tabId] ?? 0 }
+        XCTAssertGreaterThan(counts.first ?? 0, 0)
+        XCTAssertEqual(counts, counts.sorted(by: >))
+        XCTAssertFalse(home.state.popular.sortOptions.contains(.mostPlayed))
+
+        store.settings.keepPlayHistory = false
+        XCTAssertEqual(home.state.favorites.sortBy, .dateAdded)
+        XCTAssertNil(home.state.favorites.timesPlayed)
+    }
+
+    func testAFavoriteSaysHowOftenItWasPlayed() {
+        XCTAssertEqual(L.timesPlayed(12), "Played 12 times in the past year")
+        XCTAssertEqual(L.timesPlayed(1), "Played 1 time in the past year")
+        XCTAssertEqual(L.timesPlayed(0), "No recorded plays")
+    }
+
+    func testAFavoriteSaysWhenItWasLastPlayed() {
+        let monthsAgo = Date().addingTimeInterval(-100 * 24 * 3600)
+        XCTAssertEqual(L.lastPlayed(monthsAgo, addedAt: 1), "Last played 3 months ago")
+        XCTAssertEqual(L.lastPlayed(nil, addedAt: Int64(monthsAgo.timeIntervalSince1970 * 1000)), "No recorded plays · Added 3 months ago")
+        XCTAssertEqual(L.lastPlayed(nil, addedAt: 0), "No recorded plays")
+    }
+
+    func testPlaylistsAreFilteredByEveryWordTyped() {
+        let home = FakeHomeViewModel(store: FakeStore())
+        let all = home.state.playlistItems
+        home.searchPlaylists(query: "EASY camp")
+        XCTAssertEqual(home.state.playlistItems.count, 1)
+        XCTAssertEqual(home.state.playlists.map(\.title), ["Campfire"])
+
+        home.searchPlaylists(query: "recently")
+        XCTAssertEqual(home.state.playlistItems.count, 1)
+        XCTAssertEqual(home.state.playlists, [])
+        XCTAssertGreaterThan(home.state.playlistCount, 0)
+        XCTAssertEqual(home.state.savedSearchCount, 1)
+
+        home.searchPlaylists(query: " ")
+        XCTAssertEqual(home.state.playlistItems, all)
+    }
+
+    func testSortingAndFilteringAPlaylistKeepsItsOwnOrder() throws {
+        let store = FakeStore()
+        let id = try XCTUnwrap(store.playlists.first { $0.title == "Campfire" }).playlistId
+        let playlist = FakePlaylistViewModel(store: store, playlistId: id)
+        let own = playlist.state.songs
+        XCTAssertEqual(playlist.state.list.sortBy, .playlistOrder)
+        XCTAssertTrue(playlist.state.canReorder)
+
+        playlist.sort(sortBy: .name)
+        XCTAssertEqual(playlist.state.songs, FakeStore.sortSongs(own, by: .name))
+        XCTAssertFalse(playlist.state.canReorder)
+        playlist.sort(sortBy: .playlistOrder)
+        XCTAssertEqual(playlist.state.songs, own)
+
+        playlist.openFilter()
+        XCTAssertTrue(playlist.state.canReorder)
+        XCTAssertFalse(playlist.state.list.filter?.options[.playlists]?.contains { $0.value == .inPlaylist(id) } ?? false)
+        playlist.setFilterText(text: "no such song")
+        XCTAssertEqual(playlist.state.songs, [])
+        XCTAssertTrue(playlist.state.canExport)
+        XCTAssertFalse(playlist.state.canReorder)
+        playlist.closeFilter()
+        XCTAssertEqual(playlist.state.songs, own)
+    }
+
+    func testADeletedSavedSearchCanBeBroughtBack() {
+        let store = FakeStore()
+        let home = FakeHomeViewModel(store: store)
+        let search = FakeSearchViewModel(store: store, savedSearchId: 1)
+
+        search.deleteSaved()
+        XCTAssertTrue(search.state.isDeleted)
+        XCTAssertEqual(home.state.userMessage?.message, .messageSavedSearchDeleted)
+        XCTAssertEqual(home.state.playlistItems.count, home.state.playlists.count)
+
+        home.onUserMessageShown()
+        XCTAssertNil(home.state.userMessage)
+        home.onUserMessageAction(action: .undoDelete)
+        XCTAssertEqual(store.savedSearches.count, 1)
+    }
+
+    func testFeedbackFromASavedSearchIsThanked() {
+        let search = FakeSearchViewModel(store: FakeStore(), savedSearchId: 1)
+
+        search.sendFeedback(message: "Let me sort these", email: nil)
+
+        XCTAssertEqual(search.state.userMessage?.message, .messageFeedbackSent)
+    }
+
+    func testASavedSearchIsDescribedByWhatItLooksFor() {
+        let definition = SearchDefinition(query: " oasis ", kinds: [.chords], recent: .played)
+        let details = SavedSearchDetails(id: 1, name: "Mine", definition: definition, tagNames: ["Easy"])
+        XCTAssertEqual(L.searchDescription(details), "oasis · Played songs · Easy · Chords")
+        XCTAssertEqual(L.savedSearchName(nil), "Recently played")
     }
 
     func testSearchingAllTypesIsForThatSearchOnly() {
         let store = FakeStore()
         store.settings.searchTabTypes = [.chords]
-        let search = FakeSearchViewModel(store: store, query: "greensleeves")
+        let search = FakeSearchViewModel(store: store, definition: SearchDefinition(query: "greensleeves"))
         XCTAssertTrue(search.state.results.isEmpty)
         XCTAssertTrue(search.state.canSearchAllTypes)
 
@@ -373,6 +690,39 @@ final class FakeViewModelTests: XCTestCase {
         XCTAssertEqual(FakeTabViewModel(store: store, tabId: "sample-scarborough").state.chords.pinnedColumns, 3)
     }
 
+    func testTheHeightOfThePinnedChordsAppliesToEveryTab() {
+        let store = FakeStore()
+        let tab = FakeTabViewModel(store: store, tabId: "sample-amazing-grace")
+        XCTAssertNil(tab.state.chords.pinnedRows)
+        tab.onPinnedChordRowsChange(rows: 2)
+        XCTAssertEqual(FakeTabViewModel(store: store, tabId: "sample-scarborough").state.chords.pinnedRows, 2)
+    }
+
+    func testVersionsAreMarkedWithWhatTheUserHasToDoWithThem() {
+        let store = FakeStore()
+        store.answerSubmissions()
+        let marks = FakeTabViewModel(store: store, tabId: "sample-amazing-grace").state.versionMarks
+        XCTAssertEqual(marks["sample-amazing-grace"]?.isFavorite, true)
+        XCTAssertEqual(marks["sample-amazing-grace"]?.hasNewResponse, true)
+        XCTAssertEqual(marks["sample-amazing-grace"]?.isOwn, false)
+        XCTAssertEqual(marks["sample-amazing-grace-tab"]?.hasNewResponse, false)
+        XCTAssertEqual(FakeTabViewModel(store: store, tabId: SampleData.myPrivateTabId).state.versionMarks[SampleData.myPrivateTabId]?.isOwn, true)
+    }
+
+    /// The first chord tapped says how to open its chart, since a tap doesn't while following
+    func testTappingAChordMovesFollowingThere() {
+        let tab = FakeTabViewModel(store: FakeStore(), tabId: "sample-amazing-grace")
+        tab.onFollowPositionTapped(eventIndex: 3, precision: .near)
+        XCTAssertEqual(tab.state.currentChord?.index, 3)
+        XCTAssertNil(tab.state.userMessage)
+        tab.onFollowPositionTapped(eventIndex: 1, precision: .exact)
+        XCTAssertEqual(tab.state.currentChord?.index, 1)
+        XCTAssertEqual(tab.state.userMessage?.message, .messageChordFollowTapTip)
+        tab.onUserMessageShown()
+        tab.onFollowPositionTapped(eventIndex: 2, precision: .exact)
+        XCTAssertNil(tab.state.userMessage)
+    }
+
     /// `onZoom` multiplies the current size, as `TabViewModel.onZoom` does, so the screen sends each event's change
     func testPinchZoomDoesNotCompound() {
         let store = FakeStore()
@@ -388,69 +738,6 @@ final class FakeViewModelTests: XCTestCase {
         pinch = PinchZoom()
         tab.onZoom(zoomFactor: pinch.factor(magnification: 0.5))
         XCTAssertEqual(tab.state.fontSizeSp, 10.5, accuracy: 0.001)
-    }
-
-    /// The tuner screen starts listening itself; the permission result only records it
-    func testTunerPermissionResultDoesNotStartListening() {
-        let tuner = FakeTunerViewModel(store: FakeStore())
-        tuner.onPermissionResult(granted: true)
-        XCTAssertFalse(tuner.isListening)
-        tuner.startListening()
-        XCTAssertTrue(tuner.isListening)
-        tuner.stopListening()
-        XCTAssertFalse(tuner.isListening)
-    }
-
-    func testCreateTabInsertsAtTheCursor() {
-        let create = FakeCreateTabViewModel(store: FakeStore(), songId: "song-new")
-        create.sectionTextChanged(sectionIndex: 0, text: "Hello world", selection: TextSelection(6), composition: nil)
-        create.addChordAtCursor(name: "G")
-        XCTAssertEqual(create.state.content, "[tab]Hello {ch:G}world[/tab]")
-        XCTAssertFalse(create.state.problems.contains(.noContent))
-    }
-
-    func testNewTabPicksAFoundSong() {
-        let create = FakeCreateTabViewModel(store: FakeStore(), songId: nil, songQuery: "amazing")
-        XCTAssertTrue(create.state.canChangeSong)
-        XCTAssertEqual(create.state.problems.first, .noSong)
-        XCTAssertEqual(create.state.songPicker.query, "amazing")
-        let found = try! XCTUnwrap(create.state.songPicker.results.first { $0.songName == "Amazing Grace" })
-        create.songPicked(song: found)
-        XCTAssertEqual(create.state.songName, "Amazing Grace")
-        XCTAssertEqual(create.state.artistName, "John Newton")
-        XCTAssertFalse(create.state.songIsNew)
-        XCTAssertFalse(create.state.problems.contains(.noSong))
-    }
-
-    func testNewSongIsAddedOnlyWithTheTab() {
-        let store = FakeStore()
-        let create = FakeCreateTabViewModel(store: store, songId: nil)
-        create.newSongUpdated(songName: "New Song", artistName: "John Newton", genre: .other)
-        XCTAssertFalse(create.state.songPicker.canPickNewSong)
-        create.newSongUpdated(songName: "New Song", artistName: "John Newton", genre: .folk)
-        XCTAssertTrue(create.state.songPicker.canPickNewSong)
-        XCTAssertEqual(create.state.songPicker.artistMatch, .existing)
-        create.newSongUpdated(songName: "New Song", artistName: "Someone New", genre: .folk)
-        XCTAssertEqual(create.state.songPicker.artistMatch, .new)
-        create.newSongPicked()
-        XCTAssertTrue(create.state.songIsNew)
-        XCTAssertEqual(create.state.songName, "New Song")
-        XCTAssertTrue(store.newSongs.isEmpty)
-
-        create.sectionTextChanged(sectionIndex: 0, text: "Hello", selection: TextSelection(5), composition: nil)
-        create.difficultyUpdated(difficulty: .novice)
-        create.tuningUpdated(tuning: TabTuning.allCases[0])
-        XCTAssertTrue(create.state.canSubmit)
-        create.submitTab()
-        XCTAssertEqual(store.newSongs.values.map(\.name), ["New Song"])
-        let tab = try! XCTUnwrap(create.state.createdTabId.flatMap { store.tabs[$0] })
-        XCTAssertEqual(store.newSongs[tab.songId]?.artist, "Someone New")
-    }
-
-    func testVersionsKeepTheirSong() {
-        let create = FakeCreateTabViewModel(store: FakeStore(), songId: "song-amazing-grace", tabId: "sample-amazing-grace")
-        XCTAssertFalse(create.state.canChangeSong)
-        XCTAssertEqual(create.state.songName, "Amazing Grace")
     }
 }
 
@@ -493,6 +780,7 @@ final class RouterTests: XCTestCase {
     func testAppLinks() {
         XCTAssertEqual(Router.route(for: URL(string: "tabslite://myplaylist/1")!), .playlist(playlistId: 1))
         XCTAssertEqual(Router.route(for: URL(string: "tabslite://account")!), .account)
+        XCTAssertEqual(Router.route(for: URL(string: "https://tabslite.com/artist/5")!), .artistSongs(artistId: "5", artistName: ""))
     }
 
     func testSwapToTabReplacesTheTab() {
@@ -519,6 +807,28 @@ final class RouterTests: XCTestCase {
         router.path(.favorites).wrappedValue = [.playlist(playlistId: 3), .playlistEntry(entryId: 4)]
         XCTAssertEqual(router.paths[.favorites], [.playlist(playlistId: 3)])
         XCTAssertEqual(router.detail(.favorites), .playlistEntry(entryId: 4))
+    }
+
+    func testEscapeClosesWhatsOpenBeforeGoingBack() {
+        let router = Router()
+        router.push(.playlist(playlistId: 1))
+        router.push(.tab(tabId: "a"))
+        var asked = 0
+        let id = UUID()
+        router.setEscapeAction(id) { asked += 1 }
+        router.settingsPath = [.account]
+        router.showingSettings = true
+        router.escape()
+        XCTAssertEqual(router.settingsPath, [])
+        XCTAssertTrue(router.showingSettings)
+        router.escape()
+        XCTAssertFalse(router.showingSettings)
+        router.escape()
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(router.paths[.favorites]?.count, 2)
+        router.removeEscapeAction(id)
+        router.escape()
+        XCTAssertEqual(router.paths[.favorites], [.playlist(playlistId: 1)])
     }
 
     func testNarrowingTheWindowPutsTheTabBackOnTopOfTheList() {
@@ -552,6 +862,27 @@ final class RouterTests: XCTestCase {
         XCTAssertEqual(router.paths[.favorites], [.createTab(importUri: nil)])
     }
 
+    func testADraftOpensTheEditorItWasWrittenIn() {
+        let router = Router()
+        router.showingSettings = true
+        router.push(.drafts)
+        XCTAssertEqual(router.settingsPath, [.drafts])
+        // on the tab behind the settings
+        router.openDraft(DraftSummary(editor: "new#2", kind: .newTab))
+        XCTAssertFalse(router.showingSettings)
+        router.openDraft(DraftSummary(editor: "new:song", kind: .newTab, startedFrom: "song", songId: "song"))
+        router.openDraft(DraftSummary(editor: "version:a#3", kind: .newVersion, startedFrom: "a", songId: "song"))
+        router.openDraft(DraftSummary(editor: "fix:a", kind: .fix, startedFrom: "a"))
+        router.openDraft(DraftSummary(editor: "own:b", kind: .ownTab, startedFrom: "b", songId: "song"))
+        XCTAssertEqual(router.paths[.favorites], [
+            .createTab(importUri: nil, draft: "new#2"),
+            .createTabContent(songId: "song", tabId: nil, editTabId: nil, importUri: nil, draft: "new:song"),
+            .createTabContent(songId: "song", tabId: "a", editTabId: nil, importUri: nil, draft: "version:a#3"),
+            .createTabContent(songId: nil, tabId: nil, editTabId: "a", importUri: nil, draft: "fix:a"),
+            .createTabContent(songId: "song", tabId: nil, editTabId: "b", importUri: nil, editOwn: true, draft: "own:b"),
+        ])
+    }
+
     func testSearchingOpensTheSearchTab() {
         let router = Router()
         router.push(.tab(tabId: "a"))
@@ -565,6 +896,13 @@ final class RouterTests: XCTestCase {
         results.push(.artistSongs(artistId: "1"))
         results.requestSearch()
         XCTAssertEqual(results.selectedTab, .favorites)
+
+        // it would interrupt writing a tab
+        let editor = Router()
+        editor.push(.createTabContent(songId: "song-1", tabId: nil, editTabId: nil, importUri: nil))
+        editor.requestSearch()
+        XCTAssertEqual(editor.selectedTab, .favorites)
+        XCTAssertFalse(editor.searchRequested)
 
         let link = Router()
         link.open(URL(string: "tabslite://search/creep")!)
@@ -626,54 +964,84 @@ final class ProGatingTests: XCTestCase {
             tab.onSimplifyCustomizeToggled(customize: true)
             XCTAssertTrue(tab.state.chords.simplify.customize)
             tab.onSimplifyQualityToggled(quality: .dom7, keep: false)
-            tab.onSimplifyKeepRepeatsToggled(keep: true)
-            XCTAssertEqual(tab.state.chords.simplify.customization.removed.contains(.dom7), pro)
-            XCTAssertEqual(tab.state.chords.simplify.customization.keepRepeats, pro ? true : nil)
+            tab.onSimplifyKeepRepeatsToggled(keep: false)
+            XCTAssertEqual(tab.state.chords.simplify.kept.contains(.dom7), !pro)
+            XCTAssertEqual(tab.state.chords.simplify.keepsRepeats, !pro)
         }
     }
 
-    func testAdminModeIsOnlyForAdminsAndOffAtFirst() {
-        for admin in [false, true] {
-            let store = store(pro: false)
-            store.hasAdminRole = admin
-            let settings = FakeAdvancedSettingsViewModel(store: store)
-            XCTAssertEqual(settings.state.showAdminMode, admin)
-            XCTAssertFalse(settings.state.adminMode)
-            settings.setAdminMode(on: true)
-            XCTAssertEqual(settings.state.adminMode, admin)
-        }
+    func testTheUsersPrivateTabIsSubmittedTakenBackPublishedAndDeleted() {
+        let store = store(pro: false)
+        let tab = FakeTabViewModel(store: store, tabId: SampleData.myPrivateTabId)
+        XCTAssertFalse(tab.state.isAdmin)
+        tab.onSubmitForReview()
+        XCTAssertEqual(tab.state.tab?.status, "pending")
+        // only a private tab can be deleted
+        tab.onDeleteTab()
+        XCTAssertFalse(tab.state.isTabDeleted)
+        tab.onCancelReview()
+        XCTAssertEqual(tab.state.tab?.isPrivate, true)
+        tab.onDeleteTab()
+        XCTAssertTrue(tab.state.isTabDeleted)
+        XCTAssertNil(store.tabs[SampleData.myPrivateTabId])
+        XCTAssertFalse(store.isFavorite(SampleData.myPrivateTabId))
+
+        // someone else's can't be
+        let other = FakeTabViewModel(store: store, tabId: "sample-amazing-grace")
+        other.onDeleteTab()
+        XCTAssertFalse(other.state.isTabDeleted)
     }
 
-    func testPageTurnerIsOffWithoutPro() {
+    func testImmersiveModeIsFreeWhileAutoscrollingAndNeedsProForAlways() {
         for pro in [false, true] {
             let store = store(pro: pro)
-            let settings = FakeAdvancedSettingsViewModel(store: store)
-            settings.setPageTurnerMode(mode: .pageDown)
-            XCTAssertEqual(settings.state.pageTurnerMode, pro ? .pageDown : .off)
-            XCTAssertEqual(FakeTabViewModel(store: store, tabId: "sample-amazing-grace").state.pageTurnerMode, pro ? .pageDown : .off)
+            let tab = FakeTabViewModel(store: store, tabId: "sample-amazing-grace")
+            XCTAssertEqual(tab.state.immersiveMode, .whileAutoscrolling)
+            store.settings.immersiveMode = .always
+            XCTAssertEqual(tab.state.immersiveMode, pro ? .always : .whileAutoscrolling)
+            store.settings.immersiveMode = .off
+            XCTAssertEqual(tab.state.immersiveMode, .off)
         }
     }
 
-    func testTunerReferencePitchAndProTuningsNeedPro() {
+    func testSmartScrollSignedOutAsksToSignInFirst() {
+        let store = FakeStore()
+        store.signedInEmail = nil
+        let tab = FakeTabViewModel(store: store, tabId: "sample-amazing-grace")
+        XCTAssertTrue(tab.state.autoscroll.offersFollowChords)
+        tab.onAutoscrollButtonClick()
+        tab.onAutoscrollModeChange(mode: .followChords)
+        XCTAssertEqual(tab.state.signInPrompt, "smart_scroll_sign_in_prompt")
+        XCTAssertTrue(tab.state.autoscroll.paused)
+        XCTAssertEqual(tab.state.autoscroll.mode, .timed)
+        let prompt = FakeSignInPromptViewModel(store: store)
+        prompt.onDismiss()
+        tab.onSignInPromptClosed()
+        XCTAssertNil(tab.state.signInPrompt)
+        XCTAssertEqual(tab.state.autoscroll.mode, .timed)
+        XCTAssertFalse(tab.state.autoscroll.paused)
+
+        tab.onAutoscrollModeChange(mode: .followChords)
+        prompt.signInWithGoogle()
+        XCTAssertEqual(tab.state.autoscroll.mode, .followChords)
+    }
+
+    func testPageTurnerPressWithoutProSaysItNeedsPro() {
         for pro in [false, true] {
             let store = store(pro: pro)
-            let tuner = FakeTunerViewModel(store: store)
-            tuner.setA4(hz: 432)
-            XCTAssertEqual(tuner.state.a4Hz, pro ? 432 : Note.defaultA4Hz)
-
-            let picker = FakeTuningPickerViewModel(store: store)
-            let dadgad = TuningPresets.all.first { $0.id == "guitar_dadgad" }!
-            picker.selectTuning(tuning: dadgad)
-            XCTAssertEqual(picker.state.selected.id, pro ? "guitar_dadgad" : "guitar_standard")
-            XCTAssertEqual(picker.state.customTunings.allSatisfy { !$0.isAvailable(isPlus: false) }, true)
+            if pro { store.settings.pageTurnerMode = .pageDown }
+            let tab = FakeTabViewModel(store: store, tabId: "sample-amazing-grace")
+            XCTAssertEqual(tab.state.pageTurnerMode, pro ? .pageDown : .off)
+            XCTAssertEqual(tab.state.pageTurnerNeedsPro, !pro)
+            if !pro {
+                tab.onPageTurnerNeedsPro()
+                XCTAssertEqual(tab.state.userMessage?.action, .getPro)
+                XCTAssertEqual(tab.state.userMessage?.secondaryAction, .turnOffPageTurner)
+            }
+            tab.onUserMessageAction(action: .turnOffPageTurner)
+            XCTAssertEqual(store.settings.pageTurnerMode, .off)
+            XCTAssertFalse(tab.state.pageTurnerNeedsPro)
         }
-    }
-
-    func testASavedProTuningFallsBackToAFreeOne() {
-        XCTAssertEqual(TuningPresets.current(savedId: "guitar_open_g", customTunings: [], isPlus: false).id, "guitar_standard")
-        XCTAssertEqual(TuningPresets.current(savedId: "ukulele_low_g", customTunings: [], isPlus: false).id, "ukulele_standard")
-        XCTAssertEqual(TuningPresets.current(savedId: "cello_standard", customTunings: [], isPlus: false).id, "guitar_standard")
-        XCTAssertEqual(TuningPresets.current(savedId: "cello_standard", customTunings: [], isPlus: true).id, "cello_standard")
     }
 
     func testSharingAPlaylistNeedsPro() {
@@ -704,6 +1072,7 @@ final class ProGatingTests: XCTestCase {
         XCTAssertTrue(SponsorNoticeModifier.message(notice).hasPrefix("Pro has been sponsored for everyone by Sam and Kim, until "))
         let forAccount = SponsorNotice(names: ["Sam"], until: notice.until, isForAccount: true)
         XCTAssertTrue(SponsorNoticeModifier.message(forAccount).hasPrefix("Pro has been sponsored for you by Sam, until "))
+        XCTAssertTrue(SponsorNoticeModifier.benefits.hasPrefix("• Sync favorites, playlists, tags and saved searches\n• "))
     }
 
     func testProCostsEightNinetyNineAYearOrNinetyNineCentsAMonth() {
@@ -749,6 +1118,27 @@ final class SharingTests: XCTestCase {
         guard case .loaded(let playlist, let locked, _) = shared.state.status else { return XCTFail("not loaded") }
         XCTAssertTrue(playlist.isMember)
         XCTAssertEqual(locked, ["sample-wade-water"])
+    }
+
+    func testASharedPlaylistIsSortedAndFiltered() {
+        let shared = FakeSharedPlaylistViewModel(store: FakeStore(), shareId: "band-list")
+        let own = shared.state.list.songs.map(\.tab.tabId)
+        XCTAssertEqual(own, SampleData.sharedPlaylist.entries.map(\.tabId))
+        shared.sort(sortBy: .name)
+        XCTAssertEqual(shared.state.list.songs.last?.tab.songName, "Scarborough Fair")
+        XCTAssertTrue(shared.state.hasMoreFilters)
+
+        shared.openFilter()
+        shared.setFilterText(text: "susanna")
+        XCTAssertEqual(shared.state.list.songs.map(\.tab.tabId), ["sample-susanna"])
+        XCTAssertNil(shared.state.list.filter?.options[.kind])
+        shared.setFilterText(text: "")
+        shared.downloadDetails()
+        XCTAssertFalse(shared.state.hasMoreFilters)
+        XCTAssertNotNil(shared.state.list.filter?.options[.kind])
+        shared.closeFilter()
+        shared.sort(sortBy: .playlistOrder)
+        XCTAssertEqual(shared.state.list.songs.map(\.tab.tabId), own)
     }
 
     func testTheAuthorSeesAndRemovesPeople() {
@@ -814,15 +1204,6 @@ final class EditionTests: XCTestCase {
         XCTAssertFalse(tab.chords.instrumentOptions.contains { $0.isPlus })
         XCTAssertFalse(tab.chords.tuningOptions.contains { $0.isPlus })
         XCTAssertFalse(tab.chords.simplify.showCustomize)
-        XCTAssertFalse(FakeTunerViewModel(store: store).state.showA4)
-        XCTAssertFalse(FakeAdvancedSettingsViewModel(store: store).state.showProSettings)
-
-        let picker = FakeTuningPickerViewModel(store: store).state
-        XCTAssertFalse(picker.showCustomTunings)
-        XCTAssertFalse(picker.shows(TunerInstrument.mandolin))
-        XCTAssertTrue(picker.presetsFor(.guitar).allSatisfy { !$0.isPlus })
-        XCTAssertFalse(picker.presetsFor(.guitar).isEmpty)
-        XCTAssertEqual(picker.customTuningsFor(.guitar), [])
     }
 
     func testSharingWithoutProOnlyOpensWhatOthersShare() {

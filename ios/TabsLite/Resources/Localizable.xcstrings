@@ -2,7 +2,7 @@
   "sourceLanguage": "en",
   "strings": {
     "account_action_contact_support": {
-      "comment": "Button that emails Tabs Lite Pro priority support",
+      "comment": "Button that opens a form for writing to Tabs Lite Pro priority support, and that form's title",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -21,6 +21,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete account"
+          }
+        }
+      }
+    },
+    "account_action_email_support": {
+      "comment": "Link under the Contact priority support button that writes an email instead. %1$@ is the email address.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Or email %1$@"
           }
         }
       }
@@ -110,13 +122,13 @@
       }
     },
     "account_delete_confirm_message": {
-      "comment": "Body of the dialog that confirms deleting the account",
+      "comment": "Body of the dialog that confirms deleting the account. Tags are the user's own labels for songs, NOT guitar tabs.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This permanently deletes your account, the playlists synced to it, and your private tabs. Favorites, playlists and tabs saved on this device are kept. Your Google Play subscription isn't cancelled automatically; cancel it in Google Play."
+            "value": "This permanently deletes your account, the playlists, tags and saved searches synced to it, and your private tabs. Favorites, playlists and tabs saved on this device are kept. Your Google Play subscription isn't cancelled automatically; cancel it in Google Play."
           }
         }
       }
@@ -189,18 +201,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Signed in"
-          }
-        }
-      }
-    },
-    "account_error": {
-      "comment": "Generic error shown on the account screen. %1$@ is the error details",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Something went wrong: %1$@"
           }
         }
       }
@@ -433,6 +433,30 @@
         }
       }
     },
+    "action_add_tag": {
+      "comment": "Read by screen readers for the small + Tag button above a tab, which puts the user's own labels on the song (NOT guitar tabs)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add tag"
+          }
+        }
+      }
+    },
+    "action_add_tag_chip": {
+      "comment": "Small button after a plus sign, above a tab, that puts one of the user's own labels on the song (NOT a guitar tab). As short as possible.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        }
+      }
+    },
     "action_add_to_favorites": {
       "comment": "Menu item that adds the tab to the Favorites playlist",
       "extractionState": "manual",
@@ -553,6 +577,18 @@
         }
       }
     },
+    "action_combine_tags": {
+      "comment": "Button that turns two of the user's labels for songs (NOT guitar tabs) into one, when they give one the other's name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combine tags"
+          }
+        }
+      }
+    },
     "action_create_another_invite_link": {
       "comment": "Button that creates another invite link to a private tab or playlist, after one was made",
       "extractionState": "manual",
@@ -577,6 +613,18 @@
         }
       }
     },
+    "action_create_tag": {
+      "comment": "Button that makes a new label for songs (NOT a guitar tab), after choosing its color",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        }
+      }
+    },
     "action_delete_column": {
       "comment": "Description of the key on the tablature fret pad that removes the column at the cursor from every string",
       "extractionState": "manual",
@@ -585,6 +633,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete column"
+          }
+        }
+      }
+    },
+    "action_delete_draft": {
+      "comment": "Accessibility text of the button that deletes a draft in the list of drafts. %1$@ is the draft's song, e.g. Wonderwall · Oasis",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete draft: %1$@"
           }
         }
       }
@@ -609,6 +669,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete tablature"
+          }
+        }
+      }
+    },
+    "action_delete_tag": {
+      "comment": "Accessibility description of the button that deletes one of the user's labels for songs. %1$@ is its name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete %1$@"
           }
         }
       }
@@ -720,6 +792,30 @@
         }
       }
     },
+    "action_edit_tag": {
+      "comment": "Accessibility description of the button that changes the name and color of one of the user's labels for songs. %1$@ is its name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit %1$@"
+          }
+        }
+      }
+    },
+    "action_edit_tags": {
+      "comment": "Accessibility description of what a tap on a song's labels (NOT guitar tabs) does",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change tags"
+          }
+        }
+      }
+    },
     "action_expand_tab_description": {
       "comment": "Accessibility label for tapping a tab's one-line description to show all of it",
       "extractionState": "manual",
@@ -732,8 +828,20 @@
         }
       }
     },
+    "action_export": {
+      "comment": "Button that goes on to choose where to save the backup",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        }
+      }
+    },
     "action_export_chordpro": {
-      "comment": "Option in the Import or export this tab dialog. ChordPro is the name of a file format for songs with chords; don't translate it.",
+      "comment": "Option in the Export this tab dialog. ChordPro is the name of a file format for songs with chords; don't translate it.",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -745,7 +853,7 @@
       }
     },
     "action_export_plain_text": {
-      "comment": "Option in the Import or export this tab dialog for exporting the tab as a plain text file",
+      "comment": "Option in the Export this tab dialog for exporting the tab as a plain text file",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -756,14 +864,50 @@
         }
       }
     },
+    "action_export_playlist": {
+      "comment": "Item in the menu on a playlist's screen that opens a dialog for exporting its songs to files. It's not the backup of all playlists (app_action_export_playlists).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export songs"
+          }
+        }
+      }
+    },
+    "action_export_song_list": {
+      "comment": "Option in the Export songs dialog that saves a text file with only the title and artist of each song",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Song list"
+          }
+        }
+      }
+    },
     "action_export_ultimate_guitar": {
-      "comment": "Option in the Import or export this tab dialog. Ultimate Guitar is the name of a website; don't translate it.",
+      "comment": "Option in the Export this tab dialog. Ultimate Guitar is the name of a website; don't translate it.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Export to Ultimate Guitar format"
+          }
+        }
+      }
+    },
+    "action_filter": {
+      "comment": "Button beside the Sort by button above Favorites, Playlists or a playlist, which opens a field to find songs in it and ways to filter it",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter"
           }
         }
       }
@@ -792,20 +936,44 @@
         }
       }
     },
-    "action_import_export": {
-      "comment": "Option in the tab screen's three-dot menu that opens a dialog for exporting the tab to a file or importing one",
+    "action_hide_progress": {
+      "comment": "Button that hides the progress of an import or export, which carries on",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import / export"
+            "value": "Hide"
+          }
+        }
+      }
+    },
+    "action_import": {
+      "comment": "Button that imports the backup",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        }
+      }
+    },
+    "action_import_folder_start": {
+      "comment": "Button that starts importing the tab files found in a folder",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
           }
         }
       }
     },
     "action_import_from_file": {
-      "comment": "Option in the Import or export this tab dialog for picking a file to import",
+      "comment": "Option in the tab editor's three-dot menu for picking a tab file, which replaces what's in the editor",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -912,6 +1080,18 @@
         }
       }
     },
+    "action_load_more": {
+      "comment": "Button at the end of the list of popular songs that adds more songs to the list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load more"
+          }
+        }
+      }
+    },
     "action_lower_capo": {
       "comment": "Accessibility label for the button in the create-tab editor that moves the capo down one fret",
       "extractionState": "manual",
@@ -932,6 +1112,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Make it a new version"
+          }
+        }
+      }
+    },
+    "action_manage_tags": {
+      "comment": "Button that opens the list where the user changes and deletes their labels for songs (NOT guitar tabs), and that list's title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage tags"
+          }
+        }
+      }
+    },
+    "action_more_filters": {
+      "comment": "Button after the filters of a shared playlist's songs, such as Tags. It downloads the songs, and then filters that need them, such as Difficulty and Capo, take its place",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More filters"
           }
         }
       }
@@ -980,6 +1184,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next column"
+          }
+        }
+      }
+    },
+    "action_open_playlist": {
+      "comment": "Button after importing a folder of tab files, or above Favorites filtered by a playlist, that opens the playlist the text before it is about",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open playlist"
           }
         }
       }
@@ -1068,6 +1284,18 @@
         }
       }
     },
+    "action_remove_filter": {
+      "comment": "Accessibility description of the X on something Favorites is filtered by, which stops filtering by it. %1$@ is its name, like Novice or a playlist's title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove filter: %1$@"
+          }
+        }
+      }
+    },
     "action_remove_from_favorites": {
       "comment": "Menu item that removes the tab from the Favorites playlist",
       "extractionState": "manual",
@@ -1124,6 +1352,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove"
+          }
+        }
+      }
+    },
+    "action_rename": {
+      "comment": "Button that saves the new name of a saved search, and the menu item that asks for one",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
           }
         }
       }
@@ -1224,6 +1464,18 @@
         }
       }
     },
+    "action_show_fret_pad": {
+      "comment": "Button beside the message that the pad of keys for writing guitar tablature is hidden: shows it again",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        }
+      }
+    },
     "action_sign_in": {
       "comment": "Button that opens the account screen so the user can sign in",
       "extractionState": "manual",
@@ -1244,6 +1496,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign in to submit"
+          }
+        }
+      }
+    },
+    "action_stop_progress": {
+      "comment": "Button that stops an import or export, keeping what's done so far",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
           }
         }
       }
@@ -1465,13 +1729,13 @@
       }
     },
     "app_action_export_playlists": {
-      "comment": "The button text to export playlists",
+      "comment": "Button in the main menu, and the title of the dialog it opens: saves favorites, playlists and optionally settings to a backup file",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Export favorites and playlists"
+            "value": "Export backup"
           }
         },
         "it": {
@@ -1483,13 +1747,13 @@
       }
     },
     "app_action_import_playlists": {
-      "comment": "The button text to export playlists",
+      "comment": "Button in the main menu, and the title of the dialog it opens: restores favorites, playlists and optionally settings from a backup file",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import favorites and playlists"
+            "value": "Import backup"
           }
         },
         "it": {
@@ -1584,30 +1848,6 @@
         }
       }
     },
-    "autoscroll_hide_system_bars_description": {
-      "comment": "Explanation under the setting that hides the phone's status bar and navigation bar while autoscroll is running",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide the status bar and navigation bar while autoscroll is running. Swipe in from the edge of the screen to show them for a moment."
-          }
-        }
-      }
-    },
-    "autoscroll_hide_system_bars_title": {
-      "comment": "Title of the setting that hides the phone's status bar and navigation bar on the tab screen while autoscroll is running",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Full screen while autoscrolling"
-          }
-        }
-      }
-    },
     "autoscroll_mode_follow_chords": {
       "comment": "Autoscroll option: listen through the microphone to the chords being played and scroll to keep up with them",
       "extractionState": "manual",
@@ -1676,6 +1916,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Autoscroll speed"
+          }
+        }
+      }
+    },
+    "backup_include_settings": {
+      "comment": "Checkbox in the dialog shown before exporting a backup",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include settings"
+          }
+        }
+      }
+    },
+    "backup_include_settings_description": {
+      "comment": "Small text under the Include settings checkbox, with examples of the settings",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme, chords, autoscroll, tuner, and each tab's text size and speed"
+          }
+        }
+      }
+    },
+    "backup_restore_settings": {
+      "comment": "Checkbox in the dialog shown before importing a backup that has settings in it",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore settings"
+          }
+        }
+      }
+    },
+    "backup_restore_settings_description": {
+      "comment": "Small text under the Restore settings checkbox",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces the settings on this device"
           }
         }
       }
@@ -3217,7 +3505,7 @@
       }
     },
     "description_export_pdf": {
-      "comment": "Explains the Export to PDF option in the Import or export this tab dialog",
+      "comment": "Explains the Export to PDF option in the Export this tab dialog",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -3236,6 +3524,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "A text file with the chords above the lyrics."
+          }
+        }
+      }
+    },
+    "description_export_song_list": {
+      "comment": "Explains the Song list option in the Export songs dialog",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One text file with just the titles and artists, in order."
           }
         }
       }
@@ -3308,18 +3608,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Only what anyone would call a mistake: typos, spacing, or notes that belong in the description. The author's chords, layout and style stay."
-          }
-        }
-      }
-    },
-    "description_import_from_file": {
-      "comment": "Explains the Import from a file option: the file's tab fills in the editor for a fix to this tab or a new version of the song, which the user checks before submitting. ChordPro and Ultimate Guitar are names; don't translate them.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A ChordPro or Ultimate Guitar file, as a fix to this tab or a new version. You can check it before submitting."
           }
         }
       }
@@ -3420,6 +3708,54 @@
         }
       }
     },
+    "draft_kind_fix": {
+      "comment": "In the list of drafts and a song's menu of versions: this draft is a fix (a correction) to suggest to someone's tab",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix to a tab"
+          }
+        }
+      }
+    },
+    "draft_kind_new_tab": {
+      "comment": "In the list of drafts: this draft is a new tab",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New tab"
+          }
+        }
+      }
+    },
+    "draft_kind_own_tab": {
+      "comment": "In the list of drafts and a song's menu of versions: this draft is a change to the user's own tab",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change to your tab"
+          }
+        }
+      }
+    },
+    "draft_no_song": {
+      "comment": "Shown in the list of drafts instead of the song's name, for a new tab the user hasn't picked a song for",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No song picked yet"
+          }
+        }
+      }
+    },
     "empty_favorites": {
       "comment": "The text shown on the Favorites page when no songs have been favorited",
       "extractionState": "manual",
@@ -3457,6 +3793,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "Errore"
+          }
+        }
+      }
+    },
+    "export_playlist_exported": {
+      "comment": "How many songs of a playlist were exported",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Exported %lld song."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Exported %lld songs."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "export_playlist_failed": {
+      "comment": "How many songs of a playlist couldn't be exported, above a list of their names",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld song couldn't be exported:"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld songs couldn't be exported:"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "export_playlist_none_exported": {
+      "comment": "Shown after exporting a playlist when no song could be exported",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No songs were exported."
+          }
+        }
+      }
+    },
+    "export_playlist_unknown_song": {
+      "comment": "Stands for a song whose title isn't known in the list of songs that couldn't be exported",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown song"
+          }
+        }
+      }
+    },
+    "favorites_filter_count": {
+      "comment": "Above the filtered Favorites: how many songs match. %1$lld is how many match and %2$lld how many favorites there are, which the plural is for",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld of %2$lld favorite"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld of %2$lld favorites"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "favorites_filter_more_in_playlist": {
+      "comment": "Shown when Favorites is filtered by a playlist that has songs that aren't favorites, before a button that opens the playlist. %1$lld is how many, %2$@ the playlist's title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld more song in %2$@ isn't a favorite"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld more songs in %2$@ aren't favorites"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "favorites_filter_no_results": {
+      "comment": "Shown in place of the list when no song in Favorites matches what the user typed and picked",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No favorites match"
+          }
+        }
+      }
+    },
+    "favorites_find_hint": {
+      "comment": "Hint in the field that finds songs in the user's Favorites",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find in Favorites"
           }
         }
       }
@@ -3697,6 +4177,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "Send feedback about this tab"
+          }
+        }
+      }
+    },
+    "filter_kind": {
+      "comment": "Button that filters songs by the kind of tab: Chords, Tabs, Ukulele, Bass or Drums",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kind"
+          }
+        }
+      }
+    },
+    "filter_no_capo": {
+      "comment": "Filters songs to the ones played without a capo, beside ones like Capo 2",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No capo"
+          }
+        }
+      }
+    },
+    "filter_recent": {
+      "comment": "Button that filters a search by songs the user opened or played lately",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent"
+          }
+        }
+      }
+    },
+    "filter_recent_opened": {
+      "comment": "Filter that finds only songs the user opened in this app lately",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened"
+          }
+        }
+      }
+    },
+    "filter_recent_played": {
+      "comment": "Filter that finds only songs the user played lately, which means the song was open for a minute or more",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Played"
+          }
+        }
+      }
+    },
+    "filter_value_with_count": {
+      "comment": "Something to filter songs by, with how many songs that would leave. %1$@ is its name, like Novice or a playlist's title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$lld)"
           }
         }
       }
@@ -4174,6 +4726,198 @@
         }
       }
     },
+    "immersive_mode_always": {
+      "comment": "Immersive mode option: hide the status bar and navigation bar whenever a tab is open",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always"
+          }
+        }
+      }
+    },
+    "immersive_mode_description": {
+      "comment": "Explanation under the Immersive mode setting",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the status bar and navigation bar on tabs. Swipe in from the edge of the screen to show them for a moment."
+          }
+        }
+      }
+    },
+    "immersive_mode_off": {
+      "comment": "Immersive mode option: never hide the status bar and navigation bar",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        }
+      }
+    },
+    "immersive_mode_title": {
+      "comment": "Name of the setting that hides the phone's status bar and navigation bar while a tab is open, or only while it autoscrolls",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immersive mode"
+          }
+        }
+      }
+    },
+    "immersive_mode_while_autoscrolling": {
+      "comment": "Immersive mode option: hide the status bar and navigation bar only while a tab is autoscrolling. This is the default option.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While autoscrolling"
+          }
+        }
+      }
+    },
+    "import_folder_failed": {
+      "comment": "How many tab files of a folder couldn't be imported, above a list of their names",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file couldn't be imported:"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files couldn't be imported:"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "import_folder_found": {
+      "comment": "How many tab files the folder the user picked has, before importing them. %1$lld is the number and %2$@ the folder's name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld tab file in “%2$@”."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld tab files in “%2$@”."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "import_folder_imported": {
+      "comment": "How many tabs were imported from a folder. %1$lld is the number and %2$@ the title of the new playlist.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Imported %1$lld tab into the playlist “%2$@”."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Imported %1$lld tabs into the playlist “%2$@”."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "import_folder_none_imported": {
+      "comment": "Shown after importing a folder of tab files when none could be imported",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tabs were imported."
+          }
+        }
+      }
+    },
+    "import_folder_not_read": {
+      "comment": "How many tab files of a folder weren't imported because the user stopped the import, or the internet connection was lost",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file wasn't imported."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files weren't imported."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "import_folder_skipped": {
+      "comment": "How many files in the folder were or will be left out of the import because they aren't tabs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld other file isn't a tab, so it's skipped."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld other files aren't tabs, so they're skipped."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "import_tab_format_chordpro": {
       "comment": "Item in the list of file formats Import tab reads. ChordPro is a name; don't translate it. The file name endings in brackets stay as they are.",
       "extractionState": "manual",
@@ -4414,14 +5158,14 @@
         }
       }
     },
-    "ios_autoscroll_hide_bars_description": {
-      "comment": "Explanation under the setting that goes full screen while autoscroll is running",
+    "ios_backup_without_settings": {
+      "comment": "Button that leaves the settings out, in the alerts asking whether to export them in a backup or restore them from one. The other button is Include settings or Restore settings",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hide the status bar and toolbars while autoscroll is running. Tap the tab to show them for a moment."
+            "value": "Favorites and playlists only"
           }
         }
       }
@@ -4438,6 +5182,18 @@
         }
       }
     },
+    "ios_favorites_filter_count": {
+      "comment": "Beside what Favorites or a playlist is filtered by: %1$@ is how many songs match and %2$@ how many there are, e.g. 11 of 52",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ of %2$@"
+          }
+        }
+      }
+    },
     "ios_hide_list": {
       "comment": "Accessibility label of the button that hides the list of songs beside a tab on an iPad",
       "extractionState": "manual",
@@ -4446,6 +5202,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide the list"
+          }
+        }
+      }
+    },
+    "ios_immersive_mode_description": {
+      "comment": "Explanation under the Immersive mode setting",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the status bar and the toolbars while a tab autoscrolls. Always hides the status bar the rest of the time too. Tap the tab to show them for a moment."
           }
         }
       }
@@ -4924,6 +5692,246 @@
         }
       }
     },
+    "key_calculator": {
+      "comment": "Item in the tab screen's menu, and the title of the sheet it opens, which works out which key (in music) the user is playing in",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key calculator"
+          }
+        }
+      }
+    },
+    "key_calculator_capo_hint": {
+      "comment": "Under the capo in the key calculator, which the user can change to try others",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try any fret. The tab keeps its own capo."
+          }
+        }
+      }
+    },
+    "key_calculator_chords": {
+      "comment": "Label in the key calculator, before the names of the song's chords",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chords"
+          }
+        }
+      }
+    },
+    "key_calculator_chords_fit": {
+      "comment": "Label in the key calculator, before the key or keys the song's chords belong to, like G major",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chords fit"
+          }
+        }
+      }
+    },
+    "key_calculator_guess": {
+      "comment": "In the key calculator, for a song with only one or two different chords",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With so few chords, the key is a guess."
+          }
+        }
+      }
+    },
+    "key_calculator_major": {
+      "comment": "The name of a major key; %s is its note, like G",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ major"
+          }
+        }
+      }
+    },
+    "key_calculator_minor": {
+      "comment": "The name of a minor key; %s is its note, like E",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ minor"
+          }
+        }
+      }
+    },
+    "key_calculator_no_chords": {
+      "comment": "In the key calculator, for a tab without chords",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This tab has no chords to check its key against."
+          }
+        }
+      }
+    },
+    "key_calculator_not_given": {
+      "comment": "In the key calculator, in place of the tab's key when its author didn't give one",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not given"
+          }
+        }
+      }
+    },
+    "key_calculator_or": {
+      "comment": "Keys the song could be in, like: G major or E minor",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ or %2$@"
+          }
+        }
+      }
+    },
+    "key_calculator_playing": {
+      "comment": "Label in the key calculator, above the key of the chord shapes the user's fingers make, like G major",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You play the chords of"
+          }
+        }
+      }
+    },
+    "key_calculator_same_notes": {
+      "comment": "In the key calculator, when the song's key is given as one of these keys but its chords fit the other best. Both are keys, like G major and E minor",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ and %2$@ use the same notes, so the same chords fit both."
+          }
+        }
+      }
+    },
+    "key_calculator_sounding": {
+      "comment": "Label in the key calculator, above the key that's heard with the capo on, like A major",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It sounds in"
+          }
+        }
+      }
+    },
+    "key_calculator_sounds_original": {
+      "comment": "In the key calculator, when the transposition and capo make the song sound in the key it was written in",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the tab's original key"
+          }
+        }
+      }
+    },
+    "key_calculator_transpose_hint": {
+      "comment": "Under the buttons in the key calculator that transpose the tab, unlike the ones for the capo",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This changes the chords on the tab too."
+          }
+        }
+      }
+    },
+    "key_calculator_transposed": {
+      "comment": "Label in the key calculator, before how many half steps the tab is transposed by, like +2, -3 or 0, usually with buttons to change it",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transposed by"
+          }
+        }
+      }
+    },
+    "key_calculator_written": {
+      "comment": "Label in the key calculator, before the key the tab's author gave, like G major",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key on the tab"
+          }
+        }
+      }
+    },
+    "key_calculator_wrong": {
+      "comment": "Warning in the key calculator. %1$@ is the key given for the tab and %2$@ the one its chords fit, like G major",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tab says %1$@, but its chords as written fit %2$@. The keys below come from the chords."
+          }
+        }
+      }
+    },
+    "key_calculator_wrong_title": {
+      "comment": "Title of a warning in the key calculator: the key given for the tab doesn't match its chords",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key on this tab looks wrong"
+          }
+        }
+      }
+    },
+    "key_calculator_wrong_with_capo": {
+      "comment": "Warning in the key calculator for a tab with a capo. %1$@ is the key given for the tab, %2$@ the one its chords fit, %3$lld the capo's fret and %4$@ the key heard with it",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tab says %1$@, but its chords as written fit %2$@, or %4$@ with its capo on fret %3$lld. The keys below come from the chords."
+          }
+        }
+      }
+    },
     "label_create_tab_artist_name": {
       "comment": "The label for the Artist Name field when creating a new tab",
       "extractionState": "manual",
@@ -5044,6 +6052,18 @@
         }
       }
     },
+    "label_draft": {
+      "comment": "Marks an unfinished tab of the user's in a song's menu of versions, followed by what it is, e.g. Draft · New version",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draft"
+          }
+        }
+      }
+    },
     "label_edit_summary": {
       "comment": "The label of the field, when suggesting a fix to a tab, where the user says what they changed",
       "extractionState": "manual",
@@ -5057,25 +6077,13 @@
       }
     },
     "label_export": {
-      "comment": "Heading above the export options in the Import or export this tab dialog",
+      "comment": "Option in the tab screen's three-dot menu that opens a dialog for exporting the tab to a file",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Export"
-          }
-        }
-      }
-    },
-    "label_import": {
-      "comment": "Heading above the import option in the Import or export this tab dialog",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import"
           }
         }
       }
@@ -5353,6 +6361,30 @@
         }
       }
     },
+    "menu_action_drafts": {
+      "comment": "Main menu row under Create tab that opens the list of the user's drafts (tabs they started writing). %1$lld is how many there are",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drafts (%1$lld)"
+          }
+        }
+      }
+    },
+    "menu_action_import_folder": {
+      "comment": "Row in the main menu that picks a folder and imports all the tab files in it into a new playlist",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import a folder of tabs"
+          }
+        }
+      }
+    },
     "menu_action_import_tab": {
       "comment": "Button at the top of the main menu that picks a tab file to start a new tab from",
       "extractionState": "manual",
@@ -5377,26 +6409,38 @@
         }
       }
     },
+    "menu_description_export_playlists": {
+      "comment": "Small text under Export backup in the main menu, saying what is in the file",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorites, playlists, tags, saved searches and settings"
+          }
+        }
+      }
+    },
+    "menu_description_import_folder": {
+      "comment": "Small text under Import a folder of tabs in the main menu",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Makes a playlist from your tab files"
+          }
+        }
+      }
+    },
     "menu_description_import_playlists": {
-      "comment": "Small text under Import favorites and playlists in the main menu, saying which file to pick",
+      "comment": "Small text under Import backup in the main menu, saying which file to pick",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "From a Tabs Lite backup file"
-          }
-        }
-      }
-    },
-    "menu_description_import_tab": {
-      "comment": "Small text under the Create tab and Import tab buttons in the main menu, saying what files Import tab reads. ChordPro and Ultimate Guitar are names; don't translate them.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import reads ChordPro and Ultimate Guitar files"
           }
         }
       }
@@ -5450,7 +6494,7 @@
       }
     },
     "menu_section_backup": {
-      "comment": "Heading in the main menu above the options to import and export favorites and playlists",
+      "comment": "Heading in the main menu above the options to import and export a backup of favorites, playlists and settings",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -5481,6 +6525,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't change who has access. Check your internet connection and try again."
+          }
+        }
+      }
+    },
+    "message_account_delete_failed": {
+      "comment": "Shown on the account screen when deleting the account failed",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete your account. Try again."
           }
         }
       }
@@ -5545,6 +6601,30 @@
         }
       }
     },
+    "message_backup_newer_version": {
+      "comment": "Error message shown when the backup file chosen was made by a newer version of the app, in a format this version can't read",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This backup was made by a newer version of Tabs Lite. Update the app, then import it again."
+          }
+        }
+      }
+    },
+    "message_backup_settings_need_pro": {
+      "comment": "Shown after a backup was imported, when some of the settings in it need Tabs Lite Pro, which the user doesn't have. Tabs Lite Pro is a name; don't translate it.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup imported, except the settings that need Tabs Lite Pro."
+          }
+        }
+      }
+    },
     "message_big_fix": {
       "comment": "Under title_big_fix: moderators only accept small fixes. A new version is a tab of its own, beside the one it started from.",
       "extractionState": "manual",
@@ -5565,6 +6645,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "It replaces the tab for everyone. As a new version, it gets its own place beside the original."
+          }
+        }
+      }
+    },
+    "message_button_opacity_pro_needed": {
+      "comment": "Shown when someone without Tabs Lite Pro tries to change the setting Autoscroll button visibility",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing the autoscroll button's visibility needs Tabs Lite Pro."
           }
         }
       }
@@ -5791,6 +6883,30 @@
         }
       }
     },
+    "message_draft_deleted": {
+      "comment": "Message shown after the user deleted a draft, with a button to undo it",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draft deleted"
+          }
+        }
+      }
+    },
+    "message_email_invalid": {
+      "comment": "Shown on the account screen when a sign-in link couldn't be emailed because the address isn't valid",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That isn't a valid email address."
+          }
+        }
+      }
+    },
     "message_empty_list": {
       "comment": "Default info message when there are no items in a list",
       "extractionState": "manual",
@@ -5821,6 +6937,18 @@
         }
       }
     },
+    "message_export_backup": {
+      "comment": "In the dialog shown before exporting a backup, above the option to include settings",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your favorites and playlists will be saved to a file."
+          }
+        }
+      }
+    },
     "message_export_failed": {
       "comment": "Error message shown when exporting a tab to a file failed",
       "extractionState": "manual",
@@ -5829,6 +6957,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't export the tab. Please try again."
+          }
+        }
+      }
+    },
+    "message_export_playlist": {
+      "comment": "Explains the export formats in the Export songs dialog, except the song list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a folder, and each song becomes a file in it, in a new folder named after the playlist."
+          }
+        }
+      }
+    },
+    "message_export_playlist_not_written": {
+      "comment": "Error shown when the files of a playlist's export couldn't be saved where the user chose",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save there. Try another folder."
+          }
+        }
+      }
+    },
+    "message_export_playlist_offline": {
+      "comment": "Shown after exporting a playlist when some songs weren't downloaded yet and there was no internet connection",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some songs aren't downloaded yet. Connect to the internet and try again."
+          }
+        }
+      }
+    },
+    "message_export_playlist_progress": {
+      "comment": "Shown while a playlist's songs are exported. %1$lld is how many songs are done and %2$lld how many there are.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld songs"
           }
         }
       }
@@ -6013,6 +7189,18 @@
         }
       }
     },
+    "message_fret_pad_hidden": {
+      "comment": "Shown in the tab editor in place of the on-screen pad of keys for writing guitar tablature, once the user types on a physical keyboard. A Show button is beside it.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard detected, fret pad hidden"
+          }
+        }
+      }
+    },
     "message_fret_pad_hint": {
       "comment": "Help text above the pad of keys for writing guitar tablature: tapping two digits quickly writes one two-digit fret number",
       "extractionState": "manual",
@@ -6061,6 +7249,30 @@
         }
       }
     },
+    "message_immersive_pro_needed": {
+      "comment": "Shown when someone without Tabs Lite Pro picks to always hide the status bar and navigation bar on the tab screen",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always hiding the system bars needs Tabs Lite Pro."
+          }
+        }
+      }
+    },
+    "message_import_backup": {
+      "comment": "In the dialog shown before importing a backup that has settings in it, above the option to restore them",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This backup has settings as well as favorites and playlists."
+          }
+        }
+      }
+    },
     "message_import_failed": {
       "comment": "Error message shown in the tab editor when a file the user picked to import couldn't be read as a tab. %s is the error message from the system.",
       "extractionState": "manual",
@@ -6069,6 +7281,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't import the file. %@"
+          }
+        }
+      }
+    },
+    "message_import_folder_background": {
+      "comment": "Shown while a folder of tab files is imported, above the Hide and Stop buttons",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can hide this and keep using the app."
+          }
+        }
+      }
+    },
+    "message_import_folder_empty": {
+      "comment": "Shown when the folder the user picked has no tab files in it. %s is the folder's name. ChordPro and Ultimate Guitar are names; don't translate them. The file name endings stay as they are.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tab files found in “%@”. You can import ChordPro (.cho, .pro, .crd), Ultimate Guitar and plain text (.txt) files."
+          }
+        }
+      }
+    },
+    "message_import_folder_offline": {
+      "comment": "Shown after importing a folder of tab files when it ended early because the server couldn't be reached",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The import ended early because the internet connection was lost."
+          }
+        }
+      }
+    },
+    "message_import_folder_private": {
+      "comment": "Explains, before importing a folder of tab files, what happens to them. Private is the badge on a tab only the user can see (label_private_tab).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They'll be saved to your account as private tabs, which only you can see, and added to a new playlist named after the folder. If Tabs Lite doesn't have a song yet, its title and artist are added to the song catalog, but not your tab."
+          }
+        }
+      }
+    },
+    "message_import_folder_progress": {
+      "comment": "Shown while a folder of tab files is imported. %1$lld is how many files are done and %2$lld how many there are.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld files"
+          }
+        }
+      }
+    },
+    "message_import_folder_scanning": {
+      "comment": "Shown while the app looks for tab files in the folder the user picked",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for tab files…"
+          }
+        }
+      }
+    },
+    "message_import_folder_sign_in": {
+      "comment": "In the popup shown when someone signed out wants to import a folder of tab files, above the ways to sign in",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in first. Imported tabs are saved to your account as private tabs, so only you can see them."
+          }
+        }
+      }
+    },
+    "message_import_folder_unreadable": {
+      "comment": "Error shown when the folder the user picked to import couldn't be read",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read that folder. Try another one."
           }
         }
       }
@@ -6217,6 +7525,18 @@
         }
       }
     },
+    "message_no_drafts": {
+      "comment": "Shown instead of the list of drafts when there are none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have no drafts. When you leave a tab before it's finished, you can save it as a draft."
+          }
+        }
+      }
+    },
     "message_no_file_picker": {
       "comment": "Shown when the user imports or exports a file on a device that has no app to choose files with",
       "extractionState": "manual",
@@ -6225,6 +7545,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "This device has no app for choosing files."
+          }
+        }
+      }
+    },
+    "message_no_opened_songs": {
+      "comment": "Shown when the list of recently opened songs is empty",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs you open will show up here."
+          }
+        }
+      }
+    },
+    "message_no_played_songs": {
+      "comment": "Shown when the list of recently played songs is empty",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs you play will show up here."
+          }
+        }
+      }
+    },
+    "message_no_recent_songs": {
+      "comment": "Shown when none of the songs the user opened or played lately match what they searched for",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None of your recent songs match"
           }
         }
       }
@@ -6255,6 +7611,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nessun risultato di ricerca. Controlla la tua ricerca o la tua connessione internet."
+          }
+        }
+      }
+    },
+    "message_no_tagged_songs": {
+      "comment": "Shown when none of the songs with the user's label match what they searched for",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None of your tagged songs match"
           }
         }
       }
@@ -6331,6 +7699,18 @@
         }
       }
     },
+    "message_page_turner_pro_needed": {
+      "comment": "Message shown when someone without Tabs Lite Pro presses a page turner or foot pedal while a tab is open. Pro is the name of the subscription. Its buttons are Get Pro and Turn off",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page turner support is a Pro feature"
+          }
+        }
+      }
+    },
     "message_passkey_already_added": {
       "comment": "Shown on the account screen when adding a passkey on a device that already has one",
       "extractionState": "manual",
@@ -6351,6 +7731,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "That didn't work. Check your internet connection and try again."
+          }
+        }
+      }
+    },
+    "message_passkey_needs_screen_lock": {
+      "comment": "Shown on the account screen when adding a passkey on a device that has no screen lock (PIN, pattern, password or fingerprint)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys need a screen lock. Set one in your device's settings, then try again."
           }
         }
       }
@@ -6452,13 +7844,13 @@
       }
     },
     "message_playlist_export_success": {
-      "comment": "Short confirmation shown after playlists and favorites were exported to a backup file",
+      "comment": "Short confirmation shown after a backup file was exported",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playlists and favorites exported"
+            "value": "Backup exported"
           }
         }
       }
@@ -6488,13 +7880,13 @@
       }
     },
     "message_playlist_import_export_unexpected_error": {
-      "comment": "Error message shown when an import or export operation failed",
+      "comment": "Error message shown when importing or exporting a backup failed",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unexpected error importing/exporting playlists. Please report this to the developer."
+            "value": "Unexpected error importing or exporting the backup. Please report this to the developer."
           }
         }
       }
@@ -6536,13 +7928,13 @@
       }
     },
     "message_playlist_import_success": {
-      "comment": "Short confirmation shown after playlists and favorites were imported from a backup file",
+      "comment": "Short confirmation shown after a backup file was imported",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playlists and favorites imported"
+            "value": "Backup imported"
           }
         }
       }
@@ -6655,6 +8047,30 @@
         }
       }
     },
+    "message_playlists_change_failed": {
+      "comment": "Error shown when saving which of the user's playlists have a song failed",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change your playlists"
+          }
+        }
+      }
+    },
+    "message_playlists_changed": {
+      "comment": "Short confirmation shown after the user changed which of their playlists have a song, when it was more than one playlist",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlists updated"
+          }
+        }
+      }
+    },
     "message_prefilling_tab_failed": {
       "comment": "Error message displayed in the tab creation screen when the tab content couldn't be prefilled from the tab ID (e.g. if the user clicked Edit Tab from the tab view, but the tab content couldn't be fetched for some reason). %s represents the error message returned by the system.",
       "extractionState": "manual",
@@ -6751,6 +8167,18 @@
         }
       }
     },
+    "message_reference_pitch_pro_needed": {
+      "comment": "Shown when someone without Tabs Lite Pro tries to change the tuner's reference pitch (the frequency of the note A4)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing the reference pitch needs Tabs Lite Pro."
+          }
+        }
+      }
+    },
     "message_replaces_earlier_fix": {
       "comment": "Shown when suggesting a fix to a tab the user already suggested another fix to, e.g. before they signed in on this device",
       "extractionState": "manual",
@@ -6782,7 +8210,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A draft stays on this device, and opens the next time you come back to write this tab."
+            "value": "A draft stays on this device. To go on with it, open Drafts in the main menu."
           }
         }
       }
@@ -6799,6 +8227,30 @@
         }
       }
     },
+    "message_saved_search_deleted": {
+      "comment": "Message after a saved search was deleted, with an Undo button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved search deleted"
+          }
+        }
+      }
+    },
+    "message_saved_searches_full": {
+      "comment": "Error message when the user already has as many saved searches as they can have",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have too many saved searches. Delete one to save another."
+          }
+        }
+      }
+    },
     "message_search_no_internet": {
       "comment": "Error message shown when a search is attempted with no internet connection",
       "extractionState": "manual",
@@ -6807,6 +8259,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "You're not connected to the internet."
+          }
+        }
+      }
+    },
+    "message_search_save_failed": {
+      "comment": "Error message when a change to a saved search couldn't be stored",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save your change. Please try again."
+          }
+        }
+      }
+    },
+    "message_search_saved": {
+      "comment": "Message after a search was saved. Playlists is the name of a page in the app",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search saved to Playlists"
           }
         }
       }
@@ -6855,6 +8331,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "You're offline. This will finish as soon as you're back online."
+          }
+        }
+      }
+    },
+    "message_sign_in_email_failed": {
+      "comment": "Shown on the account screen when the email with a sign-in link couldn't be sent",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send the email. Try again."
+          }
+        }
+      }
+    },
+    "message_sign_in_failed": {
+      "comment": "Shown when signing in didn't work, sometimes after “Couldn't sign in:”",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong. Try again."
+          }
+        }
+      }
+    },
+    "message_sign_in_link_expired": {
+      "comment": "Shown when an emailed sign-in link is too old or was used before, sometimes after “Couldn't sign in:”",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This sign-in link has expired or was already used. Ask for a new one."
+          }
+        }
+      }
+    },
+    "message_sign_in_link_other_address": {
+      "comment": "Shown when the address the user entered to finish signing in isn't the one the link was emailed to",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sign-in link was sent to a different email address."
           }
         }
       }
@@ -6927,6 +8451,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Added to %1$@"
+          }
+        }
+      }
+    },
+    "message_songs_removed_from_playlist": {
+      "comment": "Short confirmation shown after a song, or the songs the user picked from a list, were removed from a playlist. %1$@ is the playlist's title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed from %1$@"
+          }
+        }
+      }
+    },
+    "message_stopping": {
+      "comment": "Shown after the user stopped an import or export, until the song it's on is finished",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopping…"
           }
         }
       }
@@ -7099,6 +8647,18 @@
         }
       }
     },
+    "message_tab_draft_saved": {
+      "comment": "Message shown after the user saved what they're writing as a draft with a keyboard shortcut, and carries on writing",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draft saved"
+          }
+        }
+      }
+    },
     "message_tab_gone_info": {
       "comment": "Explains a tab of the user's that isn't on the server any more. Edit tab and New version are the names of a menu item and a button in the dialog it opens.",
       "extractionState": "manual",
@@ -7107,6 +8667,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "This tab was deleted from Tabs Lite, so nobody else can open it, and this copy is only on this device.\n\nTo submit it again, choose Edit tab, then New version."
+          }
+        }
+      }
+    },
+    "message_tab_imported": {
+      "comment": "Shown in the tab editor after a file the user picked replaced what was written there, with an Undo button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported. The file replaced what was here."
           }
         }
       }
@@ -7399,6 +8971,54 @@
         }
       }
     },
+    "message_tags_change_failed": {
+      "comment": "Error shown when saving the labels on a song failed (NOT guitar tabs)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the tags"
+          }
+        }
+      }
+    },
+    "message_tags_changed": {
+      "comment": "Short confirmation shown after the user changed the labels on a song or several (NOT guitar tabs)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags updated"
+          }
+        }
+      }
+    },
+    "message_tags_full": {
+      "comment": "Error shown when the user has the most labels for songs there can be, or one is on the most songs it can be on (NOT guitar tabs)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have too many tags to add all of these"
+          }
+        }
+      }
+    },
+    "message_too_many_attempts": {
+      "comment": "Shown on the account screen when the device tried to sign in too many times",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many attempts. Wait a while, then try again."
+          }
+        }
+      }
+    },
     "message_tuning_deleted": {
       "comment": "Message shown for a few seconds after deleting one of the user's own tunings for the instrument tuner, with an Undo button",
       "extractionState": "manual",
@@ -7430,7 +9050,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To add a chord, place the cursor and use the bar below. Hold a chord to move, change, or delete it."
+            "value": "To add a chord, place the cursor and use the bar below. Tap a chord to change, move, or delete it, or hold it to drag it."
           }
         }
       }
@@ -7443,6 +9063,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "The volume buttons change the speed while autoscroll is running"
+          }
+        }
+      }
+    },
+    "message_you_have_drafts": {
+      "comment": "Line at the top of the empty create-tab editor that opens the list of the user's drafts (tabs they started writing)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You have %lld draft"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You have %lld drafts"
+                }
+              }
+            }
           }
         }
       }
@@ -7795,6 +9439,114 @@
         }
       }
     },
+    "play_history_clear": {
+      "comment": "Button under the Keep play history setting that deletes the list of songs opened and played",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear play history"
+          }
+        }
+      }
+    },
+    "play_history_clear_confirm_message": {
+      "comment": "Text of the question asked before deleting the list of songs opened and played",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list of songs you've opened and played will be deleted. Your playlists and favorites aren't affected."
+          }
+        }
+      }
+    },
+    "play_history_clear_confirm_title": {
+      "comment": "Title of the question asked before deleting the list of songs opened and played, also when the user turns the play history off",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear play history?"
+          }
+        }
+      }
+    },
+    "play_history_description": {
+      "comment": "Explanation under the Keep play history setting",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember which songs you open and play, so you can find them again. Your history stays on this device."
+          }
+        }
+      }
+    },
+    "play_history_keep": {
+      "comment": "Button that closes the Clear play history question without deleting anything",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep history"
+          }
+        }
+      }
+    },
+    "play_history_off": {
+      "comment": "Above the list of songs the user played, when the Keep play history setting is off",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play history is off, so new songs aren't added."
+          }
+        }
+      }
+    },
+    "play_history_remove_song": {
+      "comment": "Menu item that takes one song off the list of songs the user opened or played",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from history"
+          }
+        }
+      }
+    },
+    "play_history_title": {
+      "comment": "Title of the setting that makes the app remember which guitar tabs were opened and played",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep play history"
+          }
+        }
+      }
+    },
+    "play_history_turn_on": {
+      "comment": "Button that turns the Keep play history setting on",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on"
+          }
+        }
+      }
+    },
     "playlist_action_send_link": {
       "comment": "Button that opens the system share sheet to send a shared playlist's link",
       "extractionState": "manual",
@@ -7903,8 +9655,56 @@
         }
       }
     },
+    "playlist_filter_count": {
+      "comment": "Above the filtered songs of a playlist: how many match. %1$lld is how many match and %2$lld how many songs the playlist has, which the plural is for",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld of %2$lld song"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld of %2$lld songs"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "playlist_filter_no_results": {
+      "comment": "Shown in place of the list when no song in the open playlist matches what the user typed and picked",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No songs match"
+          }
+        }
+      }
+    },
+    "playlist_find_hint": {
+      "comment": "Hint in the field that finds songs in the playlist that's open",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find in this playlist"
+          }
+        }
+      }
+    },
     "playlist_menu_more": {
-      "comment": "Screen reader label of the three dot button on a playlist's screen, which opens a menu with Delete and Send feedback",
+      "comment": "Screen reader label of the three dot button on a playlist's screen and the tuner, which opens a menu with options like Delete and Send feedback",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -8216,13 +10016,13 @@
       }
     },
     "plus_benefit_sync": {
-      "comment": "Tabs Lite Pro benefit: favorites and playlists sync between the user's devices",
+      "comment": "Tabs Lite Pro benefit: favorites, playlists, tags (the user's own labels for songs, NOT guitar tabs) and saved searches sync between the user's devices",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync favorites and playlists"
+            "value": "Sync favorites, playlists, tags and saved searches"
           }
         }
       }
@@ -8319,6 +10119,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tabs Lite Pro"
+          }
+        }
+      }
+    },
+    "pro_prompt_sign_in_first": {
+      "comment": "In the popup shown when someone signed out taps something that needs Tabs Lite Pro, after a line saying so and above the ways to sign in",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in first. Accounts are free, and you can decide about Pro after that."
           }
         }
       }
@@ -8551,6 +10363,186 @@
         }
       }
     },
+    "saved_search_delete_confirm_message": {
+      "comment": "Text of the dialog that asks whether to delete a saved search",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the search is deleted. The songs it finds aren't affected."
+          }
+        }
+      }
+    },
+    "saved_search_delete_confirm_title": {
+      "comment": "Title of the dialog that asks whether to delete a saved search",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete saved search?"
+          }
+        }
+      }
+    },
+    "saved_search_label": {
+      "comment": "Accessibility description of the icon that marks a saved search in the list of playlists",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved search"
+          }
+        }
+      }
+    },
+    "saved_search_missing_tag": {
+      "comment": "Shown on a saved search that looked for songs with one of the user's own labels, which was deleted",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A tag this search used was deleted, so it finds songs without it."
+          }
+        }
+      }
+    },
+    "saved_search_name": {
+      "comment": "Label of the field for the name of a saved search",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
+    "saved_search_nothing_left": {
+      "comment": "Shown instead of results on a saved search whose only filter was one of the user's own labels, which was deleted",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tag this search looked for was deleted. Search for something else above, or delete this saved search."
+          }
+        }
+      }
+    },
+    "saved_search_recently_played": {
+      "comment": "Name of the saved search every user starts with, which lists the songs they played last",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently played"
+          }
+        }
+      }
+    },
+    "saved_search_rename_title": {
+      "comment": "Title of the dialog that renames a saved search",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename saved search"
+          }
+        }
+      }
+    },
+    "saved_search_save_as_new": {
+      "comment": "Button that saves the changed filters as another saved search, leaving the open one as it was",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save as new"
+          }
+        }
+      }
+    },
+    "saved_search_update": {
+      "comment": "Button that saves the changed filters to the saved search that is open",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update"
+          }
+        }
+      }
+    },
+    "saved_searches_about": {
+      "comment": "Menu item that explains what saved searches are",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About saved searches"
+          }
+        }
+      }
+    },
+    "saved_searches_explanation": {
+      "comment": "Explains what saved searches are and how to make one, in a dialog shown the first time one is opened. Save search is a button in the app, translated as search_save",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A saved search finds its songs again each time you open it. To make your own, search for songs and tap Save search."
+          }
+        }
+      }
+    },
+    "saved_searches_title": {
+      "comment": "Title of the dialog that explains what saved searches are",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved searches"
+          }
+        }
+      }
+    },
+    "search_opened_songs": {
+      "comment": "What a saved search finds: songs the user opened lately. Shown on its own or in a list like oasis · Opened songs · Chords",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened songs"
+          }
+        }
+      }
+    },
+    "search_played_songs": {
+      "comment": "What a saved search finds: songs the user played lately. Shown on its own or in a list like oasis · Played songs · Chords",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Played songs"
+          }
+        }
+      }
+    },
     "search_result_type_count": {
       "comment": "Badge on a search result: a kind of tab (e.g. Chords) and how many versions of that kind the song has",
       "extractionState": "manual",
@@ -8559,6 +10551,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ %2$lld"
+          }
+        }
+      }
+    },
+    "search_save": {
+      "comment": "Button on the search results that saves the search, so it can be opened again from the Playlists page",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save search"
+          }
+        }
+      }
+    },
+    "search_save_title": {
+      "comment": "Title of the dialog that asks what to call a search that is being saved",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save search"
+          }
+        }
+      }
+    },
+    "search_suggestions_below": {
+      "comment": "Read by screen readers when the search field is open and suggestions are listed under it",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggestions below"
+          }
+        }
+      }
+    },
+    "search_text_artist": {
+      "comment": "Button above the keyboard while searching: the next words must be in the artist's name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artist"
+          }
+        }
+      }
+    },
+    "search_text_leave_out": {
+      "comment": "Button above the keyboard while searching: songs with the next word are left out of the results",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave out"
+          }
+        }
+      }
+    },
+    "search_text_lyrics": {
+      "comment": "Button above the keyboard while searching: the next words must be in the song's lyrics",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics"
+          }
+        }
+      }
+    },
+    "search_text_phrase": {
+      "comment": "Button above the keyboard while searching: types quotation marks, for words that must be next to each other",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact phrase"
+          }
+        }
+      }
+    },
+    "search_text_song": {
+      "comment": "Button above the keyboard while searching: the next words must be in the song's title, not the artist's name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
           }
         }
       }
@@ -8647,18 +10735,6 @@
         }
       }
     },
-    "select_playlist_dialog_no_selection": {
-      "comment": "The playlist text shown when there's no playlist selected in the Add To Playlist dialog. This can happen when no playlists have been created yet.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select a playlist…"
-          }
-        }
-      }
-    },
     "share_tab_dialog_title": {
       "comment": "Title of the dialog for sharing a private tab with specific people",
       "extractionState": "manual",
@@ -8691,6 +10767,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save a copy"
+          }
+        }
+      }
+    },
+    "shared_playlist_details_failed": {
+      "comment": "Shown in a shared playlist when its songs couldn't be downloaded, which is needed to sort or filter them the way the user chose; a Try again button is next to it",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't download these songs to sort and filter them. Check your internet connection and try again."
           }
         }
       }
@@ -8827,14 +10915,98 @@
         }
       }
     },
+    "shortcut_autoscroll_faster": {
+      "comment": "Keyboard shortcut list entry: make autoscroll faster",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faster autoscroll"
+          }
+        }
+      }
+    },
+    "shortcut_autoscroll_slower": {
+      "comment": "Keyboard shortcut list entry: make autoscroll slower",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slower autoscroll"
+          }
+        }
+      }
+    },
+    "shortcut_back": {
+      "comment": "Keyboard shortcut list entry: close what's open, or go back a screen",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close or go back"
+          }
+        }
+      }
+    },
+    "shortcut_favorite": {
+      "comment": "Keyboard shortcut list entry: add the tab to Favorites, or remove it if it's there",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add or remove favorite"
+          }
+        }
+      }
+    },
+    "shortcut_group_editor": {
+      "comment": "Heading in the keyboard shortcuts list above the shortcuts that work while writing a tab",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab editor"
+          }
+        }
+      }
+    },
+    "shortcut_group_selection": {
+      "comment": "Heading in the keyboard shortcuts list above the shortcuts that work while songs are selected in a list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected songs"
+          }
+        }
+      }
+    },
     "shortcut_group_tab": {
-      "comment": "Heading in Android's keyboard shortcuts list (Meta+/) above the shortcuts that work while a tab is open",
+      "comment": "Heading in Android's keyboard shortcuts list (Ctrl+/) above the shortcuts that work while a tab is open",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Tab"
+          }
+        }
+      }
+    },
+    "shortcut_list": {
+      "comment": "Keyboard shortcut list entry, for the shortcut that opens the list itself, and the row in the app's menu that opens it while a keyboard is connected",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard shortcuts"
           }
         }
       }
@@ -8863,6 +11035,30 @@
         }
       }
     },
+    "shortcut_remove_selected": {
+      "comment": "Keyboard shortcut list entry: remove the selected songs from the list, after asking",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "shortcut_select_all": {
+      "comment": "Keyboard shortcut list entry: select every song in the list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select all"
+          }
+        }
+      }
+    },
     "shortcut_text_bigger": {
       "comment": "Keyboard shortcut list entry: make the tab's text bigger",
       "extractionState": "manual",
@@ -8871,6 +11067,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bigger text"
+          }
+        }
+      }
+    },
+    "shortcut_text_reset": {
+      "comment": "Keyboard shortcut list entry: put the tab's text back to its normal size",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal text size"
           }
         }
       }
@@ -8919,6 +11127,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transpose up"
+          }
+        }
+      }
+    },
+    "sign_in_prompt_note": {
+      "comment": "In the popup that opens after saving a note on a tab signed out, under the heading Accounts are free and above the ways to sign in",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your note is saved on this device. Sign in to have it on your other devices too. The notes you wrote here are added to your account."
+          }
+        }
+      }
+    },
+    "sign_in_prompt_rate": {
+      "comment": "In the popup shown when someone signed out taps a star to rate a tab, under the heading Accounts are free and above the ways to sign in. The rating is saved once they've signed in",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to rate this tab."
           }
         }
       }
@@ -9116,7 +11348,7 @@
       }
     },
     "simplify_plus_needed": {
-      "comment": "Shown in the simplify chords sheet to someone without Tabs Lite Pro",
+      "comment": "Shown in a popup when someone without Tabs Lite Pro tries to customize which chords are simplified",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -9223,14 +11455,14 @@
         }
       }
     },
-    "smart_scroll_sign_in": {
-      "comment": "Button under the Smart Scroll setting in Advanced settings, shown when signed out since Smart Scroll needs an account; opens the account screen",
+    "smart_scroll_sign_in_prompt": {
+      "comment": "In the popup shown when someone signed out turns on Smart Scroll, under the heading Accounts are free and above the ways to sign in. Smart Scroll is the name of a feature",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in to use Smart Scroll"
+            "value": "Create a free account to use Smart Scroll."
           }
         }
       }
@@ -9247,6 +11479,42 @@
         }
       }
     },
+    "song_last_played": {
+      "comment": "Under a favorite song, when they are sorted by when they were last played. %1$@ is how long ago, like 3 months ago",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last played %1$@"
+          }
+        }
+      }
+    },
+    "song_no_plays": {
+      "comment": "Under a favorite song, in place of when it was last played or how many times, if the app has no record of it being played. The user may have played it before the app kept a record, so it doesn't say never.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recorded plays"
+          }
+        }
+      }
+    },
+    "song_no_plays_added": {
+      "comment": "Under a favorite song, in place of when it was last played, if the app has no record of it being played. %1$@ is how long ago the song was added to the favorites, like 3 months ago",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recorded plays · Added %1$@"
+          }
+        }
+      }
+    },
     "song_not_selected": {
       "comment": "Screen reader label of the empty circle in front of a song that isn't picked, while other songs in the playlist are picked",
       "extractionState": "manual",
@@ -9255,6 +11523,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not selected"
+          }
+        }
+      }
+    },
+    "song_opened_at": {
+      "comment": "Under a song in the list of recently opened songs. %1$@ is how long ago or a date, like 2 hours ago or Dec 3",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened %1$@"
+          }
+        }
+      }
+    },
+    "song_played_at": {
+      "comment": "Under a song in the list of recently played songs. %1$@ is how long ago or a date, like 2 hours ago or Dec 3",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Played %1$@"
+          }
+        }
+      }
+    },
+    "song_playlists_some": {
+      "comment": "Screen reader state of a playlist that has only some of the songs the user picked",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some of these songs"
           }
         }
       }
@@ -9279,6 +11583,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clear selection"
+          }
+        }
+      }
+    },
+    "song_tags_description": {
+      "comment": "Read by screen readers for the labels the user put on a song (NOT guitar tabs). %1$@ is their names, with commas between them",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags: %1$@"
+          }
+        }
+      }
+    },
+    "song_times_played": {
+      "comment": "Under a favorite song, when they are sorted by how often they were played. The app keeps a record of the past 365 days.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Played %lld time in the past year"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Played %lld times in the past year"
+                }
+              }
+            }
           }
         }
       }
@@ -9369,6 +11709,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Date Modified"
+          }
+        }
+      }
+    },
+    "sort_by_most_played": {
+      "comment": "Used to pick what order to show the user's favorite songs in - the ones they played the most times first",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most Played"
+          }
+        }
+      }
+    },
+    "sort_by_newly_added": {
+      "comment": "Used to pick what order to show songs on the Popular page in - the songs that were last added to Tabs Lite by its users first",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newly Added"
+          }
+        }
+      }
+    },
+    "sort_by_not_played_recently": {
+      "comment": "Used to pick what order to show the user's favorite songs in - the ones they last played longest ago first",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Played Recently"
+          }
+        }
+      }
+    },
+    "sort_by_playlist_order": {
+      "comment": "Used to pick what order to show a playlist's songs in - the order the user put them in, which is the default",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist Order"
           }
         }
       }
@@ -9662,7 +12050,7 @@
       }
     },
     "sponsor_notice_message_account": {
-      "comment": "Body of that dialog when someone gave Pro to only this user. %1$@ is the name of the person who gave it, %2$@ is a date",
+      "comment": "Body of the dialog shown when someone gave Pro to only this user. %1$@ is the name of the person who gave it, %2$@ is a date",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -9693,6 +12081,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "This is a Pro feature"
+          }
+        }
+      }
+    },
+    "sponsor_notice_title_account": {
+      "comment": "Title of the dialog shown when the app opens, the first time after someone gave Tabs Lite Pro to only this user",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have Tabs Lite Pro"
+          }
+        }
+      }
+    },
+    "sponsor_notice_whats_included": {
+      "comment": "Button that lists what Tabs Lite Pro adds, in the dialog that says someone gave this user Pro and on the account screen of a user who has it",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's included"
           }
         }
       }
@@ -9866,13 +12278,37 @@
       }
     },
     "tab_add_note": {
-      "comment": "Menu item on the tab screen that opens a dialog to write a private note on the tab",
+      "comment": "Read by screen readers for the small Note button above a tab, which opens a box to write a private note on the tab",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Add note"
+          }
+        }
+      }
+    },
+    "tab_add_note_chip": {
+      "comment": "Small button after a note icon, above a tab, that adds a private note to it. As short as possible.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note"
+          }
+        }
+      }
+    },
+    "tab_as_written": {
+      "comment": "A row in the menu of easier keys: the tab as its author wrote it, not transposed",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As written"
           }
         }
       }
@@ -9911,6 +12347,90 @@
         }
       }
     },
+    "tab_capo_for_key": {
+      "comment": "Which fret a capo goes on to make a transposed tab sound in its original key. %1$lld is the fret, %2$@ the original key, like Bb. Keep it short.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capo %1$lld for %2$@"
+          }
+        }
+      }
+    },
+    "tab_capo_for_original_key": {
+      "comment": "Which fret a capo goes on to make a transposed tab sound in its original key, for a tab whose key isn't known. Keep it short.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capo %lld for original key"
+          }
+        }
+      }
+    },
+    "tab_choose_key": {
+      "comment": "Accessibility description of what tapping a tab's key does: opens a menu of easier keys",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a key"
+          }
+        }
+      }
+    },
+    "tab_columns": {
+      "comment": "Label in the Text and layout sheet, beside buttons to pick how many columns songs are shown in",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Columns"
+          }
+        }
+      }
+    },
+    "tab_columns_auto": {
+      "comment": "Button that lets the app pick how many columns to show a song in. It's beside buttons that say 1, 2 and 3, so keep it short",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        }
+      }
+    },
+    "tab_columns_description": {
+      "comment": "Under the Columns label, when some of the buttons beside it are greyed out because the screen is too narrow for that many columns",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More columns fit on a wider screen"
+          }
+        }
+      }
+    },
+    "tab_compact_spacing": {
+      "comment": "Switch in the TV's settings. When checked, there's less space between a song's lines and sections, to fit more on the screen",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compact spacing"
+          }
+        }
+      }
+    },
     "tab_difficulty": {
       "extractionState": "manual",
       "localizations": {
@@ -9928,8 +12448,32 @@
         }
       }
     },
+    "tab_easier_key": {
+      "comment": "Under a tab's title, after its key: the key it's easiest to play in (like G), or how many half steps to transpose it by (like -3). Tapping it opens a menu of easier keys. Keep it short.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Easier: %@"
+          }
+        }
+      }
+    },
+    "tab_easier_keys": {
+      "comment": "Row in the TV's settings panel that shows the keys a tab is easier to play in",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Easier keys"
+          }
+        }
+      }
+    },
     "tab_edit_note": {
-      "comment": "Menu item on the tab screen that opens a dialog to change the user's private note on the tab, and accessibility text for the note shown on the tab",
+      "comment": "Accessibility description of what a tap on the user's private note above a tab does: opens a box to change it",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -9948,6 +12492,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Favorite"
+          }
+        }
+      }
+    },
+    "tab_fit_text": {
+      "comment": "Switch in the Text and layout sheet. When checked, the text of each song is sized so the whole song fits on the screen without scrolling",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fit song on page"
+          }
+        }
+      }
+    },
+    "tab_fit_text_description": {
+      "comment": "Shown below the switch Fit song on page. Zooming means pinching the song to change its text size",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sizes each song to show all of it. Zooming turns this off."
           }
         }
       }
@@ -10137,6 +12705,78 @@
         }
       }
     },
+    "tab_key_all_easy": {
+      "comment": "In the menu of easier keys, under a key whose chords all have an easy open shape on a guitar",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All easy chords"
+          }
+        }
+      }
+    },
+    "tab_key_as_written": {
+      "comment": "A row in the menu of easier keys: the key the tab is written in, like Bb",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key of %@, as written"
+          }
+        }
+      }
+    },
+    "tab_key_harder_chords": {
+      "comment": "In the menu of easier keys, under a key's chords: the ones without an easy open shape on a guitar, like Bb, F",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Harder: %@"
+          }
+        }
+      }
+    },
+    "tab_key_transposed": {
+      "comment": "A row in the menu of easier keys. %1$@ is the key, like G, and %2$@ how many half steps it transposes the tab by, like +2 or -3",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key of %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "tab_no_capo_for_original_key": {
+      "comment": "A tab written for a capo, transposed so that it sounds in its original key without one. Keep it short.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No capo for original key"
+          }
+        }
+      }
+    },
+    "tab_no_easier_key": {
+      "comment": "In the menu that opens from a tab's key, when no other key has chords that are clearly easier to play on a guitar",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other key is clearly easier on guitar"
+          }
+        }
+      }
+    },
     "tab_not_rated": {
       "comment": "What a screen reader says for the stars of a tab nobody has rated",
       "extractionState": "manual",
@@ -10174,7 +12814,7 @@
       }
     },
     "tab_note_loading": {
-      "comment": "Menu item on the tab screen, greyed out, shown while the user's private note on the tab is loading",
+      "comment": "Shown greyed out on the tab screen while the user's private note on the tab is loading (iOS)",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -10185,20 +12825,44 @@
         }
       }
     },
-    "tab_note_reload": {
-      "comment": "Menu item on the tab screen, shown when the user's private note on the tab couldn't be loaded, that tries loading it again",
+    "tab_note_on_device": {
+      "comment": "Heading above a note on a tab that was written signed out and couldn't be added to the account's note yet",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Load your note again"
+            "value": "Note on this device"
+          }
+        }
+      }
+    },
+    "tab_note_on_device_description": {
+      "comment": "Under the heading Note on this device, why the note isn't in the account's note: there was no connection, or the two notes together are longer than a note can be",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not in your account yet: there was no connection, or the two notes are too long to combine."
+          }
+        }
+      }
+    },
+    "tab_note_save_on_device": {
+      "comment": "Button in the popup that asks to sign in after saving a note on a tab signed out: keeps this note and later ones on this device, without asking again",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save only on this device"
           }
         }
       }
     },
     "tab_note_title": {
-      "comment": "Title of the dialog where the user writes a private note on a tab, and the label above that note on the tab screen",
+      "comment": "Label of the box where the user writes a private note on a tab, and what screen readers call the icon beside that note on the tab screen",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -10545,20 +13209,32 @@
         }
       }
     },
-    "tab_sign_in_to_add_note": {
-      "comment": "Menu item on the tab screen, shown when signed out, that opens the account screen so the user can sign in and write a note on the tab",
+    "tab_show_all_keys": {
+      "comment": "Last row in the menu of easier keys that opens from a tab's key: adds every other key to the menu",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in to add a note"
+            "value": "Show all keys"
+          }
+        }
+      }
+    },
+    "tab_show_fewer_keys": {
+      "comment": "Replaces Show all keys once every key is in the menu: goes back to only the easier keys",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show fewer keys"
           }
         }
       }
     },
     "tab_sign_in_to_rate": {
-      "comment": "Button on the tab screen, shown when signed out, that opens the account screen so the user can sign in and rate the tab",
+      "comment": "Button on an Apple TV's tab screen, shown when signed out, that opens the account screen so the user can sign in and rate the tab",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -10577,6 +13253,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Simplify"
+          }
+        }
+      }
+    },
+    "tab_spacing": {
+      "comment": "Label in the Text and layout sheet, beside buttons to pick how much space there is between a song's lines and sections: Normal or Compact",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spacing"
+          }
+        }
+      }
+    },
+    "tab_spacing_compact": {
+      "comment": "Button for less space between a song's lines and sections, to fit more on the screen. It's beside a button that says Normal, so keep it short",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compact"
+          }
+        }
+      }
+    },
+    "tab_spacing_normal": {
+      "comment": "Button for the usual space between a song's lines and sections. It's beside a button that says Compact, so keep it short",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
+          }
+        }
+      }
+    },
+    "tab_text_and_layout": {
+      "comment": "Menu item on the tab screen, and the title of the sheet it opens, with how the tab's text is shown: columns, fitting it to the page, and font",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text and layout"
           }
         }
       }
@@ -10610,6 +13334,18 @@
         }
       }
     },
+    "tab_too_long_to_fit": {
+      "comment": "Shown below the switch Fit song on page while it's checked, when the whole song doesn't fit on the screen even with the smallest text",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This song is too long to fit on the page"
+          }
+        }
+      }
+    },
     "tab_transpose": {
       "extractionState": "manual",
       "localizations": {
@@ -10623,6 +13359,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Trasposizione: %lld"
+          }
+        }
+      }
+    },
+    "tab_transpose_by": {
+      "comment": "A row in the menu of easier keys for a tab that doesn't say its key: how many half steps it transposes by, like +2 or -3",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transpose %@"
           }
         }
       }
@@ -10801,7 +13549,7 @@
       }
     },
     "tab_use_monospace": {
-      "comment": "Switch menu item on the tab screen. When checked, the tab is shown in a monospace font instead of the modern font",
+      "comment": "Switch in the tab screen's Text and layout sheet, and in the TV's settings. When checked, the tab is shown in a monospace font instead of the modern font",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -10847,6 +13595,138 @@
         }
       }
     },
+    "tab_view_mode_all_tabs": {
+      "comment": "Under the title of the view mode sheet: the choice is for every tab, not only this one",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used for every tab"
+          }
+        }
+      }
+    },
+    "tab_view_mode_chord_map": {
+      "comment": "View mode that lists each section of the song (verse, chorus) with the chords it's played with",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chord map"
+          }
+        }
+      }
+    },
+    "tab_view_mode_chord_map_description": {
+      "comment": "Describes the Chord map view mode",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just each section's chords, for when you know the words"
+          }
+        }
+      }
+    },
+    "tab_view_mode_chord_map_unavailable": {
+      "comment": "Under the Chord map view mode, which can't be picked for a tab without chords",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This tab has no chords"
+          }
+        }
+      }
+    },
+    "tab_view_mode_default": {
+      "comment": "View mode that shows the whole tab. Also the item in the tab screen's menu that opens the picker of view modes, while this one is picked",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chords and lyrics"
+          }
+        }
+      }
+    },
+    "tab_view_mode_default_description": {
+      "comment": "Describes the Chords and lyrics view mode",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The whole tab, with any tablature"
+          }
+        }
+      }
+    },
+    "tab_view_mode_item": {
+      "comment": "Item in the tab screen's menu that opens a picker of how much of the tab is shown (iOS). The placeholder is the choice now: Chords and lyrics, Lyrics only or Chord map",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View mode: %1$@"
+          }
+        }
+      }
+    },
+    "tab_view_mode_lyrics_only": {
+      "comment": "View mode that hides the tab's chords and tablature",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics only"
+          }
+        }
+      }
+    },
+    "tab_view_mode_lyrics_only_description": {
+      "comment": "Describes the Lyrics only view mode",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without chords and tablature, for singing"
+          }
+        }
+      }
+    },
+    "tab_view_mode_lyrics_only_unavailable": {
+      "comment": "Under the Lyrics only view mode, which can't be picked for a tab that is only chords or tablature",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This tab has no lyrics"
+          }
+        }
+      }
+    },
+    "tab_view_mode_title": {
+      "comment": "Title of the sheet where the user picks how much of the tab is shown",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View mode"
+          }
+        }
+      }
+    },
     "tab_votes": {
       "comment": "How many people rated a tab, used in tab_rating_description",
       "extractionState": "manual",
@@ -10879,6 +13759,246 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your rating:"
+          }
+        }
+      }
+    },
+    "tag_color_blue": {
+      "comment": "A color to choose for one of the user's labels for songs, read by screen readers",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blue"
+          }
+        }
+      }
+    },
+    "tag_color_brown": {
+      "comment": "A color to choose for one of the user's labels for songs, read by screen readers",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brown"
+          }
+        }
+      }
+    },
+    "tag_color_custom": {
+      "comment": "Read by screen readers for a label's color that isn't one of the ones to choose from",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other color"
+          }
+        }
+      }
+    },
+    "tag_color_gray": {
+      "comment": "A color to choose for one of the user's labels for songs, read by screen readers",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gray"
+          }
+        }
+      }
+    },
+    "tag_color_green": {
+      "comment": "A color to choose for one of the user's labels for songs, read by screen readers",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Green"
+          }
+        }
+      }
+    },
+    "tag_color_orange": {
+      "comment": "A color to choose for one of the user's labels for songs, read by screen readers",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orange"
+          }
+        }
+      }
+    },
+    "tag_color_pink": {
+      "comment": "A color to choose for one of the user's labels for songs, read by screen readers",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pink"
+          }
+        }
+      }
+    },
+    "tag_color_purple": {
+      "comment": "A color to choose for one of the user's labels for songs, read by screen readers",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purple"
+          }
+        }
+      }
+    },
+    "tag_color_red": {
+      "comment": "A color to choose for one of the user's labels for songs, read by screen readers",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Red"
+          }
+        }
+      }
+    },
+    "tag_color_teal": {
+      "comment": "A color to choose for one of the user's labels for songs, read by screen readers",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teal"
+          }
+        }
+      }
+    },
+    "tag_color_yellow": {
+      "comment": "A color to choose for one of the user's labels for songs, read by screen readers",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yellow"
+          }
+        }
+      }
+    },
+    "tag_combine_message": {
+      "comment": "Shown when the user gives one of their labels for songs (NOT guitar tabs) a name another one already has. %1$@ is that name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You already have a tag called \"%1$@\". Combine them into one tag? It will be on the songs of both."
+          }
+        }
+      }
+    },
+    "tag_delete_confirm_message": {
+      "comment": "Text of the dialog that asks whether to delete one of the user's labels for songs (NOT a guitar tab)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tag is removed from all your songs. The songs stay."
+          }
+        }
+      }
+    },
+    "tag_delete_confirm_title": {
+      "comment": "Title of the dialog that asks whether to delete one of the user's labels for songs. %1$@ is its name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete %1$@?"
+          }
+        }
+      }
+    },
+    "tag_on_some_songs": {
+      "comment": "Read by screen readers for one of the user's labels for songs (NOT guitar tabs), while several songs are picked and only some of them have it",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On some of the songs"
+          }
+        }
+      }
+    },
+    "tag_song_count": {
+      "comment": "How many songs have one of the user's labels",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld song"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld songs"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tags_about": {
+      "comment": "Shown in the list of the user's own labels for songs (NOT guitar tabs) while there are none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags are your own labels for songs, like Campfire or Easy. You can filter Favorites and search by them."
+          }
+        }
+      }
+    },
+    "tags_create_hint": {
+      "comment": "Shown when none of the user's labels for songs (NOT guitar tabs) has the name they typed, %1$@, in it. The + is a button in the field above",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap + to make a tag called \"%1$@\"."
+          }
+        }
+      }
+    },
+    "tags_find_or_create": {
+      "comment": "Label of the field in the list of the user's own labels for songs (NOT guitar tabs), which finds one by its name or names a new one",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find or create a tag"
           }
         }
       }
@@ -10967,6 +14087,18 @@
         }
       }
     },
+    "time_just_now": {
+      "comment": "When a draft was last edited, if that was less than a minute ago. Later it says e.g. 5 minutes ago",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just now"
+          }
+        }
+      }
+    },
     "title_add_chord": {
       "comment": "Title of the dialog in the visual tab editor for choosing a chord to add",
       "extractionState": "manual",
@@ -10980,13 +14112,13 @@
       }
     },
     "title_add_to_playlist_dialog": {
-      "comment": "The title of the Add To Playlist dialog",
+      "comment": "Title of the list of the user's playlists with a check mark at each that has the song (or the picked songs), where they add it to playlists and remove it; also the menu item and button that open it",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add to playlist"
+            "value": "Playlists"
           }
         },
         "it": {
@@ -11075,6 +14207,18 @@
         }
       }
     },
+    "title_drafts": {
+      "comment": "Title of the screen listing the user's drafts: the tabs, versions and fixes they started writing and saved without submitting",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drafts"
+          }
+        }
+      }
+    },
     "title_edit_tab_choice": {
       "comment": "Title of the dialog, opened from Edit tab on the user's own tab that isn't approved, where they pick between changing it and adding a new version of the song",
       "extractionState": "manual",
@@ -11083,6 +14227,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit this tab"
+          }
+        }
+      }
+    },
+    "title_edit_tag": {
+      "comment": "Title of the dialog that changes the name and color of one of the user's labels for songs (NOT a guitar tab)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit tag"
+          }
+        }
+      }
+    },
+    "title_export_playlist": {
+      "comment": "Title of the dialog for exporting the songs of a playlist to files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export songs"
+          }
+        }
+      }
+    },
+    "title_export_tab": {
+      "comment": "Title of the dialog for exporting the tab to a file (PDF, ChordPro, Ultimate Guitar, plain text)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export this tab"
           }
         }
       }
@@ -11141,26 +14321,14 @@
         }
       }
     },
-    "title_import_as": {
-      "comment": "Title of the dialog shown after the user picked a file to import, where they choose between suggesting it as a fix to this tab and adding it as a new version of the song",
+    "title_import_folder": {
+      "comment": "Title of the dialog about importing a folder of tab files",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import this file as"
-          }
-        }
-      }
-    },
-    "title_import_export": {
-      "comment": "Title of the dialog for exporting the tab to a file (PDF, ChordPro, Ultimate Guitar, plain text) or importing a tab from a file",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import or export this tab"
+            "value": "Import a folder"
           }
         }
       }
@@ -11197,6 +14365,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "New song"
+          }
+        }
+      }
+    },
+    "title_new_tag": {
+      "comment": "Title of the dialog that asks for the color of a new label for songs (NOT a guitar tab), and the accessibility description of the plus button that opens it",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New tag"
           }
         }
       }
@@ -11381,6 +14561,18 @@
         }
       }
     },
+    "title_tags": {
+      "comment": "The user's own labels for songs, like Campfire or Easy (NOT guitar tabs, which are called Tabs): title of the list of them, and the buttons that open it or filter songs by them",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags"
+          }
+        }
+      }
+    },
     "tuner_a11y_in_tune": {
       "comment": "Screen reader announcement. %1$@ is the note",
       "extractionState": "manual",
@@ -11449,6 +14641,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit tuning"
+          }
+        }
+      }
+    },
+    "tuner_action_favorite": {
+      "comment": "Screen reader label of the star beside a tuning in the tuner's list of tunings, which is on or off: the tunings with a star are offered on the tuner, to switch between quickly",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorite tuning"
           }
         }
       }
@@ -12631,7 +15835,7 @@
       }
     },
     "volume_keys_turn_off": {
-      "comment": "Button on the message shown the first time the volume buttons change the autoscroll speed: makes them change the volume again",
+      "comment": "Button on a message about a feature that was just used, which turns that feature off: the volume buttons changing the autoscroll speed, or page turner support",
       "extractionState": "manual",
       "localizations": {
         "en": {

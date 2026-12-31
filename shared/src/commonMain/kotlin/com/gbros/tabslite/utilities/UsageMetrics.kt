@@ -1,5 +1,6 @@
 package com.gbros.tabslite.utilities
 
+import com.gbros.tabslite.data.search.SearchDefinition
 import com.gbros.tabslite.audio.ChordFollowCalibrationResult
 import com.gbros.tabslite.audio.ChordFollowSessionMetrics
 import com.gbros.tabslite.audio.SeekPrecision
@@ -45,6 +46,22 @@ object UsageMetrics {
             /** The entry whose `value` is [value], or null if none is */
             fun fromValue(value: String?): TabSource? = entries.firstOrNull { it.value == value }
         }
+    }
+
+    /** An item of the tab screen's three-dot menu; one added to the menu needs an entry here, to be compared with the others */
+    enum class TabMenuItem(
+        /** The `item` attribute's value */
+        val value: String,
+    ) {
+        PLAYLISTS("playlists"),
+        VIEW_MODE("view_mode"),
+        USE_FLATS("use_flats"),
+        KEY_CALCULATOR("key_calculator"),
+        TEXT_AND_LAYOUT("text_and_layout"),
+        EXPORT("export"),
+        EDIT("edit"),
+        RELOAD("reload"),
+        FEEDBACK("feedback"),
     }
 
     /** [cached]: its content was already on the device, so it opened without a download */
@@ -102,6 +119,30 @@ object UsageMetrics {
         count("home.page.viewed", null, mapOf("page" to page))
     }
 
+    /** The user opened the filter of the list on page [page] ("favorites") */
+    fun songFilterOpened(page: String) {
+        count("song_filter.opened", null, mapOf("page" to page))
+    }
+
+    /** The user picked a value of [group] to filter the list on [page] by; which value is never sent */
+    fun songFilterPicked(page: String, group: String) {
+        count("song_filter.picked", null, mapOf("page" to page, "group" to group))
+    }
+
+    /** The user saved a search; only which kinds of filter it has is sent, never what it looks for or is called */
+    fun searchSaved(definition: SearchDefinition) {
+        count(
+            "saved_search.created",
+            null,
+            mapOf("text" to definition.query.isNotBlank().toString(), "tags" to definition.tagIds.isNotEmpty().toString(), "recent" to (definition.recent?.name?.lowercase() ?: "none")),
+        )
+    }
+
+    /** The user tapped a button that types search syntax, in the search bar ("search") or the filter of a list ("favorites") */
+    fun searchTextButtonUsed(place: String, button: String) {
+        count("search.text_button.used", null, mapOf("place" to place, "button" to button))
+    }
+
     /**
      * Recorded once per tab screen, when its first load finishes, so `count(tab.opened)` is the
      * number of tabs opened.
@@ -114,6 +155,11 @@ object UsageMetrics {
         )
     }
 
+    /** The user picked [item] in the tab screen's menu, whether or not they went on to use what it opens */
+    fun tabMenuItemPicked(item: TabMenuItem) {
+        count("tab.menu.picked", null, mapOf("item" to item.value))
+    }
+
     /** [from] is "home", "tab" (the add to playlist dialog) or "selection" (adding picked songs) */
     fun playlistCreated(from: String, hasDescription: Boolean) {
         count("playlist.created", null, mapOf("from" to from, "has_description" to hasDescription))
@@ -122,6 +168,19 @@ object UsageMetrics {
     /** [from] is "tab" (the tab screen) or "selection" (picked songs on the home screen) */
     fun playlistTabsAdded(from: String, tabCount: Int) {
         count("playlist.tabs_added", null, mapOf("from" to from, "tab_count" to tabCount.coerceAtMost(MAX_REPORTED_COUNT)))
+    }
+
+    /**
+     * The user changed the tags of [songCount] songs, from "tab" (the tab screen) or "selection" (picked songs): how many tags they
+     * [added] to them and [removed], and how many of those are new ([created]). What the tags are called is never sent.
+     */
+    fun tagsChanged(from: String, songCount: Int, added: Int, removed: Int, created: Int) {
+        count("tags.changed", null, mapOf("from" to from, "song_count" to songCount.coerceAtMost(MAX_REPORTED_COUNT), "added" to added, "removed" to removed, "created" to created))
+    }
+
+    /** The user did [action] ("rename", "color", "merge" or "delete") with one of their tags */
+    fun tagManaged(action: String) {
+        count("tags.managed", null, mapOf("action" to action))
     }
 
     /** The user added a tab to Favorites ([added]) or removed it */
@@ -441,7 +500,7 @@ object UsageMetrics {
     }
 
     /**
-     * Once per screen, however many pages it loads. [kind] is "title" (a search), "artist" (an
+     * Once per screen, however many pages it loads. [kind] is "title" (a search), "tag" or "recent" (on this device), "saved" (a saved search), "artist" (an
      * artist's songs) or "song_selection" (picking the song for a new tab).
      */
     fun searchScreenOpened(kind: String) {
@@ -536,6 +595,16 @@ object UsageMetrics {
         count("playlist.sync", null, outcomeAttributes(outcome))
     }
 
+    /** One run of syncing the searches the user saved finished */
+    fun savedSearchSyncFinished(outcome: Outcome) {
+        count("saved_search.sync", null, outcomeAttributes(outcome))
+    }
+
+    /** One run of syncing the user's tags finished */
+    fun tagSyncFinished(outcome: Outcome) {
+        count("tag.sync", null, outcomeAttributes(outcome))
+    }
+
     /**
      * [method] is "google", "apple", "email_link" or "tv_code" (a code shown on a TV, approved on
      * another device)
@@ -563,7 +632,7 @@ object UsageMetrics {
     /** Buying a sponsorship finished; [plan] is "once" or "yearly" */
     fun sponsorPurchaseFinished(plan: String, outcome: Outcome) = count("sponsor.purchase", null, outcomeAttributes(outcome) + ("plan" to plan))
 
-    /** [what] is "tab" or "playlists"; [format] e.g. "pdf", "txt" or "json" */
+    /** [what] is "tab", "playlist" (a playlist's tabs or songs) or "playlists" (a backup); [format] e.g. "pdf", "txt" or "json" */
     fun exportFinished(what: String, format: String, outcome: Outcome) {
         count(
             "export",
@@ -575,6 +644,11 @@ object UsageMetrics {
     /** An import of a playlist backup file finished */
     fun playlistImportFinished(outcome: Outcome) {
         count("playlist.import", null, outcomeAttributes(outcome))
+    }
+
+    /** An import of a folder of tab files ended, with [tabCount] tabs imported */
+    fun folderImportFinished(outcome: Outcome, tabCount: Int) {
+        count("folder.import", null, outcomeAttributes(outcome) + ("tab_count" to tabCount.coerceAtMost(MAX_REPORTED_COUNT)))
     }
 
     /** A phone started casting to a TV, or failed to; [kind] is how, e.g. "google_cast" or "tv_browser" */

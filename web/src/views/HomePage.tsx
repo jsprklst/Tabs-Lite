@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { isExpected } from '../model/errors';
 import { useEntryState } from '../router';
 import { reportError } from '../sentry';
 import { useAccount } from '../account/account';
 import { fetchTopSongs } from '../data/search';
-import { fetchTabs, type Tab } from '../data/tabs';
 import { FAVORITES_ID, insertEntries, removeEntries, updatePlaylist, type Playlist } from '../model/playlists';
 import { isPrivate } from '../model/sharing';
 import { updateLibrary, useLibrary } from '../store/library';
@@ -14,7 +12,9 @@ import { HomePlaceholder, Loading, SongResultsPlaceholder } from './components/P
 import { OpenLink } from './components/OpenLink';
 import { SearchBox } from './components/SearchBox';
 import { usePhone } from './components/usePhone';
+import { useTabsById, type KnownTabs } from './components/useTabsById';
 import type { SearchSong } from '../model/songSearch';
+import { useTagsByTab } from '../store/tags';
 import { SavedTabRow } from './components/SongList';
 import { resultKey, SongResults } from './components/SongResults';
 import { showSnackbar } from './components/Snackbar';
@@ -218,7 +218,7 @@ function usePopularSongs() {
     fetchTopSongs().then(
       (songs) => !cancelled && setPopular(songs.slice(0, POPULAR_SHOWN)),
       (e: unknown) => {
-        if (!isExpected(e, navigator.onLine)) reportError(e, 'home.popular');
+        reportError(e, 'home.popular');
         if (!cancelled) setPopular('error');
       },
     );
@@ -259,29 +259,15 @@ function useRecentFavorites() {
     () => [...library.favorites.entries].sort((a, b) => b.dateAdded - a.dateAdded).slice(0, RECENT_FAVORITES),
     [library.favorites],
   );
-  const [tabs, setTabs] = useEntryState<Map<string, Tab> | null>('recentFavorites', null);
-  /** Whether tabs that aren't saved on this device are still being downloaded */
-  const [loading, setLoading] = useState(true);
-  const idKey = recent.map((e) => e.tabId).join(',');
-
-  useEffect(() => {
-    let cancelled = false;
-    const show = (result: Map<string, Tab>) => void (!cancelled && setTabs(result));
-    setLoading(true);
-    fetchTabs(recent.map((e) => e.tabId), show)
-      .then(show, (e) => reportError(e, 'home.recent'))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [idKey]);
-
+  const kept = useEntryState<KnownTabs>('recentFavorites', null);
+  const { tabs, loading } = useTabsById(recent.map((e) => e.tabId), 'home.recent', kept);
   return { recent, tabs, loading };
 }
 
 /** Signed in: recent favorites and playlists instead of the feature tour. */
 function YourLibrary({ favorites: { recent, tabs, loading }, selection }: { favorites: ReturnType<typeof useRecentFavorites>; selection: SongSelection }) {
   const library = useLibrary();
+  const tagsByTab = useTagsByTab();
   return (
     <>
       {recent.length > 0 && (
@@ -292,7 +278,7 @@ function YourLibrary({ favorites: { recent, tabs, loading }, selection }: { favo
           </div>
           <ul class={`song-list entry-list${selection.enabled ? ' selectable' : ''}`}>
             {recent.map(({ tabId }) => (
-              <SavedTabRow key={tabId} tabId={tabId} tab={tabs?.get(tabId)} loading={loading} songKey={favoriteKey(tabId)} selection={selection} />
+              <SavedTabRow key={tabId} tabId={tabId} tab={tabs?.get(tabId)} loading={loading} songKey={favoriteKey(tabId)} selection={selection} tags={tagsByTab.get(tabId)} />
             ))}
           </ul>
         </section>

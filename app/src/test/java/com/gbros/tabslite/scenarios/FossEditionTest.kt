@@ -38,24 +38,33 @@ class FossEditionTest {
         assertEquals("https://tabslite.com/create", home.createTabOnWebUrl)
         assertTrue(home.sendsFeedbackByEmail)
         assertFalse(home.showLeaveReview)
+        assertEquals(0, home.draftCount)
     }
 
     @Test
-    fun theTabScreenHasNoRatingNotesImportOrEditingInPlace() = app.scenario {
+    fun theTabScreenHasNoRatingOrEditingInPlace() = app.scenario {
         val tab = backend.addTab("Wonderwall", "Oasis")
 
         val state = newTabScreen(tab.tabId).state.shown()
 
         assertTrue(state.loadingState is LoadingState.Success)
         assertFalse(state.showRating)
-        assertFalse(state.showNote)
-        assertFalse(state.showImport)
         assertFalse(state.sharesPrivateTab)
         assertFalse(state.canEditOwn)
         assertTrue(state.reportsProblemsByEmail)
         // Edit tab opens the website
         assertEquals("https://tabslite.com/create/tab?song=${tab.songId}&from=${tab.tabId}", state.newVersionOnWebUrl)
         assertEquals("https://tabslite.com/create/tab?song=${tab.songId}&fix=${tab.tabId}", state.suggestFixOnWebUrl)
+    }
+
+    @Test
+    fun smartScrollIsNotOfferedWithoutAccountsToSignInTo() = app.scenario {
+        val tab = backend.addTab("Creep", "Radiohead", content = "[tab]{ch:G} {ch:B} {ch:C} {ch:Cm}\nline[/tab]")
+
+        val state = newTabScreen(tab.tabId).state.shown()
+
+        assertEquals(4, state.chordSequence.events.size)
+        assertFalse(state.autoscroll.offersFollowChords)
     }
 
     @Test
@@ -161,7 +170,7 @@ class FullEditionTest {
     }
 
     @Test
-    fun theTabScreenHasRatingNotesImportAndEditing() = app.scenario {
+    fun theTabScreenHasRatingAndEditing() = app.scenario {
         val tab = backend.addTab("Wonderwall", "Oasis")
         signIn("alice")
 
@@ -169,8 +178,6 @@ class FullEditionTest {
 
         assertTrue(state.showRating)
         assertTrue(state.canRate)
-        assertTrue(state.showNote)
-        assertTrue(state.showImport)
         assertFalse(state.reportsProblemsByEmail)
         assertNull(state.newVersionOnWebUrl)
         assertNull(state.suggestFixOnWebUrl)

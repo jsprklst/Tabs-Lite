@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'preact/hooks';
 import { autoscrollSliderFor, DEFAULT_AUTOSCROLL_SPEED } from '../model/autoscroll';
 import { CHORD_NOTATIONS, type ChordNotation } from '../model/chord';
 import { INSTRUMENTS, type ChordInstrument, type StringInstrument } from '../model/chordInstruments';
 import { NO_CUSTOMIZATION, ORIGINAL_LEVEL, QUALITIES, type ChordCustomization, type ChordQuality } from '../model/chordSimplify';
 import { isObject } from '../model/parse';
+import { stored } from './stored';
 
 /** Settings remembered per tab, like the app does (#209). */
 export interface TabSettings {
@@ -41,6 +41,8 @@ export interface Preferences {
   chordTunings: Partial<Record<StringInstrument, string>>;
   theme: Theme;
   fontStyle: FontStyle;
+  /** Whether songs have less space between their lines and sections, to fit more on the screen. */
+  compactSpacing: boolean;
   pageTurnerMode: PageTurnerMode;
   /** Whether the chord diagrams are pinned above the tab in portrait. */
   pinChords: boolean;
@@ -57,11 +59,16 @@ export interface Preferences {
   /** Whether `chordCustomization` is on. It only applies with Tabs Lite Pro. */
   simplifyCustom: boolean;
   chordCustomization: ChordCustomization;
+  /** Whether to remember which tabs are opened and played */
+  keepPlayHistory: boolean;
 }
 
 export const DEFAULT_TAB_SETTINGS: TabSettings = { transpose: 0, autoscrollSpeed: DEFAULT_AUTOSCROLL_SPEED };
 /** The tab text size on phones; tablets show it bigger unless the tab has its own size (`defaultFontSize`). */
 export const DEFAULT_FONT_SIZE = 15;
+/** The smallest and largest text size a tab can be given, in px */
+export const MIN_FONT_SIZE = 10;
+export const MAX_FONT_SIZE = 28;
 const DEFAULT_PREFERENCES: Preferences = {
   useFlats: false,
   chordNotation: 'english',
@@ -69,6 +76,7 @@ const DEFAULT_PREFERENCES: Preferences = {
   chordTunings: {},
   theme: 'system',
   fontStyle: 'modern',
+  compactSpacing: false,
   pageTurnerMode: 'autoscroll',
   pinChords: false,
   pinChordsLandscape: true,
@@ -79,6 +87,7 @@ const DEFAULT_PREFERENCES: Preferences = {
   simplifyLevel: ORIGINAL_LEVEL,
   simplifyCustom: false,
   chordCustomization: NO_CUSTOMIZATION,
+  keepPlayHistory: true,
 };
 
 export function loadTabSettings(tabId: string): TabSettings {
@@ -87,10 +96,6 @@ export function loadTabSettings(tabId: string): TabSettings {
 
 export function saveTabSettings(tabId: string, settings: TabSettings): void {
   write(`tab:${tabId}`, settings);
-}
-
-export function loadPreferences(): Preferences {
-  return parsePreferences(read('preferences'));
 }
 
 /** A stored whole number from 1 up, or null for anything else */
@@ -117,6 +122,7 @@ export function parsePreferences(value: unknown): Preferences {
     chordTunings: isObject(stored.chordTunings) ? Object.fromEntries(Object.entries(stored.chordTunings).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {},
     theme: oneOf(THEMES, stored.theme, defaults.theme),
     fontStyle: oneOf(FONT_STYLES, stored.fontStyle, defaults.fontStyle),
+    compactSpacing: bool(stored.compactSpacing, defaults.compactSpacing),
     pageTurnerMode: oneOf(PAGE_TURNER_MODES, stored.pageTurnerMode, defaults.pageTurnerMode),
     pinChords: bool(stored.pinChords, defaults.pinChords),
     pinChordsLandscape: bool(stored.pinChordsLandscape, defaults.pinChordsLandscape),
@@ -127,6 +133,7 @@ export function parsePreferences(value: unknown): Preferences {
     simplifyLevel: typeof level === 'number' && Number.isInteger(level) && level >= 0 && level <= ORIGINAL_LEVEL ? level : defaults.simplifyLevel,
     simplifyCustom: bool(stored.simplifyCustom, defaults.simplifyCustom),
     chordCustomization: parseCustomization(stored.chordCustomization),
+    keepPlayHistory: bool(stored.keepPlayHistory, defaults.keepPlayHistory),
   };
 }
 
@@ -163,32 +170,20 @@ function oneOf<T>(allowed: readonly T[], value: unknown, fallback: T): T {
   return allowed.find((a) => a === value) ?? fallback;
 }
 
-export function savePreferences(preferences: Preferences): void {
-  write('preferences', preferences);
-  applyTheme(preferences);
-  preferenceListeners.forEach((l) => l(preferences));
-}
+const preferences = stored('tabslite:preferences', parsePreferences, () => DEFAULT_PREFERENCES);
 
-const preferenceListeners = new Set<(p: Preferences) => void>();
+export const {
+  /** The preferences now */
+  get: loadPreferences,
+  /** Calls a listener whenever the preferences change, here or in another tab. Returns an unsubscribe function. */
+  subscribe: subscribePreferences,
+} = preferences;
 
-/** Calls `listener` whenever preferences are saved. Returns an unsubscribe function. */
-export function subscribePreferences(listener: (p: Preferences) => void): () => void {
-  preferenceListeners.add(listener);
-  return () => preferenceListeners.delete(listener);
-}
-
-export function updatePreferences(change: Partial<Preferences>): Preferences {
-  const next = { ...loadPreferences(), ...change };
-  savePreferences(next);
-  return next;
-}
+/** Changes the preferences in `change`, keeping the others, and returns them all. */
+export const updatePreferences = (change: Partial<Preferences>): Preferences => preferences.update((current) => ({ ...current, ...change }));
 
 /** The preferences, kept up to date, and `updatePreferences` to change them. */
-export function usePreferences(): [Preferences, (change: Partial<Preferences>) => void] {
-  const [preferences, setPreferences] = useState(loadPreferences);
-  useEffect(() => subscribePreferences(setPreferences), []);
-  return [preferences, updatePreferences];
-}
+export const usePreferences = (): [Preferences, (change: Partial<Preferences>) => void] => [preferences.use(), updatePreferences];
 
 /** The page background (`--bg` in style.css) in each theme, which the browser's status bar matches */
 export const THEME_COLORS = { light: '#fffbff', dark: '#1e1b16' } as const;
@@ -199,12 +194,16 @@ export function applyTheme(preferences: Preferences = loadPreferences()): void {
   if (preferences.theme === 'system') delete root.dataset.theme;
   else root.dataset.theme = preferences.theme;
   root.dataset.font = preferences.fontStyle;
-  // index.html has one of these per system theme, and the browser picks by the system's: a chosen theme sets both
+  // index.html has one of these per system theme, and the browser picks by the system's: a chosen theme sets both.
+  // Read the attribute: Chrome before 93 and other old browsers have no `media` property on a meta element
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
-    const system = meta.media.includes('dark') ? 'dark' : 'light';
+    const system = meta.getAttribute('media')?.includes('dark') ? 'dark' : 'light';
     meta.content = THEME_COLORS[preferences.theme === 'system' ? system : preferences.theme];
   }
 }
+
+// before any page's listener, so the theme has changed by the time pages are drawn again
+preferences.subscribe(applyTheme);
 
 const PREFIX = 'tabslite:';
 

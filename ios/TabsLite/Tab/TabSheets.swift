@@ -9,10 +9,12 @@ struct TabHeader: View {
     let viewModel: any TabViewModeling
     let onArtist: () -> Void
     let onVersion: (Tab) -> Void
-    let onSignIn: () -> Void
+    let onDraft: (DraftSummary) -> Void
     let onEditNote: () -> Void
+    let onEditTags: () -> Void
     @State private var showingDetails = false
     @State private var showingVersions = false
+    @State private var showingKeys = false
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     /// An iPhone in landscape, which has room for very few lines
@@ -35,6 +37,12 @@ struct TabHeader: View {
             }
             if !isShort { summary }
             if showingDetails { details }
+            if !state.tagChecklist.onAll.isEmpty {
+                Button(action: onEditTags) { TagLabels(tags: state.tagChecklist.onAll).font(.footnote) }
+                    .buttonStyle(.plain)
+                    .hoverEffect()
+                    .accessibilityHint(L.s("action_edit_tags"))
+            }
             note
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,13 +65,47 @@ struct TabHeader: View {
     private var facts: some View {
         FlowLayout(spacing: 10) {
             if let type = tab.tabType { TabTypeLabel(type: type) }
-            if !tab.tonalityName.isEmpty { Text(L.s("tab_key", tab.tonalityName)) }
-            if tab.capo > 0 { Text(L.s("tab_capo", L.capo(tab.capo))) }
+            if let picker = KeyPickerState(state) {
+                key(picker)
+            } else {
+                if !tab.tonalityName.isEmpty { Text(L.s("tab_key", tab.tonalityName)) }
+                if tab.capo > 0 { Text(L.s("tab_capo", L.capo(tab.capo))) }
+            }
             if !hasUsualTuning { Text(L.s("tab_tuning", tab.tuning)) }
             if !tab.difficulty.isEmpty { Text(tab.difficultyLabel) }
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
+    }
+
+    /// The key and capo, which open the easier keys if there are any
+    @ViewBuilder private func key(_ picker: KeyPickerState) -> some View {
+        let summary = picker.summary
+        if picker.choices.isEmpty {
+            if !summary.isEmpty { Text(summary) }
+        } else {
+            Button { showingKeys = true } label: {
+                HStack(spacing: 4) {
+                    Text(summary).multilineTextAlignment(.leading)
+                    Image(systemName: "chevron.down").imageScale(.small).accessibilityHidden(true)
+                }
+                .foregroundStyle(.tint)
+                // easier to tap than the text is tall, without pushing the tab down
+                .contentShape(Rectangle().inset(by: -10))
+            }
+            .buttonStyle(.plain)
+            .hoverEffect()
+            .accessibilityHint(L.s("tab_choose_key"))
+            .accessibilityIdentifier("tab-key")
+            // a menu can't show the chords of each key
+            .popover(isPresented: $showingKeys) {
+                KeyList(picker: picker) { choice in
+                    showingKeys = false
+                    viewModel.onKeyChosen(steps: choice.transpose)
+                }
+            }
+            .onAppear { if LaunchArguments.current.sheet == .keys { showingKeys = true } }
+        }
     }
 
     /// Whether the tab says nothing about its tuning, or is in a guitar's standard one
@@ -90,7 +132,7 @@ struct TabHeader: View {
     }
 
     @ViewBuilder private var versionMenu: some View {
-        if state.versionGroups.reduce(0, { $0 + $1.versions.count }) > 1 {
+        if state.versionGroups.reduce(0, { $0 + $1.versions.count }) > 1 || !state.drafts.isEmpty {
             Button { showingVersions = true } label: {
                 Label(L.s("tab_version_abbreviation", String(tab.version)), systemImage: "square.stack")
             }
@@ -100,10 +142,20 @@ struct TabHeader: View {
             .accessibilityIdentifier("tab-versions")
             // a menu can't have sections that open and close
             .popover(isPresented: $showingVersions) {
-                VersionList(groups: state.versionGroups, currentId: tab.tabId) { version in
-                    showingVersions = false
-                    if version.tabId != tab.tabId { onVersion(version) }
-                }
+                VersionList(
+                    groups: state.versionGroups,
+                    currentId: tab.tabId,
+                    marks: state.versionMarks,
+                    onPick: { version in
+                        showingVersions = false
+                        if version.tabId != tab.tabId { onVersion(version) }
+                    },
+                    drafts: state.drafts,
+                    onDraft: { draft in
+                        showingVersions = false
+                        onDraft(draft)
+                    }
+                )
                 .onAppear { viewModel.onVersionsOpened() }
             }
             .onAppear { if LaunchArguments.current.sheet == .versions { showingVersions = true } }
@@ -131,9 +183,7 @@ struct TabHeader: View {
             if !tab.contributorUserName.isEmpty { Text(L.s("tab_author", tab.contributorUserName)).foregroundStyle(.secondary) }
             // private tabs aren't rated
             if state.showRating { ratingRow }
-            if !state.canEditNote {
-                Button(L.s("tab_sign_in_to_add_note"), action: onSignIn)
-            } else if state.myNote == nil && state.noteState != .loading && state.noteState != .failed {
+            if state.myNote == nil && state.noteState != .loading && state.noteState != .failed {
                 Button(action: onEditNote) { Label(L.s("tab_add_note"), systemImage: "note.text.badge.plus") }
             }
         }
@@ -141,22 +191,19 @@ struct TabHeader: View {
         .padding(.vertical, 4)
     }
 
-    @ViewBuilder private var ratingRow: some View {
-        if state.canRate {
-            HStack {
-                Text(L.s("tab_your_rating"))
-                RatingPicker(myRating: state.myRating) { viewModel.onRate(stars: $0) }
-            }
-        } else {
-            Button(L.s("tab_sign_in_to_rate"), action: onSignIn)
+    /// The user's stars; signed out, tapping one asks to sign in first
+    private var ratingRow: some View {
+        HStack {
+            Text(L.s("tab_your_rating"))
+            RatingPicker(myRating: state.myRating) { viewModel.onRate(stars: $0) }
         }
     }
 
     /// The user's own note, which is always shown since it's there to be seen while playing
     @ViewBuilder private var note: some View {
-        if state.canEditNote && state.noteState == .loading {
+        if state.noteState == .loading {
             Label(L.s("tab_note_loading"), systemImage: "note.text").font(.subheadline).foregroundStyle(.secondary)
-        } else if state.canEditNote && state.noteState == .failed {
+        } else if state.noteState == .failed {
             // not "no note": one may be there, which a new note would replace
             HStack {
                 Label(L.s("tab_note_load_failed"), systemImage: "exclamationmark.triangle").font(.subheadline)
@@ -178,6 +225,16 @@ struct TabHeader: View {
             .buttonStyle(.plain)
             .hoverEffect()
             .accessibilityHint(L.s("tab_edit_note"))
+        }
+        if let leftover = state.leftoverNote {
+            // signed in, but this one couldn't be added to the account's note; selectable, to copy it from
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L.s("tab_note_on_device")).font(.subheadline.bold())
+                Text(L.s("tab_note_on_device_description")).font(.footnote).foregroundStyle(.secondary)
+                Text(leftover).font(.subheadline).textSelection(.enabled)
+                Button(L.s("generic_action_delete"), role: .destructive) { viewModel.onDeleteLeftoverNote() }.font(.subheadline)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -238,6 +295,8 @@ struct SimplifyChordsSheet: View {
     let onGetPro: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var infoQuality: ChordQuality?
+    /// Whether an option was tapped without Pro (the key of what's said about it), or nil
+    @State private var proNeeded: String?
 
     var body: some View {
         NavigationStack {
@@ -258,10 +317,11 @@ struct SimplifyChordsSheet: View {
                     }
                 }
 
-                // anyone can open the options; without Pro they're disabled and show what the slider's level
-                // keeps, which is what applies, with a button to get Pro. An edition without Pro hides them.
+                // anyone can open the options; without Pro they show what the slider's level keeps, which is what
+                // applies, and changing one says it needs Pro. An edition without Pro hides them.
                 if simplify.showCustomize { customizeSection }
             }
+            .proNeededAlert($proNeeded, onGetPro: onGetPro)
             .navigationTitle(L.s("simplify_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -280,6 +340,11 @@ struct SimplifyChordsSheet: View {
         }
     }
 
+    /// Makes `change`, or without Pro says it's needed
+    private func ifPro(_ change: () -> Void) {
+        if simplify.isPlus { change() } else { proNeeded = "simplify_plus_needed" }
+    }
+
     /// Customizing what each level keeps (Pro)
     private var customizeSection: some View {
         Section {
@@ -287,7 +352,6 @@ struct SimplifyChordsSheet: View {
                 HStack { Text(L.s("simplify_customize")); ProBadge(isPlus: simplify.isPlus) }
             }
             if simplify.customize {
-                let customization = simplify.isPlus ? simplify.customization : ChordCustomization()
                 // the chord names stay enabled, so anyone can long-press one to read about it
                 ForEach(ChordQuality.allCases.filter { $0 != .major }, id: \.self) { quality in
                     HStack {
@@ -296,22 +360,14 @@ struct SimplifyChordsSheet: View {
                             .accessibilityAction(named: L.s("simplify_quality_info_action")) { infoQuality = quality }
                         Spacer()
                         Toggle("", isOn: Binding(
-                            get: { customization.keeps(quality, level: simplify.level) },
-                            set: { viewModel.onSimplifyQualityToggled(quality: quality, keep: $0) }
+                            get: { simplify.kept.contains(quality) },
+                            set: { keep in ifPro { viewModel.onSimplifyQualityToggled(quality: quality, keep: keep) } }
                         ))
                         .labelsHidden()
-                        .disabled(!simplify.isPlus)
                     }
                 }
-                Group {
-                    Toggle(isOn: Binding(get: { customization.keepBass ?? (simplify.level >= 3) }, set: { viewModel.onSimplifyKeepBassToggled(keep: $0) })) { Text(L.styled("simplify_keep_bass")) }
-                    Toggle(L.s("simplify_keep_repeats"), isOn: Binding(get: { customization.keepsRepeats(level: simplify.level) }, set: { viewModel.onSimplifyKeepRepeatsToggled(keep: $0) }))
-                }
-                .disabled(!simplify.isPlus)
-                if !simplify.isPlus {
-                    Text(L.s("simplify_plus_needed")).font(.subheadline)
-                    Button(L.s("plus_action_get"), action: onGetPro)
-                }
+                Toggle(isOn: Binding(get: { simplify.keepsBass }, set: { keep in ifPro { viewModel.onSimplifyKeepBassToggled(keep: keep) } })) { Text(L.styled("simplify_keep_bass")) }
+                Toggle(L.s("simplify_keep_repeats"), isOn: Binding(get: { simplify.keepsRepeats }, set: { keep in ifPro { viewModel.onSimplifyKeepRepeatsToggled(keep: keep) } }))
             }
         } footer: {
             if simplify.customize {

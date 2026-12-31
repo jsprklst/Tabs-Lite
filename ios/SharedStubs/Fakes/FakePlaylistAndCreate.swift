@@ -8,12 +8,16 @@ public final class FakePlaylistViewModel: PlaylistViewModeling {
     private var isUpdatingShare = false
     private var shareError: MessageKey?
     private var selectedEntryIds: Set<Int> = []
-    private var targetPlaylistId: Int?
+    /// The order the songs are shown in
+    private var sortBy = SortBy.playlistOrder
+    /// What the songs are filtered by, or nil while the filter is closed
+    private var filter: (text: String, picked: Set<FilterValue>)?
     private var userMessage: UserMessage?
     private var inviteLink: String?
     private var peopleLoaded = false
     private var removingUid: String?
     private var loaded: Bool
+    private var exported = PlaylistExportState()
 
     /// - Parameter loadDelay: how long the state stays empty before the playlist arrives, as the real ViewModel's
     ///   does: its state starts as an empty `PlaylistUiState` and the playlist comes from the database a moment
@@ -38,7 +42,13 @@ public final class FakePlaylistViewModel: PlaylistViewModeling {
         let playlist = store.playlist(playlistId)
         state.title = playlist?.title ?? ""
         state.description = playlist?.description ?? ""
-        state.songs = store.playlistTabs(playlistId)
+        let songs = store.playlistTabs(playlistId)
+        state.list = SongListUiState(
+            songs: FakeStore.sortSongs(songs, by: sortBy), sortBy: sortBy,
+            sortOptions: [.playlistOrder] + SortBy.forFavorites(keepsPlayHistory: false)
+        )
+        if let filter { state.list = store.filtered(state.list, of: playlistId, by: filter) }
+        state.canExport = !songs.isEmpty
         state.isPlus = store.hasPro
         if let syncId = playlist?.syncId, store.sharedSyncIds.contains(syncId) {
             state.shareLink = SharedPlaylist.link(shareId: syncId)
@@ -50,13 +60,40 @@ public final class FakePlaylistViewModel: PlaylistViewModeling {
         state.inviteLink = inviteLink
         state.people = peopleLoaded ? members : nil
         state.confirmingRemoval = RemovePersonUiState.asking(about: removingUid, among: state.people, inviteLink: inviteLink, isPro: store.hasPro)
-        let targets = store.playlists.filter { $0.playlistId != playlistId }
-        state.selection = SongSelectionUiState(selectedEntryIds: selectedEntryIds, playlists: targets, targetPlaylist: targets.first { $0.playlistId == targetPlaylistId } ?? targets.first)
-        state.selection.canAddToFavorites = state.songs.contains { selectedEntryIds.contains($0.entry.entryId) && !store.isFavorite($0.tab.tabId) }
-        state.selection.canRemove = !selectedEntryIds.isEmpty && selectedEntryIds.isSubset(of: state.songs.map(\.entry.entryId))
+        let picked = songs.filter { selectedEntryIds.contains($0.entry.entryId) }
+        state.selection = SongSelectionUiState(
+            selectedEntryIds: selectedEntryIds,
+            checklist: store.checklist(store.playlists.filter { $0.playlistId != playlistId }, tabIds: Set(picked.map(\.tab.tabId))),
+            tagChecklist: store.tagChecklist(tabIds: Set(picked.map(\.tab.tabId)))
+        )
+        state.tagsOfTabs = store.tagsOfTabs
+        state.selection.canAddToFavorites = songs.contains { selectedEntryIds.contains($0.entry.entryId) && !store.isFavorite($0.tab.tabId) }
+        state.selection.canRemove = !selectedEntryIds.isEmpty && selectedEntryIds.isSubset(of: songs.map(\.entry.entryId))
         state.userMessage = userMessage
+        state.songExport = exported
         return state
     }
+
+    public func sort(sortBy: SortBy) { self.sortBy = sortBy }
+    public func onShown() {}
+    public func openFilter() { if filter == nil { filter = ("", []) } }
+    public func closeFilter() { filter = nil }
+    public func setFilterText(text: String) { filter?.text = text }
+    public func toggleFilter(value: FilterValue) { filter?.picked.formSymmetricDifference([value]) }
+    public func clearFilter() { if filter != nil { filter = ("", []) } }
+    public func onFilterTextButtonUsed(button: SearchTextButton) {}
+
+    /// Exports nothing, but says it did
+    public func export(format: PlaylistExportFormat, destination: URL) {
+        let count = store.playlistTabs(playlistId).count
+        exported.stage = .finished
+        exported.playlistTitle = store.playlist(playlistId)?.title ?? ""
+        exported.songCount = count
+        exported.doneCount = count
+        exported.exportedCount = count
+    }
+    public func cancelExport() {}
+    public func onExportClosed() { exported = PlaylistExportState() }
 
     public func share(onShared: @escaping (_ link: String) -> Void) {
         // sharing needs Pro (`PlaylistSharing.share` refuses without it); the screen opens the Pro screen instead
@@ -109,20 +146,19 @@ public final class FakePlaylistViewModel: PlaylistViewModeling {
         if selectedEntryIds.contains(entryId) { selectedEntryIds.remove(entryId) } else { selectedEntryIds.insert(entryId) }
     }
     public func clearSongSelection() { selectedEntryIds = [] }
-    public func chooseSelectionTargetPlaylist(playlist: Playlist) { targetPlaylistId = playlist.playlistId }
-    public func createSelectionTargetPlaylist(title: String, description: String) {
-        targetPlaylistId = store.createPlaylist(title: title, description: description).playlistId
-    }
-    public func addSelectedSongsToPlaylist() {
-        guard let target = state.selection.targetPlaylist else { return }
-        for song in state.songs where selectedEntryIds.contains(song.entry.entryId) {
-            store.addEntry(playlistId: target.playlistId, tabId: song.tab.tabId, transpose: song.entry.transpose)
-        }
+    public func createPlaylistForSelectedSongs(title: String, description: String) { store.createPlaylist(title: title, description: description) }
+    public func changeSelectedSongsPlaylists(add: [Playlist], remove: [Playlist]) {
+        let songs = store.playlistTabs(playlistId).filter { selectedEntryIds.contains($0.entry.entryId) }.map { (tabId: $0.tab.tabId, transpose: $0.entry.transpose) }
+        userMessage = store.changePlaylists(songs: songs, add: add, remove: remove)
         selectedEntryIds = []
-        userMessage = UserMessage(.messageSongsAddedToPlaylist, formatArgs: [target.title])
+    }
+    public func changeSelectedSongsTags(change: TagChange) {
+        let picked = store.playlistTabs(playlistId).filter { selectedEntryIds.contains($0.entry.entryId) }
+        userMessage = store.changeTags(tabIds: Set(picked.map(\.tab.tabId)), change: change)
+        selectedEntryIds = []
     }
     public func addSelectedSongsToFavorites() {
-        let songs = state.songs.filter { selectedEntryIds.contains($0.entry.entryId) && !store.isFavorite($0.tab.tabId) }
+        let songs = store.playlistTabs(playlistId).filter { selectedEntryIds.contains($0.entry.entryId) && !store.isFavorite($0.tab.tabId) }
         for song in songs { store.addEntry(playlistId: Playlist.favoritesPlaylistId, tabId: song.tab.tabId, transpose: song.entry.transpose) }
         selectedEntryIds = []
         if !songs.isEmpty { userMessage = UserMessage(.messageSongsAddedToFavorites) }
@@ -138,35 +174,76 @@ public final class FakePlaylistViewModel: PlaylistViewModeling {
 public final class FakeSharedPlaylistViewModel: SharedPlaylistViewModeling {
     private let store: FakeStore
     private let shareId: String
-    public private(set) var state: SharedPlaylistUiState
+    /// The state without its songs
+    private var loaded: SharedPlaylistUiState
+    /// The order the songs are shown in
+    private var sortBy = SortBy.playlistOrder
+    /// What the songs are filtered by, or nil while the filter is closed
+    private var filter: (text: String, picked: Set<FilterValue>)?
 
     public init(store: FakeStore = .shared, shareId: String) {
         self.store = store
         self.shareId = shareId
-        state = SharedPlaylistUiState(showSharedByPro: store.proAvailable)
+        loaded = SharedPlaylistUiState(showSharedByPro: store.proAvailable)
         retry()
     }
+
+    public var state: SharedPlaylistUiState {
+        guard case .loaded(let playlist, _, _) = loaded.status else { return loaded }
+        var state = loaded
+        let songs = playlist.entries.enumerated().map { index, entry in
+            var tab = store.tabs[entry.tabId] ?? Tab(tabId: entry.tabId, type: "", difficulty: "", tuning: "")
+            tab.songName = entry.songName
+            tab.artistName = entry.artistName
+            return PlaylistTab(tab: tab, entry: PlaylistEntry(entryId: index + 1, playlistId: .min, tabId: entry.tabId, dateAdded: 0, transpose: entry.transpose))
+        }
+        state.list = SongListUiState(
+            songs: FakeStore.sortSongs(songs, by: sortBy), sortBy: sortBy,
+            sortOptions: [.playlistOrder] + SortBy.forFavorites(keepsPlayHistory: false)
+        )
+        if let filter { state.list = store.filtered(state.list, of: .min, by: filter) }
+        if state.hasMoreFilters {
+            for group in [FilterGroup.kind, .difficulty, .capo, .tuning] { state.list.filter?.options[group] = nil }
+        }
+        return state
+    }
+
+    public func sort(sortBy: SortBy) {
+        self.sortBy = sortBy
+        if sortBy == .popularity { downloadDetails() }
+    }
+    public func onShown() {}
+    public func openFilter() { if filter == nil { filter = ("", []) } }
+    public func closeFilter() { filter = nil }
+    public func setFilterText(text: String) {
+        filter?.text = text
+        if text.contains("lyrics:") { downloadDetails() }
+    }
+    public func toggleFilter(value: FilterValue) { filter?.picked.formSymmetricDifference([value]) }
+    public func clearFilter() { if filter != nil { filter = ("", []) } }
+    public func onFilterTextButtonUsed(button: SearchTextButton) {}
+    public func downloadDetails() { loaded.songDetails = .downloaded }
 
     /// `missing` isn't shared; `SampleData.memberPlaylists` are shared with people, and open once joined; any
     /// other ID is shared with a link
     public func retry() {
         if let snapshot = SampleData.memberPlaylists[shareId] {
-            state.status = store.joinedPlaylists.contains(shareId)
+            loaded.status = store.joinedPlaylists.contains(shareId)
                 ? .loaded(playlist: snapshot, lockedTabIds: store.lockedTabIds(snapshot))
                 : .notFound
         } else {
-            state.status = shareId == "missing" ? .notFound : .loaded(playlist: SampleData.sharedPlaylist)
+            loaded.status = shareId == "missing" ? .notFound : .loaded(playlist: SampleData.sharedPlaylist)
         }
     }
 
     public func saveCopy(onSaved: @escaping (_ playlistId: Int) -> Void) {
-        guard case .loaded(let snapshot, _, _) = state.status else { return }
-        state.isSaving = true
+        guard case .loaded(let snapshot, _, _) = loaded.status else { return }
+        loaded.isSaving = true
         let playlist = store.createPlaylist(title: snapshot.title, description: snapshot.description)
         for entry in snapshot.entries where store.tabs[entry.tabId] != nil {
             store.addEntry(playlistId: playlist.playlistId, tabId: entry.tabId, transpose: entry.transpose)
         }
-        state.isSaving = false
+        loaded.isSaving = false
         onSaved(playlist.playlistId)
     }
 }

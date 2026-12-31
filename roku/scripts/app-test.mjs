@@ -162,15 +162,17 @@ async function run(name, { deepLink = {}, online = () => true, firebase = fakeFi
     },
     /** Presses buttons one after the other, each once the app has read the one before: a slow computer would miss some otherwise */
     async pressNow(...keys) {
-      for (const key of keys) {
-        for (const mod of [0, RELEASED]) {
-          Atomics.store(control, brs.DataType.RID, brs.RemoteType.SIM);
-          Atomics.store(control, brs.DataType.MOD, mod);
-          Atomics.store(control, brs.DataType.KEY, KEYS[key] + mod);
-          // the simulator takes the button out once it has read it
-          for (const end = Date.now() + READ_MS; Date.now() < end && Atomics.load(control, brs.DataType.KEY) !== -1; ) await sleep(10);
-          await sleep(80);
-        }
+      for (const key of keys) await app.hold(key, 0);
+    },
+    /** Presses a button and lets it go `ms` later, or as soon as the app has read it */
+    async hold(key, ms) {
+      for (const mod of [0, RELEASED]) {
+        Atomics.store(control, brs.DataType.RID, brs.RemoteType.SIM);
+        Atomics.store(control, brs.DataType.MOD, mod);
+        Atomics.store(control, brs.DataType.KEY, KEYS[key] + mod);
+        // the simulator takes the button out once it has read it
+        for (const end = Date.now() + READ_MS; Date.now() < end && Atomics.load(control, brs.DataType.KEY) !== -1; ) await sleep(10);
+        await sleep(mod === 0 ? Math.max(80, ms) : 80);
       }
     },
     /** Presses `keys` one after the other, over and over, until `check` returns something true, as the way through a keyboard may change */
@@ -219,6 +221,8 @@ async function run(name, { deepLink = {}, online = () => true, firebase = fakeFi
     },
     /** The screen's pixels now */
     pixels: () => Buffer.from(frame.data),
+    /** The pixels of the hint at the bottom of a tab, which says what autoscroll does */
+    hint: () => app.pixels().subarray(Math.round((1000 * frame.height) / 1080) * frame.width * 4),
     /** Saves the screen as out/<file>.png once it has settled */
     async screenshot(file) {
       await sleep(300);
@@ -287,6 +291,69 @@ scenario('browse', () => run('browse, play and save', {}, async (app) => {
   await app.press('back', 'back');
 }));
 
+scenario('speed', () => run('autoscroll speed, a step at a time and held', {}, async (app) => {
+  const saved = () => Number(/speed\\*":([\d.]+)/.exec(app.registry())?.[1]);
+  await app.popular();
+  await app.press('right', 'OK');
+  await app.open('1-1', 'OK');
+  await app.press('right');
+  await app.until('a step', () => Math.abs(saved() - 5.2) < 0.01);
+  await app.press('left', 'left');
+  await app.until('steps back', () => Math.abs(saved() - 4.8) < 0.01);
+  await app.hold('right', 2000);
+  await app.settled();
+  const held = saved();
+  assert(held > 5.5, `holding right should keep going, not stop at ${held}`);
+  await sleep(1000);
+  assert.equal(saved(), held, 'letting go should stop it');
+  await app.screenshot('speed');
+  await app.press('options', ...Array(10).fill('down'));
+  await app.hold('left', 2000);
+  await app.settled();
+  const less = saved();
+  assert(less < held - 0.5, `holding left in the options should keep going, not stop at ${less}`);
+  await sleep(1000);
+  assert.equal(saved(), less, 'letting go should stop it in the options too');
+  await app.screenshot('speed-options');
+  await app.press('back', 'back', 'back', 'back', 'back');
+}));
+
+scenario('autoscroll-end', () => run('autoscroll waits at the end of the tab', {}, async (app) => {
+  await app.popular();
+  await app.press('right', 'OK');
+  await app.open('1-1', 'OK');
+  await app.settled();
+  const off = app.hint();
+  await app.press('play');
+  await app.until('autoscroll', () => !app.hint().equals(off));
+  const on = app.hint();
+  await app.press(...Array(5).fill('fastforward'));
+  await app.settled();
+  const end = app.pixels();
+  await sleep(1000);
+  // not deepEqual, which takes minutes and gigabytes to describe how two screens differ
+  assert(app.pixels().equals(end), 'it should wait at the end');
+  assert(app.hint().equals(on), 'autoscroll should still be on at the end');
+  await app.screenshot('autoscroll-end');
+
+  // twice, as the first time it was moved to the end and the second time it scrolled there by itself
+  for (const time of ['first', 'second']) {
+    await app.pressNow('up');
+    await app.until(`the ${time} move up`, () => !app.pixels().equals(end));
+    await app.until(`autoscroll to reach the end again the ${time} time`, () => app.pixels().equals(end));
+  }
+
+  await app.press('play');
+  await app.until('autoscroll to stop', () => app.hint().equals(off));
+  await app.press('up');
+  await app.settled();
+  const stopped = app.pixels();
+  assert(!stopped.equals(end), 'up should still scroll');
+  await sleep(1000);
+  assert(app.pixels().equals(stopped), 'play should turn autoscroll off at the end too');
+  await app.press('back', 'back', 'back', 'back');
+}));
+
 scenario('playlists', () => run('playlists on this Roku', {}, async (app) => {
   await app.popular();
   const addToPlaylist = async (id, ...pick) => {
@@ -316,7 +383,7 @@ scenario('playlists', () => run('playlists on this Roku', {}, async (app) => {
   await app.press('options', 'down', 'down');
   await app.screenshot('next-in-playlist');
   await app.open('1-4', 'OK');
-  await app.press('back', 'back', 'back', 'back');
+  await app.press('back', 'back', 'back', 'back', 'back');
 }));
 
 /** What a Roku has saved that EMAIL is signed in on, by the simulator's names: the developer's ID, section and key */
@@ -441,7 +508,7 @@ scenario('share', async () => {
     await app.press('OK');
     await app.until('Sam to be removed', () => firebase.below(`playlists/${id}/access`).length === 0);
     assert.deepEqual(firebase.fields(`playlists/${id}`).members.arrayValue.values, []);
-    await app.press('back', 'back', 'back', 'back');
+    await app.press('back', 'back', 'back', 'back', 'back');
   });
 });
 
@@ -459,7 +526,7 @@ scenario('customize', async () => {
     await app.press('back', 'up', 'up', 'up', 'up', 'up', 'right');
     await app.open('1-1', 'OK', 'OK');
     await app.screenshot('light-tab');
-    await app.press('back', 'back', 'back', 'back');
+    await app.press('back', 'back', 'back', 'back', 'back');
   });
 });
 
@@ -484,6 +551,10 @@ scenario('cast', () => run('show what a phone casts', {}, async (app) => {
   await app.until('the place asked for', () => Math.abs(phone.state().position - 3.5) < 0.05);
   phone.send('Autoscroll', { speed: 0.9, running: true });
   await app.until('autoscroll', () => phone.state().autoscroll && Math.abs(phone.state().autoscrollSpeed - 0.9) < 0.001 && phone.state().position > 4.5);
+  phone.send('SeekTo', { percent: 1 });
+  await app.until('the end', () => phone.state().progress > 0.999);
+  await sleep(500);
+  assert.equal(phone.state().autoscroll, true, 'autoscroll waits at the end');
   phone.send('Autoscroll', { running: false });
   await app.until('autoscroll to stop', () => !phone.state().autoscroll);
   phone.send('PinChords', { chords: [] });

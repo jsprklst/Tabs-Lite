@@ -29,9 +29,12 @@ fun Message.stringRes(): Int = when (this) {
     Message.FeedbackSent -> R.string.message_feedback_sent
     Message.FixFailed -> R.string.message_fix_failed
     Message.ImportFailed -> R.string.message_import_failed
+    Message.TabImported -> R.string.message_tab_imported
     Message.NoteFailed -> R.string.message_note_failed
     Message.PdfExportFailed -> R.string.message_pdf_export_failed
     Message.PdfExportSuccess -> R.string.message_pdf_export_success
+    Message.BackupNewerVersion -> R.string.message_backup_newer_version
+    Message.BackupSettingsNeedPro -> R.string.message_backup_settings_need_pro
     Message.PlaylistExportSuccess -> R.string.message_playlist_export_success
     Message.PlaylistImportDelayedInternetAccess -> R.string.message_playlist_import_delayed_internet_access
     Message.PlaylistImportEmptyFile -> R.string.message_playlist_import_empty_file
@@ -49,6 +52,13 @@ fun Message.stringRes(): Int = when (this) {
     Message.SearchUnexpectedError -> R.string.message_search_unexpected_error
     Message.SongsAddedToFavorites -> R.string.message_songs_added_to_favorites
     Message.SongsAddedToPlaylist -> R.string.message_songs_added_to_playlist
+    Message.SongsRemovedFromPlaylist -> R.string.message_songs_removed_from_playlist
+    Message.PlaylistsChanged -> R.string.message_playlists_changed
+    Message.PlaylistsChangeFailed -> R.string.message_playlists_change_failed
+    Message.SavedSearchDeleted -> R.string.message_saved_search_deleted
+    Message.SavedSearchesFull -> R.string.message_saved_searches_full
+    Message.SearchSaved -> R.string.message_search_saved
+    Message.SearchSaveFailed -> R.string.message_search_save_failed
     Message.StorageStillFull -> R.string.message_storage_still_full
     Message.TablatureDeleted -> R.string.message_tablature_deleted
     Message.TabAccessLost -> R.string.message_tab_access_lost
@@ -61,7 +71,11 @@ fun Message.stringRes(): Int = when (this) {
     Message.TabLoadUnexpectedError -> R.string.message_tab_load_unexpected_error
     Message.TabNotFound -> R.string.message_tab_not_found
     Message.TabNotOnTv -> R.string.message_tab_not_on_tv
+    Message.TagsChanged -> R.string.message_tags_changed
+    Message.TagsChangeFailed -> R.string.message_tags_change_failed
+    Message.TagsFull -> R.string.message_tags_full
     Message.TabPlaylistEntryNotFound -> R.string.message_tab_playlist_entry_not_found
+    Message.DraftDeleted -> R.string.message_draft_deleted
     Message.TabSentWithoutChanges -> R.string.message_tab_sent_without_changes
     Message.TabReloaded -> R.string.message_tab_reloaded
     Message.TabReloadedResetZoom -> R.string.message_tab_reloaded_reset_zoom
@@ -71,6 +85,7 @@ fun Message.stringRes(): Int = when (this) {
     Message.TabReloadedResetZoomTranspose -> R.string.message_tab_reloaded_reset_zoom_transpose
     Message.TabReloadedResetSpeedTranspose -> R.string.message_tab_reloaded_reset_speed_transpose
     Message.TabReloadedResetAll -> R.string.message_tab_reloaded_reset_all
+    Message.TabDraftSaved -> R.string.message_tab_draft_saved
     Message.TabSaveFailed -> R.string.message_tab_save_failed
     Message.TabStatusChangeFailed -> R.string.message_tab_status_change_failed
     Message.TabUnavailableForLegalReasons -> R.string.message_tab_unavailable_for_legal_reasons
@@ -94,14 +109,22 @@ fun Message.stringRes(): Int = when (this) {
     Message.SharingQueued -> R.string.message_sharing_queued
     Message.TabJoinToOpen -> R.string.message_tab_join_to_open
     Message.TuningDeleted -> R.string.message_tuning_deleted
+    Message.PageTurnerProNeeded -> R.string.message_page_turner_pro_needed
     Message.VolumeKeysTip -> R.string.message_volume_keys_tip
-    Message.AccountError -> R.string.account_error
+    Message.AccountDeleteFailed -> R.string.message_account_delete_failed
+    Message.EmailInvalid -> R.string.message_email_invalid
+    Message.SignInEmailFailed -> R.string.message_sign_in_email_failed
+    Message.SignInFailed -> R.string.message_sign_in_failed
+    Message.SignInLinkExpired -> R.string.message_sign_in_link_expired
+    Message.SignInLinkOtherAddress -> R.string.message_sign_in_link_other_address
+    Message.TooManyAttempts -> R.string.message_too_many_attempts
     Message.AlreadySignedIn -> R.string.message_already_signed_in
     Message.GoogleSignInFailed -> R.string.message_google_sign_in_failed
     Message.GoogleSignInNoAccount -> R.string.message_google_sign_in_no_account
     Message.GoogleSignInUnavailable -> R.string.message_google_sign_in_unavailable
     Message.PasskeyAlreadyAdded -> R.string.message_passkey_already_added
     Message.PasskeyFailed -> R.string.message_passkey_failed
+    Message.PasskeyNeedsScreenLock -> R.string.message_passkey_needs_screen_lock
     Message.PasskeyNotFound -> R.string.message_passkey_not_found
     Message.PasskeyNotWorking -> R.string.message_passkey_not_working
     Message.PasskeySignInAgain -> R.string.message_passkey_sign_in_again

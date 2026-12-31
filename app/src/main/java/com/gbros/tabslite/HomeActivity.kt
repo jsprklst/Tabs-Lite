@@ -40,7 +40,11 @@ import com.gbros.tabslite.ui.common.stringRes
 import com.gbros.tabslite.ui.theme.AppTheme
 import com.gbros.tabslite.ui.theme.useDarkTheme
 import com.gbros.tabslite.utilities.HardwareKeyInterceptingLayout
+import com.gbros.tabslite.utilities.KeyboardFocus
 import com.gbros.tabslite.utilities.KeyboardShortcutHelp
+import com.gbros.tabslite.utilities.SteadySystemBarsLayout
+import com.gbros.tabslite.utilities.goBackInApp
+import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -118,6 +122,7 @@ class HomeActivity : FragmentActivity() {
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(color = MaterialTheme.colorScheme.background)
+                                .onFocusChanged { KeyboardFocus.contentHasFocus = it.hasFocus }
                                 // a TV may cut off the edges of the picture
                                 .then(if (isTv) Modifier.padding(horizontal = 24.dp, vertical = 14.dp).focusRing(MaterialTheme.colorScheme.primary) else Modifier)
                         ) {
@@ -133,8 +138,9 @@ class HomeActivity : FragmentActivity() {
 
         // so a page turner's first press isn't swallowed by leaving touch mode, and (with its focus) Android
         // 8.1 and older don't open the search bar by themselves; see HardwareKeyInterceptingLayout
-        val rootLayout = HardwareKeyInterceptingLayout(this, holdsFocus = !isTv).apply {
-            addView(composeView, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val rootLayout = HardwareKeyInterceptingLayout(this, holdsFocus = !isTv, onEscape = onBackPressedDispatcher::goBackInApp).apply {
+            val steadyLayout = SteadySystemBarsLayout(context).apply { addView(composeView) }
+            addView(steadyLayout, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         setContentView(rootLayout)
         if (isTv) composeView.requestFocus() else rootLayout.requestFocus()
@@ -191,7 +197,7 @@ class HomeActivity : FragmentActivity() {
                 // the navigation graph opens the account screen, which asks for the address
                 AccountRepository.EmailLinkResult.NeedsEmail -> return@launch
                 is AccountRepository.EmailLinkResult.Failed ->
-                    app.getString(R.string.account_email_sign_in_failed, result.error.details ?: app.getString(result.error.message.stringRes()))
+                    app.getString(R.string.account_email_sign_in_failed, app.getString(result.error.stringRes()))
             }
             withContext(Dispatchers.Main) { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
         }

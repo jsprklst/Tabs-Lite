@@ -1,15 +1,19 @@
 package com.gbros.tabslite
 
+import com.gbros.tabslite.data.search.SearchDefinition
+import com.gbros.tabslite.ui.tags.ManageTagsViewModel
 import com.gbros.tabslite.data.sync.SharingRules
 import com.gbros.tabslite.data.tab.TabType
 import com.gbros.tabslite.data.tuner.TunerInstrument
 import com.gbros.tabslite.ui.account.AccountViewModel
+import com.gbros.tabslite.ui.account.SignInPromptViewModel
 import com.gbros.tabslite.ui.cast.CastBarViewModel
 import com.gbros.tabslite.ui.cast.CastPickerViewModel
 import com.gbros.tabslite.ui.common.JoinViewModel
 import com.gbros.tabslite.ui.common.SponsorNoticeViewModel
 import com.gbros.tabslite.ui.common.TabSharingViewModel
 import com.gbros.tabslite.ui.create.CreateTabViewModel
+import com.gbros.tabslite.ui.drafts.DraftsViewModel
 import com.gbros.tabslite.ui.home.HomeViewModel
 import com.gbros.tabslite.ui.home.StorageStatus
 import com.gbros.tabslite.ui.playlist.PlaylistViewModel
@@ -21,12 +25,11 @@ import com.gbros.tabslite.ui.settings.AdvancedSettingsViewModel
 import com.gbros.tabslite.ui.tab.TabViewModel
 import com.gbros.tabslite.ui.tuner.TunerViewModel
 import com.gbros.tabslite.ui.tuner.TuningPickerViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import com.gbros.tabslite.utilities.UsageMetrics
 
 /**
- * The ViewModels of the iOS and tvOS apps' screens. Kotlin default arguments aren't Swift defaults, so the defaults are filled in here rather than in
- * Swift.
+ * The ViewModels of the iOS and tvOS apps' screens, from the [ViewModels] every platform shares. Kotlin default arguments aren't Swift
+ * defaults, so the defaults are filled in here rather than in Swift.
  */
 class IosViewModels(
     /** The repositories and services the ViewModels are built with */
@@ -37,113 +40,95 @@ class IosViewModels(
     /** For the iPhone and iPad app, with the size of Android's body text */
     constructor(app: AppContainer) : this(app, defaultFontSize = 16f)
 
-    /** The home screen's ViewModel */
-    fun home(): HomeViewModel = HomeViewModel(
-        tabs = app.tabs,
-        playlists = app.playlists,
-        account = app.account,
-        settings = app.settings,
-        reviews = app.reviews,
-        ioDispatcher = Dispatchers.IO,
+    /** The factory every platform shares */
+    private val factory get() = app.viewModels
+
+    /** The home screen's ViewModel; [recentlyPlayedName] is what this language calls the "Recently played" saved search */
+    fun home(recentlyPlayedName: String): HomeViewModel =
         // iOS doesn't watch for full storage, so the storage-full banner never shows there
-        storage = StorageStatus.Available,
-        feedback = app.feedback,
-        documents = app.documents,
-    )
+        factory.home(recentlyPlayedName, StorageStatus.Available)
 
-    /** The ViewModel of the search results for [query] */
-    fun search(query: String): SearchViewModel = SearchViewModel(query, artistId = null, app.tabs, app.settings, app.account)
+    /** The ViewModel of the results of searching for [definition] */
+    fun search(definition: SearchDefinition): SearchViewModel = factory.search(definition)
 
-    /** The search screen's ViewModel, listing the songs of the artist [artistId] */
-    fun artistSongs(artistId: String): SearchViewModel = SearchViewModel("", artistId, app.tabs, app.settings, app.account)
+    /** The search screen's ViewModel, showing the saved search with [id] */
+    fun savedSearch(id: Int): SearchViewModel = factory.savedSearch(id)
 
+    /** The search screen's ViewModel, listing the songs of the artist [artistId]; the search bar starts with [artistName], or empty if it's blank */
+    fun artistSongs(artistId: String, artistName: String): SearchViewModel = factory.artistSongs(artistId, artistName)
 
     /** The ViewModel of the versions of the song [songId], showing [type] first if it has any */
-    fun songVersions(songId: String, type: TabType?): SongVersionViewModel = SongVersionViewModel(songId, app.tabs, app.account, app.reviews, type)
+    fun songVersions(songId: String, type: TabType?): SongVersionViewModel = factory.songVersions(songId, type)
 
     /** The tab screen's ViewModel for the tab [tabId]; [openedWithInvite] says whether it was opened from an invite link */
-    fun tab(tabId: String, openedWithInvite: Boolean): TabViewModel = tabViewModel(tabId = tabId, entryId = null, openedWithInvite = openedWithInvite)
+    fun tab(tabId: String, openedWithInvite: Boolean): TabViewModel = factory.tab(tabId, entryId = null, defaultFontSize, openedWithInvite = openedWithInvite)
+
+    /** The tab screen's ViewModel for the tab [tabId] a phone opened on this TV; transposing it here isn't saved, as the phone does that */
+    fun castTab(tabId: String): TabViewModel = factory.tab(tabId, entryId = null, defaultFontSize, openedFrom = UsageMetrics.TabSource.REMOTE)
 
     /** The tab screen's ViewModel for the playlist entry [entryId] */
-    fun playlistEntry(entryId: Int): TabViewModel = tabViewModel(tabId = null, entryId = entryId, openedWithInvite = false)
-
-    /** The tab screen's ViewModel, for the tab [tabId] or the playlist entry [entryId] */
-    private fun tabViewModel(tabId: String?, entryId: Int?, openedWithInvite: Boolean) = TabViewModel(
-        tabId = tabId,
-        entryId = entryId,
-        defaultFontSize = defaultFontSize,
-        tabs = app.tabs,
-        playlists = app.playlists,
-        account = app.account,
-        settings = app.settings,
-        reviews = app.reviews,
-        audioInput = app.newAudioInput(),
-        ioDispatcher = Dispatchers.IO,
-        feedback = app.feedback,
-        documents = app.documents,
-        pdfWriter = app.tabPdfWriter,
-        openedWithInvite = openedWithInvite,
-        cast = app.cast,
-        // the iOS tab screen has no calibration panel yet
-        offersCalibration = false,
-    )
+    fun playlistEntry(entryId: Int): TabViewModel = factory.tab(tabId = null, entryId, defaultFontSize)
 
     /** The playlist screen's ViewModel for the playlist [playlistId] */
-    fun playlist(playlistId: Int): PlaylistViewModel = PlaylistViewModel(playlistId, app.playlists, app.account, app.feedback, app.reviews)
+    fun playlist(playlistId: Int): PlaylistViewModel = factory.playlist(playlistId)
+
+    /** The ViewModel of the list to rename and delete tags in */
+    fun manageTags(): ManageTagsViewModel = factory.manageTags()
 
     /** The ViewModel of the playlist shared with the share ID [shareId] */
-    fun sharedPlaylist(shareId: String): SharedPlaylistViewModel = SharedPlaylistViewModel(shareId, app.playlists, app.account)
+    fun sharedPlaylist(shareId: String): SharedPlaylistViewModel = factory.sharedPlaylist(shareId)
 
     /**
      * The create screen's ViewModel. [tabId] is the tab a new version starts from, [importFile] a document
-     * whose text is imported, and [songQuery] the song search to start with when [songId] is null.
+     * whose text is imported, [songQuery] the song search to start with when [songId] is null, and [draft] the
+     * editor of the draft to carry on from.
      */
-    fun createTab(songId: String?, tabId: String?, editTabId: String?, importFile: String?, editOwn: Boolean, songQuery: String?): CreateTabViewModel = CreateTabViewModel(
-        selectedSongId = songId,
-        startingContentTabId = tabId,
+    fun createTab(songId: String?, tabId: String?, editTabId: String?, importFile: String?, editOwn: Boolean, songQuery: String?, draft: String?): CreateTabViewModel = factory.createTab(
+        songId = songId,
+        startingTabId = tabId,
         editTabId = editTabId,
-        tabs = app.tabs,
-        playlists = app.playlists,
-        settings = app.settings,
-        account = app.account,
-        feedback = app.feedback,
-        reviews = app.reviews,
-        clipboard = app.editorClipboard,
-        importFile = importFile?.let { document -> { app.documents.readText(document) ?: throw IllegalStateException("Couldn't read the file to import") } },
         editOwn = editOwn,
-        initialSongQuery = songQuery,
+        importFile = importFile?.let { document -> { app.documents.readText(document) ?: throw IllegalStateException("Couldn't read the file to import") } },
+        songQuery = songQuery,
+        draft = draft,
     )
 
     /** The tuner screen's ViewModel */
-    fun tuner(): TunerViewModel = TunerViewModel(app.settings, app.account, app.newAudioInput(), app.newAudioOutput())
+    fun tuner(): TunerViewModel = factory.tuner()
 
     /** The tuning picker's ViewModel, showing [instrument]'s tunings, or the list of instruments if null */
-    fun tuningPicker(instrument: TunerInstrument?): TuningPickerViewModel = TuningPickerViewModel(app.settings, app.account, instrument)
+    fun tuningPicker(instrument: TunerInstrument?): TuningPickerViewModel = factory.tuningPicker(instrument)
 
     /** The advanced settings screen's ViewModel */
-    fun advancedSettings(): AdvancedSettingsViewModel = AdvancedSettingsViewModel(app.settings, app.account)
+    fun advancedSettings(): AdvancedSettingsViewModel = factory.advancedSettings()
 
     /** The ViewModel of the list of moderators' answers */
-    fun reviewResponses(): ReviewResponsesViewModel = ReviewResponsesViewModel(app.reviews)
+    fun reviewResponses(): ReviewResponsesViewModel = factory.reviewResponses()
+
+    /** The ViewModel of the list of the user's unfinished tabs */
+    fun drafts(): DraftsViewModel = factory.drafts()
 
     /** The account screen's ViewModel */
-    fun account(): AccountViewModel = AccountViewModel(app.account, app.sponsorships)
+    fun account(): AccountViewModel = factory.account()
+
+    /** The ViewModel of the popup that asks to sign in for what was just tapped */
+    fun signInPrompt(): SignInPromptViewModel = factory.signInPrompt()
 
     /** Joining the private tab [id] with the invite [secret] from its link */
-    fun joinTab(id: String, secret: String): JoinViewModel = JoinViewModel(SharingRules.Target.Tab, id, secret, app.tabs, app.playlists, app.account)
+    fun joinTab(id: String, secret: String): JoinViewModel = factory.join(SharingRules.Target.Tab, id, secret)
 
     /** [id] is the playlist's share ID. */
-    fun joinPlaylist(id: String, secret: String): JoinViewModel = JoinViewModel(SharingRules.Target.Playlist, id, secret, app.tabs, app.playlists, app.account)
+    fun joinPlaylist(id: String, secret: String): JoinViewModel = factory.join(SharingRules.Target.Playlist, id, secret)
 
     /** The sharing sheet of the private tab [tabId] */
-    fun tabSharing(tabId: String): TabSharingViewModel = TabSharingViewModel(tabId, app.tabs, app.playlists, app.account)
+    fun tabSharing(tabId: String): TabSharingViewModel = factory.tabSharing(tabId)
 
     /** The dialog that says who sponsors Pro */
-    fun sponsorNotice(): SponsorNoticeViewModel = SponsorNoticeViewModel(app.sponsorships)
+    fun sponsorNotice(): SponsorNoticeViewModel = factory.sponsorNotice()
 
     /** The cast bar's ViewModel */
-    fun castBar(): CastBarViewModel = CastBarViewModel(app.cast)
+    fun castBar(): CastBarViewModel = factory.castBar()
 
     /** The cast picker's ViewModel */
-    fun castPicker(): CastPickerViewModel = CastPickerViewModel(app.cast)
+    fun castPicker(): CastPickerViewModel = factory.castPicker()
 }

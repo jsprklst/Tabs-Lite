@@ -1,5 +1,6 @@
 package com.gbros.tabslite.data.proxy
 
+import com.gbros.tabslite.data.filter.SearchScope
 import com.gbros.tabslite.data.tab.TabType
 import com.gbros.tabslite.data.tab.tabType
 import com.gbros.tabslite.utilities.TabsBackend
@@ -151,6 +152,17 @@ class TabsLiteSearchTest {
     }
 
     @Test
+    fun onlyArtistsOrOnlyTitlesAreSuggestedForAKeyword() = runTest {
+        answer = { HttpStatusCode.OK to """{"suggestions":["Oasis"]}""" }
+
+        search.searchSuggest("oa", SearchScope.Artist)
+        search.searchSuggest("oa", SearchScope.Song)
+        search.searchSuggest("oa")
+
+        assertEquals(listOf("artist", "song", null), requests.map { it.url.parameters["field"] })
+    }
+
+    @Test
     fun noSuggestionsAreStoredAsAnEmptyList() = runTest {
         answer = { HttpStatusCode.OK to """{"suggestions":[]}""" }
 
@@ -167,12 +179,41 @@ class TabsLiteSearchTest {
                 songJson("s2", "Creep", versionJson("t3")) + "]}"
         }
 
-        val top = search.fetchTopTabs()
+        val page = search.fetchTopTabs(page = 1)
+        val top = page.getSongs()
 
         assertEquals("/api/v1/top", requests.single().url.encodedPath)
         assertEquals("Chords", requests.single().url.parameters["kinds"])
+        assertNull(requests.single().url.parameters["page"])
         assertEquals(listOf("t1", "t3"), top.map { it.tabId })
         assertEquals(2, top[0].versionsCount)
+        assertFalse(page.hasMore)
+    }
+
+    @Test
+    fun newlyAddedIsTheNewestSubmittedVersionOfEachSong() = runTest {
+        answer = {
+            HttpStatusCode.OK to """{"songs":[""" +
+                songJson("s1", "Hallelujah", versionJson("t2", votes = 0), versionJson("t1", votes = 3)) + "," +
+                songJson("s2", "Creep", versionJson("t3")) + """],"hasMore":true}"""
+        }
+
+        val page = search.fetchNewlyAddedTabs(page = 1)
+
+        assertEquals("/api/v1/new", requests.single().url.encodedPath)
+        assertEquals("Chords", requests.single().url.parameters["kinds"])
+        assertEquals(listOf("t2", "t3"), page.getSongs().map { it.tabId })
+        assertTrue(page.hasMore)
+    }
+
+    @Test
+    fun laterPagesOfPopularAreAskedForByNumber() = runTest {
+        answer = { HttpStatusCode.OK to """{"songs":[${songJson("s1", "Hallelujah", versionJson("t1"))}],"hasMore":true}""" }
+
+        val page = search.fetchTopTabs(page = 2)
+
+        assertEquals("2", requests.single().url.parameters["page"])
+        assertTrue(page.hasMore)
     }
 
     @Test

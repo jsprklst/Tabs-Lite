@@ -8,21 +8,36 @@ struct LaunchArguments {
     static let current = LaunchArguments(ProcessInfo.processInfo.arguments)
 
     enum Sheet: String {
-        case simplify, tunerSettings, sharePlaylist, shareTab, songPicker, tabGuide, remote, cast, editTab, versions
+        case simplify, tunerSettings, sharePlaylist, shareTab, songPicker, tabGuide, remote, cast, editTab, versions, tags, textAndLayout, keys
     }
 
     private let arguments: [String]
 
     init(_ arguments: [String]) { self.arguments = arguments }
 
-    /// `-fakes`: use the fake ViewModels over sample data instead of the Kotlin ones
+    /// `-fakes`: use the fake ViewModels over sample data instead of the Kotlin ones; does nothing in a release build
     var fakes: Bool { has("-fakes") }
 
     /// `-pro`: start with a Tabs Lite Pro account instead of a free one
     var pro: Bool { has("-pro") }
 
+    /// `-admin`: the fakes' user is an admin, with admin mode on
+    var admin: Bool { has("-admin") }
+
     /// `-responses`: moderators have answered about some of the fakes' tabs, one of them the user's own
     var responses: Bool { has("-responses") }
+
+    /// `-drafts`: the fakes' user has unfinished tabs
+    var drafts: Bool { has("-drafts") }
+
+    /// `-tabChangedSinceDraft`: with `-drafts`, the tab the fakes' drafted fix is for has changed since
+    var tabChangedSinceDraft: Bool { has("-tabChangedSinceDraft") }
+
+    /// `-songLoadFails`: the fakes' tab editor can't load its song's details until it tries again
+    var songLoadFails: Bool { has("-songLoadFails") }
+
+    /// `-filterFavorites`: Favorites starts with its filter open
+    var filtersFavorites: Bool { has("-filterFavorites") }
 
     /// `-casting`: the fakes are connected to a TV, so a tab opens with the remote's bar under it (with `-pro`)
     var casting: Bool { has("-casting") }
@@ -61,12 +76,40 @@ struct LaunchArguments {
     /// `-simplifyLevel <0-4>`: simplify chords this far when a tab opens
     var simplifyLevel: Int? { value(after: "-simplifyLevel").flatMap { Int($0) } }
 
+    /// `-columns 2|3|auto`: the fakes show songs in this many columns, where there's room
+    var columns: SongColumns? {
+        switch value(after: "-columns") {
+        case "2": .two
+        case "3": .three
+        case "auto": .auto
+        default: nil
+        }
+    }
+
+    /// `-viewMode lyricsOnly|chordMap`: show tabs this way
+    var viewMode: TabViewMode? {
+        switch value(after: "-viewMode") {
+        case "lyricsOnly": .lyricsOnly
+        case "chordMap": .chordMap
+        default: nil
+        }
+    }
+
+    /// `-backquoteIsEscape`: a backquote does what Esc does (`HeldKey.escapeKeys`)
+    var backquoteIsEscape: Bool { has("-backquoteIsEscape") }
+
+    /// `-fitSong`: the fakes fit songs on the page
+    var fitsSong: Bool { has("-fitSong") }
+
+    /// `-compact`: the fakes show songs with less space
+    var compact: Bool { has("-compact") }
+
     /// `-fretPad`: put the cursor in the first staff of tablature when the tab editor opens, which opens the fret pad
     var openFretPad: Bool { has("-fretPad") }
 
     /// `-openSheet <name>`: open this sheet when its screen appears (the tab screen's simplify sheet or, casting,
     /// its remote pulled up, the tuner's settings, a private tab's or playlist's share sheet, a new tab's song picker,
-    /// the picker of TVs, a tab's versions)
+    /// the picker of TVs, a tab's versions, tags or easier keys)
     var sheet: Sheet? { value(after: "-openSheet").flatMap(Sheet.init(rawValue:)) }
 
     private func has(_ flag: String) -> Bool { arguments.contains(flag) }

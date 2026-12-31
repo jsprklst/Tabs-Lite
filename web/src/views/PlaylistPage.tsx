@@ -1,27 +1,33 @@
 import { askToConfirm } from './components/ConfirmDialog';
 import { NewResponseIcon } from './components/ReviewResponses';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { fullTypeOf } from '../model/versions';
 import { useAccount } from '../account/account';
-import { reportError } from '../sentry';
-import { fetchTabs, type Tab } from '../data/tabs';
+import { countMetric } from '../sentry';
+import type { Tab } from '../data/tabs';
 import { matchesSong } from '../model/savedSearch';
+import { filterSongs, NO_FILTER, type SongFilter } from '../model/songFilter';
 import { isPrivate } from '../model/sharing';
 import { deletePlaylist, displayOrder, FAVORITES_ID, getPlaylist, insertEntries, insertEntry, moveEntry, removeEntries, removeEntry, updatePlaylist, type PlaylistEntry } from '../model/playlists';
+import type { SongTag } from '../model/tags';
 import { navigate, useEntryState } from '../router';
 import { updateLibrary, useLibrary } from '../store/library';
+import { useTags, useTagsByTab } from '../store/tags';
 import { usePreferences, type SortBy } from '../store/settings';
 import { occurrenceKeys } from '../model/reorder';
 import { ActionRow } from './components/ActionRow';
+import { FavoritesFilter, MoreSongs } from './components/FavoritesFilter';
 import { FeedbackButton, openFeedback } from './components/Feedback';
 import { Icon } from './components/Icon';
 import { FILTER_FROM, ListFilter } from './components/ListFilter';
 import { LibraryBanner, useLocalOnlyGuard } from './components/LocalOnly';
 import { Modal } from './components/Modal';
 import { PlaylistDialog } from './components/PlaylistDialog';
+import { SongTags } from './components/TagChips';
 import { TextPlaceholder } from './components/Placeholders';
 import { showSnackbar } from './components/Snackbar';
 import { useAppLayout, usePhone } from './components/usePhone';
+import { useTabsById, type KnownTabs } from './components/useTabsById';
 import { useTitle } from './components/useTitle';
 import { playlistTabUrl } from './routes';
 import { inThisPlace, songCount } from './text';
@@ -33,12 +39,10 @@ import { useDragReorder } from './components/useDragReorder';
 /** Favorites (`/favorites`) or one playlist (`/playlist/:id`). */
 export function PlaylistPage({ playlistId }: { playlistId: string }) {
   const library = useLibrary();
+  const tags = useTags();
+  const tagsByTab = useTagsByTab();
   const playlist = getPlaylist(library, playlistId);
   const isFavorites = playlistId === FAVORITES_ID;
-  const [tabs, setTabs] = useEntryState<Map<string, Tab> | null>('tabs', null);
-  const [error, setError] = useState(false);
-  /** Whether tabs that aren't saved on this device are still being downloaded */
-  const [loading, setLoading] = useState(true);
   /** The dialog that's open: the phone's menu, the playlist's name and description, or asking before deleting it */
   const [dialog, setDialog] = useState<'menu' | 'edit' | null>(null);
   const closeDialog = () => setDialog(null);
@@ -60,6 +64,8 @@ export function PlaylistPage({ playlistId }: { playlistId: string }) {
   const appLike = useAppLayout() !== null;
   /** What's typed to find a song in the list */
   const [filter, setFilter] = useEntryState('filter', '');
+  /** What Favorites is filtered by while its filter is open, null while it's closed */
+  const [songFilter, setSongFilter] = useEntryState<SongFilter | null>('songFilter', null);
   /** Whether an app's list shows each row's Remove button, for whoever can't or doesn't know to swipe */
   const [editing, setEditing] = useState(false);
   const [{ favoritesSort: sortBy }, updatePreferences] = usePreferences();
@@ -67,7 +73,7 @@ export function PlaylistPage({ playlistId }: { playlistId: string }) {
   const { isPlus } = useAccount();
 
   const ids = useMemo(() => playlist?.entries.map((e) => e.tabId) ?? [], [playlist]);
-  const idKey = ids.join(',');
+  const { tabs, loading, failed } = useTabsById(ids, 'playlist.load', useEntryState<KnownTabs>('tabs', null));
   const listRef = useRef<HTMLOListElement>(null);
   const reorder = useDragReorder(listRef, ids.length, (from, to) =>
     updateLibrary((lib) => updatePlaylist(lib, playlistId, (p) => moveEntry(p, from, to))),
@@ -80,10 +86,17 @@ export function PlaylistPage({ playlistId }: { playlistId: string }) {
         return { entry, index, key: keys[index], tab: tabs?.get(entry.tabId) };
       })
     : [];
+  const filterable = !isFavorites && rows.length >= FILTER_FROM;
+  // what isn't known by name yet can't be found
+  const found = useMemo(
+    () => (songFilter && playlist ? filterSongs(rows, songFilter, { playlists: library.playlists, tags }, (row) => row.tab) : null),
+    [songFilter, library, tags, sortBy, tabs],
+  );
+  const filtering = found ? !!songFilter?.text.trim() || !!songFilter?.picked.length : filterable && filter.trim() !== '';
+  const shown = !filtering ? rows : (found?.items ?? rows.filter(({ tab }) => tab && matchesSong(filter, tab)));
   const { selection, bar } = useSongSelection(
-    rows.map(({ entry, key, tab }) => ({ key, tabId: entry.tabId, transpose: entry.transpose, isPrivate: !!tab && isPrivate(tab), removable: true })),
+    shown.map(({ entry, key, tab }) => ({ key, tabId: entry.tabId, transpose: entry.transpose, isPrivate: !!tab && isPrivate(tab), removable: true })),
     {
-      excludedId: playlistId,
       onRemove: (picked) => {
         const removed = rows.filter((row) => picked.includes(row.key)).map(({ index, entry }) => ({ index, entry }));
         updateLibrary((lib) => updatePlaylist(lib, playlistId, (p) => removeEntries(p, removed.map((r) => r.index))));
@@ -103,22 +116,6 @@ export function PlaylistPage({ playlistId }: { playlistId: string }) {
 
   useTitle(isFavorites ? 'Favorites' : playlist?.title || 'Playlist');
 
-  useEffect(() => {
-    let cancelled = false;
-    const show = (result: Map<string, Tab>) => void (!cancelled && setTabs(result));
-    setError(false);
-    setLoading(true);
-    fetchTabs(ids, show)
-      .then(show, (e) => {
-        reportError(e, 'playlist.load');
-        if (!cancelled) setError(true);
-      })
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [idKey]);
-
   if (!playlist) {
     return (
       <section>
@@ -129,10 +126,6 @@ export function PlaylistPage({ playlistId }: { playlistId: string }) {
   }
 
   const edit = (change: Parameters<typeof updatePlaylist>[2]) => updateLibrary((lib) => updatePlaylist(lib, playlistId, change));
-  const filterable = rows.length >= FILTER_FROM;
-  const filtering = filterable && filter.trim() !== '';
-  // what isn't known by name yet can't be found
-  const shown = filtering ? rows.filter(({ tab }) => tab && matchesSong(filter, tab)) : rows;
   const entryUrl = (row: (typeof rows)[number]) => playlistTabUrl(row.entry.tabId, { playlistId, index: row.index });
 
   /** Takes a tab out at once, and offers to put it back where it was */
@@ -165,10 +158,21 @@ export function PlaylistPage({ playlistId }: { playlistId: string }) {
               {editing ? 'Done' : 'Edit'}
             </button>
           )}
+          {isFavorites && rows.length > 1 && !songFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                countMetric('song_filter.opened', { page: 'favorites' });
+                setSongFilter(NO_FILTER);
+              }}
+            >
+              Filter
+            </button>
+          )}
           {isFavorites ? (
             rows.length > 1 && (
               <label class="inline">
-                Sort{' '}
+                <span class={phone ? 'visually-hidden' : undefined}>Sort </span>
                 <select
                   value={sortBy}
                   onChange={(e) => updatePreferences({ favoritesSort: e.currentTarget.value as SortBy })}
@@ -204,7 +208,7 @@ export function PlaylistPage({ playlistId }: { playlistId: string }) {
       </div>
       <LibraryBanner />
       {playlist.description && <p class="description">{playlist.description}</p>}
-      {error && <p class="status error">Couldn't load some tab details. Check your connection.</p>}
+      {failed && <p class="status error">Couldn't load some tab details. Check your connection.</p>}
       {rows.length === 0 && (
         <p class="status">
           {isFavorites ? `No favorites yet. Tap ${phone ? 'the heart' : '☆'} on a tab to add it here.` : 'This playlist is empty. To add a song, open its tab and add it to the playlist there.'}
@@ -226,8 +230,14 @@ export function PlaylistPage({ playlistId }: { playlistId: string }) {
         </div>
       )}
 
-      {filterable && <ListFilter label={isFavorites ? 'Find in favorites' : 'Find in this playlist'} value={filter} onChange={setFilter} />}
-      {filtering && shown.length === 0 && <p class="status">No songs here match “{filter.trim()}”.</p>}
+      {filterable && <ListFilter label="Find in this playlist" value={filter} onChange={setFilter} />}
+      {filterable && filtering && shown.length === 0 && <p class="status">No songs here match “{filter.trim()}”.</p>}
+      {songFilter && found && (
+        <>
+          <FavoritesFilter filter={songFilter} onChange={setSongFilter} onClose={() => setSongFilter(null)} result={found} total={rows.length} playlists={library.playlists} tags={tags} />
+          {filtering && shown.length === 0 && <p class="status">No favorites match</p>}
+        </>
+      )}
 
       <ol ref={listRef} class={`song-list entry-list${swipes ? ' swipes' : ''}${selection.enabled ? ' selectable' : ''}${reorder.drag ? ' reordering' : ''}`}>
         {shown.map((row) => (
@@ -237,6 +247,7 @@ export function PlaylistPage({ playlistId }: { playlistId: string }) {
             entry={row.entry}
             selection={selection}
             tab={row.tab}
+            tags={tagsByTab.get(row.tab?.id ?? row.entry.tabId)}
             loading={loading}
             href={entryUrl(row)}
             removal={!appLike || editing ? 'button' : 'swipe'}
@@ -248,6 +259,7 @@ export function PlaylistPage({ playlistId }: { playlistId: string }) {
           />
         ))}
       </ol>
+      {songFilter && <MoreSongs filter={songFilter} playlists={library.playlists} tags={tags} favorites={library.favorites} />}
       <p class="visually-hidden" aria-live="polite">
         {reorder.announcement}
       </p>
@@ -297,6 +309,7 @@ function EntryRow({
   entry,
   selection,
   tab,
+  tags,
   loading,
   href,
   removal,
@@ -310,6 +323,8 @@ function EntryRow({
   entry: PlaylistEntry;
   selection: SongSelection;
   tab?: Tab;
+  /** The user's tags on the song */
+  tags?: readonly SongTag[];
   loading: boolean;
   href: string;
   /** Whether the row has a Remove button, or only shows one when it's swiped (`useRowSwipe`) */
@@ -343,6 +358,7 @@ function EntryRow({
             {transpose}
           </span>
         )}
+        <SongTags tags={tags} />
       </a>
       <NewResponseIcon tabId={tab?.id ?? entry.tabId} />
       {selection.selecting ? null : removal === 'button' ? (

@@ -1,12 +1,12 @@
 package com.gbros.tabslite.utilities
 
+import com.gbros.tabslite.data.filter.SearchScope
 import com.gbros.tabslite.audio.ChordFollowCalibrationReport
 import com.gbros.tabslite.audio.ChordFollowSessionReport
 import com.gbros.tabslite.data.SearchSuggestions
 import com.gbros.tabslite.data.chord.ChordVariation
 import com.gbros.tabslite.data.chord.ChordTuning
 import com.gbros.tabslite.data.servertypes.SearchRequestType
-import com.gbros.tabslite.data.sync.SharingRules
 import com.gbros.tabslite.data.servertypes.SongRequestType
 import com.gbros.tabslite.data.servertypes.TabEditRequestType
 import com.gbros.tabslite.data.servertypes.TabRequestType
@@ -37,6 +37,9 @@ enum class OwnTabStatus(
 
 /** Methods only fetch or send: none of them write to the local database. Callers decide what to store. */
 interface TabsBackend {
+    /** Sharing private tabs with specific people; without accounts, every call throws */
+    val sharing: TabSharingBackend
+
     /**
      * [page] is 1-indexed and [types] must not be empty; a blank [title] with an [artistId] lists the
      * artist's songs. [SearchRequestType.hasMore] is false on the last page.
@@ -45,9 +48,9 @@ interface TabsBackend {
 
     /**
      * Keyed by [com.gbros.tabslite.data.TabRepository.suggestionKey] of [query]; the list is empty if
-     * there are none. Null for a query with nothing to look up.
+     * there are none. Null for a query with nothing to look up. With [scope], which can't be the lyrics, only artists or only titles.
      */
-    suspend fun searchSuggest(query: String): SearchSuggestions?
+    suspend fun searchSuggest(query: String, scope: SearchScope? = null): SearchSuggestions?
 
     /** Counts an anonymous view of the song [songId], maybe later and in a batch; never throws, and may do nothing */
     suspend fun recordTabView(songId: String)
@@ -67,8 +70,14 @@ interface TabsBackend {
     /** Everyone's private and taken-down tabs of a song, which only admins can read; none if the user isn't an admin */
     suspend fun fetchHiddenTabsBySongId(songId: String): List<Tab>
 
-    /** The most voted version of each popular song, without content, most popular first */
-    suspend fun fetchTopTabs(): List<Tab>
+    /** Page [page] (1-based) of the popular songs, most popular first; [SearchRequestType.getSongs] has the most voted version of each, without content */
+    suspend fun fetchTopTabs(page: Int): SearchRequestType
+
+    /**
+     * Page [page] (1-based) of the songs with tabs submitted to Tabs Lite, latest first; [SearchRequestType.getSongs] has the newest of those
+     * of each, without content. Throws [NotFoundException] if the server doesn't have this list yet.
+     */
+    suspend fun fetchNewlyAddedTabs(page: Int): SearchRequestType
 
     /** Approved tabs with content only */
     suspend fun fetchTabsBySongId(songId: String): List<Tab>
@@ -83,7 +92,7 @@ interface TabsBackend {
     suspend fun fetchChordVariations(chordIds: List<String>, tuning: ChordTuning, tabId: String? = null): Map<String, List<ChordVariation>>
 
     /**
-     * Returns the existing song with the same name, artist and genre if there is one.
+     * Returns the existing song with the same name, artist and genre if there is one. The genre is empty if it isn't known.
      * @throws IllegalStateException if nobody is signed in
      */
     suspend fun createSong(song: SongRequestType): String
@@ -147,6 +156,12 @@ interface TabsBackend {
     /** A blank [text] deletes the note. */
     suspend fun saveMyNote(tabId: String, text: String)
 
+    /**
+     * Replaces the note of the signed-in user [uid] on the tab [tabId] with what [merge] makes of the one on the server (null if there's
+     * none), in one step. Returns false, changing nothing, if it makes null; throws if the server can't be reached.
+     */
+    suspend fun mergeNote(uid: String, tabId: String, merge: (current: String?) -> String?): Boolean
+
     /** Also forgets the moderators' answer to an earlier one. Throws [IllegalStateException] if nobody is signed in. */
     suspend fun submitTabEdit(edit: TabEditRequestType)
 
@@ -161,42 +176,6 @@ interface TabsBackend {
 
     /** As [markReviewResponseRead]. Does nothing if there's none. */
     suspend fun deleteReviewResponse(tabId: String, isFix: Boolean)
-
-    /** @throws AccessDeniedException if the server refuses */
-    suspend fun createTabInvite(tabId: String, secret: String, invite: SharingRules.Invite)
-
-    /** The invite [secret] to the tab [tabId], or null if there's no such invite */
-    suspend fun fetchTabInvite(tabId: String, secret: String): SharingRules.Invite?
-
-    /** @throws AccessDeniedException if the server refuses */
-    suspend fun joinTab(tabId: String, uid: String, access: Map<String, Any>)
-
-    /** @throws AccessDeniedException if the server refuses */
-    suspend fun removeTabReader(tabId: String, uid: String)
-
-    /** @throws AccessDeniedException if the server refuses */
-    suspend fun hasLiveTabInvites(tabId: String, nowMs: Long): Boolean
-
-    /** People who joined stay. Throws [AccessDeniedException] if the server refuses. */
-    suspend fun cancelTabInvites(tabId: String, nowMs: Long)
-
-    /**
-     * So [uid] can't use one to come back once they're removed. Throws [AccessDeniedException] if
-     * the server refuses.
-     */
-    suspend fun cancelTabInvitesBy(tabId: String, uid: String)
-
-    /** @throws AccessDeniedException if the server refuses */
-    suspend fun fetchTabAccess(tabId: String): List<SharingRules.Access>
-
-    /** How [uid] joined the tab [tabId], or null if there's no record of it */
-    suspend fun fetchTabAccess(tabId: String, uid: String): SharingRules.Access?
-
-    /**
-     * So the playlist's members can join the tab. Throws [AccessDeniedException] if the server
-     * refuses.
-     */
-    suspend fun shareTabVia(tabId: String, playlistId: String)
 
     /**
      * Adds what a chord following calibration found as a new report, to improve the defaults; needs a signed-in user,

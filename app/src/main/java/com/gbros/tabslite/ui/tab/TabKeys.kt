@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.key
 import com.gbros.tabslite.LoadingState
+import com.gbros.tabslite.data.PageTurnerMode
+import com.gbros.tabslite.utilities.KeyboardFocus
 import com.gbros.tabslite.utilities.LocalIsTv
 import com.gbros.tabslite.utilities.OnKeyboardShortcut
 import com.gbros.tabslite.utilities.ProvideKeyboardShortcutHelp
@@ -58,10 +60,25 @@ internal fun TabKeys(
     onVolumeKeyStep: (faster: Boolean) -> Unit,
     /** The volume key that changed the autoscroll speed was let go */
     onVolumeKeyReleased: () -> Unit,
+    /** A keyboard shortcut changed the autoscroll speed a step */
+    onAutoscrollSpeedStep: (faster: Boolean) -> Unit,
 ) {
     val isTv = LocalIsTv.current
     val coroutineScope = rememberCoroutineScope()
+    val scrollBy: (Float) -> Unit = { px ->
+        if (state.wantsMicrophone) followScrolls.tryEmit(px) else coroutineScope.launch { scrollState.animateScrollBy(px) }
+    }
     OnKeyboardShortcut { event ->
+        // moving around with a keyboard, which needs to scroll the tab too, isn't the page turning that's Pro
+        val pageKeysOnly = state.pageTurnerNeedsPro || state.pageTurnerMode == PageTurnerMode.Off || KeyboardFocus.onControl
+        if (!isTv && KeyboardFocus.tabbing && pageKeysOnly) {
+            return@OnKeyboardShortcut handlePageKeyEvent(event, scrollState.layoutInfo.viewportSize.height, scrollBy)
+        }
+        // a TV's remote sends the same keys, and scrolls without Pro. The key isn't consumed, so a keyboard still moves the focus
+        if (!isTv && state.pageTurnerNeedsPro && isPageTurnerPress(event)) {
+            actions.onPageTurnerNeedsPro()
+            return@OnKeyboardShortcut false
+        }
         // handled at the root layout level rather than through Compose focus, so presses work
         // without the user tapping first and never activate whichever button has focus
         handlePageTurnerKeyEvent(
@@ -71,7 +88,7 @@ internal fun TabKeys(
             viewportHeightPx = scrollState.layoutInfo.viewportSize.height,
             lineHeightPx = lineHeightPx,
             onToggleAutoscroll = onToggleAutoscroll,
-            scrollBy = { px -> if (state.wantsMicrophone) followScrolls.tryEmit(px) else coroutineScope.launch { scrollState.animateScrollBy(px) } },
+            scrollBy = scrollBy,
         )
     }
 
@@ -115,12 +132,16 @@ internal fun TabKeys(
             when (shortcut) {
                 TabShortcut.TextBigger -> { actions.onZoom(KEYBOARD_ZOOM_FACTOR); actions.onZoomFinished() }
                 TabShortcut.TextSmaller -> { actions.onZoom(1 / KEYBOARD_ZOOM_FACTOR); actions.onZoomFinished() }
-                TabShortcut.TransposeUp -> if (state.hasChords) chordActions.onTransposeUp() else return@handleShortcut false
-                TabShortcut.TransposeDown -> if (state.hasChords) chordActions.onTransposeDown() else return@handleShortcut false
+                TabShortcut.TextReset -> actions.onZoomReset()
+                TabShortcut.AutoscrollFaster -> onAutoscrollSpeedStep(true)
+                TabShortcut.AutoscrollSlower -> onAutoscrollSpeedStep(false)
+                TabShortcut.ToggleFavorite -> if (event.nativeKeyEvent.repeatCount == 0) actions.onFavoriteButtonClick()
+                TabShortcut.TransposeUp -> if (state.showsChords) chordActions.onTransposeUpClick() else return@handleShortcut false
+                TabShortcut.TransposeDown -> if (state.showsChords) chordActions.onTransposeDownClick() else return@handleShortcut false
                 // a held key repeats; toggling on every repeat would flicker autoscroll on and off
                 TabShortcut.ToggleAutoscroll -> if (event.nativeKeyEvent.repeatCount == 0) onToggleAutoscroll()
-                TabShortcut.NextInPlaylist -> if (playlist?.nextEntryId != null) navigation.toNextSong() else return@handleShortcut false
-                TabShortcut.PreviousInPlaylist -> if (playlist?.previousEntryId != null) navigation.toPreviousSong() else return@handleShortcut false
+                TabShortcut.NextInPlaylist -> if (playlist?.nextEntryId != null) navigation.toNextSong(playlist) else return@handleShortcut false
+                TabShortcut.PreviousInPlaylist -> if (playlist?.previousEntryId != null) navigation.toPreviousSong(playlist) else return@handleShortcut false
             }
             true
         }

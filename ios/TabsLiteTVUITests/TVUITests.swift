@@ -159,14 +159,14 @@ final class TVUITests: XCTestCase {
     func testATabIsAddedToAPlaylist() {
         launch("-tab", "sample-home-range")
         XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.wait))
-        moveFocus(to: app.buttons["Add to playlist"])
+        moveFocus(to: app.buttons["Playlists"])
         remote.press(.select)
         XCTAssertTrue(app.buttons["Campfire"].waitForExistence(timeout: Self.wait))
         keepScreenshot("tv-add-to-playlist")
         moveFocus(to: app.buttons["Campfire"])
         remote.press(.select)
         XCTAssertTrue(app.buttons["Campfire"].waitForNonExistence(timeout: Self.wait))
-        XCTAssertTrue(app.buttons["Add to playlist"].waitForExistence(timeout: Self.wait))
+        XCTAssertTrue(app.buttons["Playlists"].waitForExistence(timeout: Self.wait))
     }
 
     func testTheSettingsPanelChangesTheTab() {
@@ -211,6 +211,22 @@ final class TVUITests: XCTestCase {
         XCTAssertGreaterThan(line.frame.width, app.frame.width / 2)
         XCTAssertLessThanOrEqual(line.frame.maxX, app.frame.maxX)
         keepScreenshot("tv-tablature")
+    }
+
+    func testAnEasierKeyIsPicked() {
+        launch("-tab", "sample-when-the-saints")
+        moveFocus(to: app.buttons["Settings"])
+        remote.press(.select)
+        moveFocus(to: button("Easier keys"))
+        remote.press(.select)
+        let easier = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Key of A (-2)")).firstMatch
+        moveFocus(to: easier)
+        keepScreenshot("tv-easier-keys")
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["-2"].waitForExistence(timeout: Self.wait))
+        remote.press(.menu)
+        XCTAssertTrue(anything("Key: A · Capo 2 for B").waitForExistence(timeout: Self.wait))
+        keepScreenshot("tv-easier-key-picked")
     }
 
     func testAnArtistsOtherSongs() {

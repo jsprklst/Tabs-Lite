@@ -5,7 +5,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
@@ -35,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gbros.tabslite.R
+import com.gbros.tabslite.utilities.KeepSystemBarsHidden
+import com.gbros.tabslite.utilities.LocalIsTv
 import com.gbros.tabslite.appContainer
 import com.gbros.tabslite.data.sync.SharingRules
 import com.gbros.tabslite.ui.theme.AppTheme
@@ -54,7 +58,7 @@ fun JoinWithInvite(
     onDismiss: () -> Unit,
 ) {
     val app = LocalContext.current.appContainer
-    val viewModel = viewModel(key = "join-${target.path}-$id") { JoinViewModel(target, id, secret, app.tabs, app.playlists, app.account) }
+    val viewModel = viewModel(key = "join-${target.path}-$id") { app.viewModels.join(target, id, secret) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var reported by rememberSaveable { mutableStateOf(false) }
 
@@ -70,7 +74,14 @@ fun JoinWithInvite(
             state = state,
             onNameChange = viewModel::onNameChange,
             onJoin = viewModel::join,
-            onSignIn = onNavigateToSignIn,
+            signIn = {
+                // typing on a TV is slow, so its account screen shows a code to approve on a phone
+                if (LocalIsTv.current) {
+                    Button(onClick = onNavigateToSignIn, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.action_sign_in)) }
+                } else {
+                    SignInHere()
+                }
+            },
             onDismiss = onDismiss,
         )
     }
@@ -83,24 +94,27 @@ fun JoinSheet(
     state: JoinUiState,
     onNameChange: (String) -> Unit,
     onJoin: () -> Unit,
-    onSignIn: () -> Unit,
+    /** The ways to sign in, shown while signed out */
+    signIn: @Composable ColumnScope.() -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        JoinSheetContent(state, onNameChange, onJoin, onSignIn)
+        KeepSystemBarsHidden()
+        JoinSheetContent(state, onNameChange, onJoin, signIn)
     }
 }
 
-/** The join sheet's text, then a sign-in button, a spinner while checking, or the name field and Join button */
+/** The join sheet's text, then the ways to sign in, a spinner while checking, or the name field and Join button */
 @Composable
 private fun JoinSheetContent(
     state: JoinUiState,
     onNameChange: (String) -> Unit,
     onJoin: () -> Unit,
-    onSignIn: () -> Unit,
+    /** The ways to sign in, shown while signed out */
+    signIn: @Composable ColumnScope.() -> Unit,
 ) {
     // what the field shows, taking the ViewModel's name when it changes it (the account's name)
     var name by rememberSaveable(state.nameRevision) { mutableStateOf(state.name) }
@@ -110,6 +124,7 @@ private fun JoinSheetContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            .imePadding()
             .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
     ) {
         Text(
@@ -121,9 +136,7 @@ private fun JoinSheetContent(
         when {
             !state.isSignedIn -> {
                 Text(stringResource(R.string.join_sign_in_description))
-                Button(onClick = onSignIn, modifier = Modifier.align(Alignment.End)) {
-                    Text(stringResource(R.string.action_sign_in))
-                }
+                signIn()
             }
             state.status == JoinStatus.Checking -> Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()

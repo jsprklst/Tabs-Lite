@@ -1,10 +1,13 @@
 package com.gbros.tabslite.ui.search
 
+import com.gbros.tabslite.data.search.LocalSearch
+import com.gbros.tabslite.data.tag.TagRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gbros.tabslite.LoadingState
 import com.gbros.tabslite.data.AccountRepository
 import com.gbros.tabslite.data.ReviewResponseRepository
+import com.gbros.tabslite.data.SettingsRepository
 import com.gbros.tabslite.data.TabRepository
 import com.gbros.tabslite.data.tab.Tab
 import com.gbros.tabslite.data.tab.TabType
@@ -59,6 +62,12 @@ class SongVersionViewModel(
     account: AccountRepository,
     /** What moderators answered about the user's tabs and fixes */
     reviews: ReviewResponseRepository,
+    /** The user's tags, to search by */
+    tags: TagRepository,
+    /** Finds songs by tag and play history */
+    localSearch: LocalSearch,
+    /** Where the kinds of tab the search bar looks for are saved */
+    settings: SettingsRepository,
     initialType: TabType? = null,
 ) : ViewModel() {
 
@@ -91,7 +100,7 @@ class SongVersionViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SongVersionUiState())
 
     /** The search bar, which shows the song's name once it's known unless the user changed it first */
-    val tabSearchBarViewModel = TabSearchBarViewModel(tabs = tabs, scope = viewModelScope)
+    val tabSearchBarViewModel = TabSearchBarViewModel(tabs = tabs, tags = tags, localSearch = localSearch, settings = settings, scope = viewModelScope)
 
     /** Shows the versions of [type] */
     fun onTypeSelected(type: TabType) {

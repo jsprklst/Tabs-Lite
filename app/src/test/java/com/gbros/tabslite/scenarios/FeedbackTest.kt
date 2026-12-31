@@ -2,9 +2,11 @@ package com.gbros.tabslite.scenarios
 
 import com.gbros.tabslite.ui.common.Message
 import com.gbros.tabslite.testing.TestApp
+import com.gbros.tabslite.ui.home.PlaylistsItem
 import com.gbros.tabslite.utilities.UserFeedback
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,6 +108,43 @@ class FeedbackTest {
 
         assertEquals(Message.FeedbackSent, playlist.state.shown().userMessage?.message)
         assertEquals("Let me reorder faster", sentFeedback.single().message)
+    }
+
+    @Test
+    fun feedbackFromASavedSearchsMenuIsSentAndThanked() = app.scenario {
+        signInWithPro("pro-user")
+        val search = newSavedSearch(newHome().state.shown().playlistItems.filterIsInstance<PlaylistsItem.OfSearch>().first().details.id)
+        assertEquals("pro-user@example.com", search.state.shown().accountEmail)
+        assertTrue(search.state.shown().isPlus)
+
+        search.sendFeedback("Let me sort these")
+
+        assertEquals(Message.FeedbackSent, search.state.shown().userMessage?.message)
+        assertEquals("Let me sort these", sentFeedback.single().message)
+    }
+
+    @Test
+    fun feedbackFromTheTunerIsSentAndThanked() = app.scenario {
+        signInWithPro("pro-user")
+        val tuner = newTuner()
+        assertEquals("pro-user@example.com", tuner.state.shown().accountEmail)
+
+        tuner.sendFeedback("Let me favorite tunings")
+
+        assertEquals(Message.FeedbackSent, tuner.state.shown().userMessage?.message)
+        assertEquals("Let me favorite tunings", sentFeedback.single().message)
+    }
+
+    @Test
+    fun writingToPrioritySupportFromTheAccountScreenIsSentAndThanked() = app.scenario {
+        signInWithPro("pro-user")
+        val account = newAccountScreen()
+
+        account.sendFeedback("My playlists don't sync")
+
+        assertEquals(Message.FeedbackSent, account.state.shown().userMessage?.message)
+        assertEquals("My playlists don't sync", sentFeedback.single().message)
+        assertEquals("true", sentFeedback.single().tags["pro"])
     }
 
     @Test

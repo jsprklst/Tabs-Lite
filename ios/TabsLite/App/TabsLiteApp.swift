@@ -9,17 +9,36 @@ struct TabsLiteApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        #if DEBUG
+        if ViewModelSource.useFakes { Self.setUpFakes() }
+        #endif
+        KeyWindow.startTracking()
+    }
+
+    #if DEBUG
+    /// Fills the fakes' store with what the launch arguments ask for
+    private static func setUpFakes() {
         // the fakes start with a free account; screenshots of the Pro states launch with `-pro`
         if LaunchArguments.current.pro { FakeStore.shared.isPlus = true }
+        if LaunchArguments.current.admin {
+            FakeStore.shared.hasAdminRole = true
+            FakeStore.shared.settings.adminMode = true
+        }
         if LaunchArguments.current.responses { FakeStore.shared.answerSubmissions() }
+        if LaunchArguments.current.drafts { FakeStore.shared.addDrafts() }
+        FakeStore.shared.tabsChangedSinceDrafts = LaunchArguments.current.tabChangedSinceDraft
+        FakeStore.shared.songLoadFails = LaunchArguments.current.songLoadFails
         if LaunchArguments.current.signedOut { FakeStore.shared.signedInEmail = nil }
         if LaunchArguments.current.casting {
             FakeStore.shared.castingTo = "Living Room TV"
             FakeStore.shared.tvTabId = LaunchArguments.current.tvTab
         }
         if LaunchArguments.current.pinChords { FakeStore.shared.settings.pinChords = true }
+        if let columns = LaunchArguments.current.columns { FakeStore.shared.settings.songColumns = columns }
+        if LaunchArguments.current.fitsSong { FakeStore.shared.settings.fitSongOnPage = true }
+        if LaunchArguments.current.compact { FakeStore.shared.settings.compactSpacing = true }
         if LaunchArguments.current.hiddenAutoscroll {
-            FakeStore.shared.settings.autoscrollHideSystemBars = true
+            FakeStore.shared.settings.immersiveMode = .always
             FakeStore.shared.settings.autoscrollButtonOpacity = 0
         }
         FakeStore.shared.chordCalibration = LaunchArguments.current.chordCalibration
@@ -27,8 +46,8 @@ struct TabsLiteApp: App {
         // the edition without Pro, on the fakes too
         FakeStore.shared.proAvailable = false
         #endif
-        KeyWindow.startTracking()
     }
+    #endif
 
     var body: some Scene {
         // a window's value is the link it was opened with ("Open in New Window"), nil for the others
