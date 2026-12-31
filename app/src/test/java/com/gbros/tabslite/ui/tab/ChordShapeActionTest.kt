@@ -210,7 +210,7 @@ class ChordShapeActionTest {
             AppTheme {
                 ChordSettingsButton(
                     useFlats = false, onUseFlatsToggled = {},
-                    simplify = SimplifyChordsUiState(), onSimplifyClick = null,
+                    simplify = SimplifyChordsUiState(), onSimplifyClick = {},
                     notation = ChordNotation.English, onNotationChange = {},
                     savedShapeCount = count.value, onResetAllChordShapes = { count.value = 0 },
                 )

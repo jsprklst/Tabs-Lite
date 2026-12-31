@@ -673,19 +673,9 @@ fun TabScreen(
                     // opens on top of the chord sheet, so closing it comes back to the chord
                     onSimplifyClick = { sheets.openSimplify(chordActions) },
                     docked = docked,
-                    manualShapeId = details.manualShapeId,
-                    preferredShapeId = details.preferredShapeId,
-                    onChordShapeSelected = if (details.canChooseShape) chordActions::onChordShapeSelected else null,
-                    savedShapeCount = details.savedShapeCount ?: 0,
-                    automaticallyOptimizedShapeId = details.automaticallyOptimizedShapeId,
-                    resetShapeId = details.resetShapeId,
-                    onResetAllChordShapes = if (details.savedShapeCount != null) chordActions::onResetAllChordShapes else null,
                     songChords = (state.chordSequence.events.map { it.name } + state.chordNames + listOf(details.simplified?.simpler ?: details.chord))
                         .filterNot { it.equals("N.C.", true) || it.equals("N.C", true) }.distinct(),
-                    manuallySavedChords = state.chords.manuallySavedChords,
-                    automaticallyOptimizedChords = state.chords.automaticallyOptimizedChords,
                     simplifiedChords = state.simplifiedChordNames,
-                    onSongChordSelected = { chordActions.onChordClick(it, null) },
                 )
             }
         }

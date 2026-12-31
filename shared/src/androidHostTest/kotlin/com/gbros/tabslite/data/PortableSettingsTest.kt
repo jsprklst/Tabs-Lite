@@ -50,6 +50,7 @@ class PortableSettingsTest {
         "chordFollowCalibration", "savedAppleTvs",
         "volumeKeysTipShown", "chordFollowTapTipShown", "importTabFormatsDismissed", "tabGuideCardDismissed", "recentlyPlayedAdded", "savedSearchesExplained", "savesNotesOnDevice",
         "adminMode",
+        "adaptiveAutoscroll", "adaptiveChords", "pinnedChordScale",
     )
 
     @Test

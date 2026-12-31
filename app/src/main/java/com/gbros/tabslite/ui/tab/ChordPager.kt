@@ -153,6 +153,40 @@ internal fun ChordTitleShapeAction(
     }
 }
 
+/** Save the displayed shape or return to the automatically selected shape. */
+@Composable
+private fun ShapePageActions(
+    displayedId: String?,
+    manualShapeId: String?,
+    page: Int,
+    baselinePage: Int,
+    onChordShapeSelected: (String?) -> Unit,
+    scrollToPage: (Int) -> Unit,
+) {
+    val saved = displayedId != null && displayedId == manualShapeId
+    IconButton(
+        enabled = displayedId != null && !saved,
+        onClick = { displayedId?.let(onChordShapeSelected) },
+    ) {
+        Icon(
+            imageVector = if (saved) Icons.Default.Star else Icons.Default.StarBorder,
+            contentDescription = stringResource(if (saved) R.string.chord_shape_saved else R.string.chord_save_shape),
+            tint = if (saved) {
+                if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFEAB54F) else Color(0xFF956000)
+            } else LocalContentColor.current,
+        )
+    }
+    IconButton(
+        enabled = manualShapeId != null || page != baselinePage,
+        onClick = {
+            if (manualShapeId != null) onChordShapeSelected(null)
+            scrollToPage(baselinePage)
+        },
+    ) {
+        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.chord_reset_shape))
+    }
+}
+
 /** The height of a chord diagram where there's room for it, as in the chord sheet */
 internal val DEFAULT_DIAGRAM_HEIGHT = 240.dp
 
@@ -183,29 +217,7 @@ fun PianoChordPager(
         } else null,
         actions = if (onChordShapeSelected != null) {
             { page, scrollToPage ->
-                val displayedId = voicings.getOrNull(page)?.let(PianoVoicingOptimizer::id)
-                val saved = displayedId != null && displayedId == manualShapeId
-                IconButton(
-                    enabled = displayedId != null && !saved,
-                    onClick = { displayedId?.let(onChordShapeSelected) },
-                ) {
-                    Icon(
-                        imageVector = if (saved) Icons.Default.Star else Icons.Default.StarBorder,
-                        contentDescription = stringResource(if (saved) R.string.chord_shape_saved else R.string.chord_save_shape),
-                        tint = if (saved) {
-                            if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFEAB54F) else Color(0xFF956000)
-                        } else LocalContentColor.current,
-                    )
-                }
-                IconButton(
-                    enabled = manualShapeId != null || page != baselinePage,
-                    onClick = {
-                        if (manualShapeId != null) onChordShapeSelected(null)
-                        scrollToPage(baselinePage)
-                    },
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.chord_reset_shape))
-                }
+                ShapePageActions(ids.getOrNull(page), manualShapeId, page, baselinePage, onChordShapeSelected, scrollToPage)
             }
         } else null,
     ) { page ->
@@ -284,29 +296,7 @@ fun ChordPager(
         } else null,
         actions = if (onChordShapeSelected != null) {
             { page, scrollToPage ->
-                val displayedId = chordVariations.getOrNull(page)?.varId
-                val saved = displayedId != null && displayedId == manualShapeId
-                IconButton(
-                    enabled = displayedId != null && !saved,
-                    onClick = { displayedId?.let(onChordShapeSelected) },
-                ) {
-                    Icon(
-                        imageVector = if (saved) Icons.Default.Star else Icons.Default.StarBorder,
-                        contentDescription = stringResource(if (saved) R.string.chord_shape_saved else R.string.chord_save_shape),
-                        tint = if (saved) {
-                            if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFEAB54F) else Color(0xFF956000)
-                        } else LocalContentColor.current,
-                    )
-                }
-                IconButton(
-                    enabled = manualShapeId != null || page != baselinePage,
-                    onClick = {
-                        if (manualShapeId != null) onChordShapeSelected(null)
-                        scrollToPage(baselinePage)
-                    },
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.chord_reset_shape))
-                }
+                ShapePageActions(chordVariations.getOrNull(page)?.varId, manualShapeId, page, baselinePage, onChordShapeSelected, scrollToPage)
             }
         } else null,
     ) { page ->

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_section_instrument" translation_description="Heading of the global instrument selection in the main menu">Instrument for chords</string>
+    <string name="chord_shape_counter" translation_description="Current chord diagram number and total number of chord diagrams">%1$d of %2$d</string>
+    <string name="chord_optimization_triads_short">Triads</string>
+    <string name="chord_optimization_automatic">Optimized</string>
+    <string name="chord_optimization_open">Open</string>
+    <string name="chord_optimization_barre">Barre</string>
+    <string name="chord_optimization_power">Power</string>
+    <string name="chord_optimization_funk">Funk</string>
+    <string name="chord_manually_saved_marker">Manually saved shape</string>
+    <string name="chord_automatically_optimized_marker">Automatically optimized shape</string>
+    <string name="chord_simplified_marker">Simplified chord</string>
+    <string name="chord_save_shape">Save this shape</string>
+    <string name="chord_shape_saved">Shape saved</string>
+    <string name="chord_reset_shape">Reset saved shape</string>
+    <string name="chord_reset_all_shapes">Reset all shapes</string>
+    <string name="chord_reset_all_title">Reset saved chord shapes?</string>
+    <string name="chord_reset_all_message">Reset all manually saved chord shapes for this song in the current tuning? Your optimization settings will be kept.</string>
+    <string name="chord_reset_all_confirm">Reset</string>
+    <string name="piano_compact_voicings">Compact voicings</string>
+    <string name="piano_root_short">Root</string>
+    <string name="piano_compact_short">Compact</string>
+    <string name="piano_mode_root_description">Keep the root as the lowest right-hand note</string>
+    <string name="piano_mode_compact_description">Keep chord tones within an octave</string>
+    <string name="piano_left_hand_bass">Show left-hand bass</string>
+    <string name="piano_left_hand_note">Left hand: %1$s</string>
+    <string name="chord_prefer_lower_frets">Prefer lower frets</string>
+    <string name="chord_style_default">Original</string>
+    <string name="chord_style_simplified">Simplified</string>
+    <string name="chord_style_preferences">Optimization preferences (optional)</string>
+    <string name="chord_style_min_movement">Prioritize minimal movement</string>
+    <string name="adaptive_autoscroll_title">Adaptive autoscroll</string>
+    <string name="adaptive_autoscroll_description">Learn from small manual scroll corrections and remember the speed for each song.</string>
+    <string name="adaptive_chords">Adaptive chords</string>
+    <string name="pinned_other_chords">Other chords</string>
+    <string name="chord_mode_original_description">Keep the usual shapes</string>
+    <string name="chord_mode_simplified_description">Use simpler chord names</string>
+    <string name="chord_mode_automatic_description">Choose shapes that fit the song</string>
+    <string name="chord_mode_open_description">Prefer open strings</string>
+    <string name="chord_mode_barre_description">Prefer standard movable barres</string>
+    <string name="chord_mode_triads_description">Three-note voicings</string>
+    <string name="chord_mode_power_description">Root and fifth, with optional octave</string>
+    <string name="chord_mode_funk_description">Compact four-string voicings</string>
+    <string name="pinned_chord_size">Chord diagram size</string>
+    <string name="chord_optimization_result">Automatically changed chord shapes: %1$d</string>
+    <string name="chord_simplification_result">Simplified chord names: %1$d</string>
+    <string name="chord_mode_settings">%1$s settings</string>
+    <string name="pinned_chords_collapsed">Collapsed</string>
+    <string name="pinned_chords_fullscreen">Full screen</string>
+    <string name="pinned_chords_open_fullscreen">Open full-screen chord overview</string>
+    <string name="pinned_chords_exit_fullscreen">Exit full-screen chord overview</string>
+</resources>

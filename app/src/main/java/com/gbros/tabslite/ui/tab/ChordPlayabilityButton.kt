@@ -190,7 +190,7 @@ internal fun ChordPlayabilityButton(
             TextButton(onClick = {
                 editing = null
                 actions.onChordPlayingStyleChanged(prefs.copy(preferLowerFrets = lower, minimizeMovement = movement, pianoLeftBass = leftBass))
-            }) { Text(stringResource(R.string.chord_style_done)) }
+            }) { Text(stringResource(R.string.generic_action_done)) }
         },
         dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(android.R.string.cancel)) } },
     )

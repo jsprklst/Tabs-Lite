@@ -104,9 +104,6 @@ interface TabChordActions : SimplifyChordsActions {
     fun onPinnedChordScaleChanged(scale: Float) {}
     fun onChordShapeSelected(variationId: String?) {}
     fun onResetAllChordShapes() {}
-    fun onChordOptimizationChanged(enabled: Boolean) {}
-    fun onChordOptimizationModeChanged(mode: ChordOptimizationMode) {}
-    fun onPreferLowerFretsChanged(enabled: Boolean) {}
     fun onChordPlayingStyleChanged(prefs: ChordShapePreferences) {}
     fun onChordModeSelected(mode: ChordOptimizationMode?, simplified: Boolean) {}
 }

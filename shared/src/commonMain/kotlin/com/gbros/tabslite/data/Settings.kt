@@ -355,21 +355,6 @@ class SettingsRepository(private val dataAccess: DataAccess) {
         if (saved.isNotEmpty()) dataAccess.upsertPreferences(saved.map { Preference(it.name, "") })
     }
 
-    suspend fun setChordOptimization(tabId: String, tuning: ChordTuning?, enabled: Boolean) =
-        save(shapePrefix(tabId, tuning) + "optimize", enabled.toString())
-
-    suspend fun setChordOptimizationMode(tabId: String, mode: ChordOptimizationMode) {
-        if (mode == ChordOptimizationMode.MinimalMovement) {
-            dataAccess.upsertPreferences(listOf(
-                Preference(songOptimizationModeKey(tabId), mode.singleStyle().name),
-                Preference(songMovementKey(tabId), "true"),
-            ))
-        } else save(songOptimizationModeKey(tabId), mode.singleStyle().name)
-    }
-
-    suspend fun setPreferLowerFrets(tabId: String, enabled: Boolean) =
-        save(songLowerFretsKey(tabId), enabled.toString())
-
     /** Apply a complete playing-style selection atomically, leaving manual overrides alone. */
     suspend fun setChordPlayingStyle(tabId: String, tuning: ChordTuning?, prefs: ChordShapePreferences) =
         if (tuning == null) {

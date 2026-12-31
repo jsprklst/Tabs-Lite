@@ -80,31 +80,18 @@ internal fun ChordModalBottomSheet(
     onNavigateToAccount: () -> Unit,
     onSimplifyClick: () -> Unit,
     docked: Boolean = false,
-    modifier: Modifier = Modifier,
-    manualShapeId: String? = null,
-    preferredShapeId: String? = null,
-    onChordShapeSelected: ((String?) -> Unit)? = null,
-    savedShapeCount: Int = 0,
-    automaticallyOptimizedShapeId: String? = null,
-    resetShapeId: String? = null,
-    onResetAllChordShapes: (() -> Unit)? = null,
     songChords: List<String> = emptyList(),
-    manuallySavedChords: Set<String> = emptySet(),
-    automaticallyOptimizedChords: Set<String> = emptySet(),
     simplifiedChords: Set<String> = emptySet(),
-    onSongChordSelected: ((String) -> Unit)? = null,
 ) {
     val onDismiss = actions::onChordDetailsDismiss
     val content = @Composable { diagramHeight: Dp, headerEnd: (@Composable () -> Unit)? ->
         ChordDetailsContent(details, chords, actions, onNavigateToAccount, onSimplifyClick, diagramHeight, headerEnd,
-            manualShapeId, preferredShapeId, onChordShapeSelected, savedShapeCount,
-            automaticallyOptimizedShapeId, resetShapeId, onResetAllChordShapes, songChords,
-            manuallySavedChords, automaticallyOptimizedChords, simplifiedChords, onSongChordSelected)
+            songChords, simplifiedChords)
     }
     if (docked) {
-        val extraHeaderHeight = (if (onSongChordSelected != null && songChords.isNotEmpty()) 48.dp else 0.dp) +
-            (if (onChordShapeSelected != null) 22.dp else 0.dp)
-        ChordDetailsPanel(onDismiss = onDismiss, modifier = modifier, extraHeaderHeight = extraHeaderHeight, content = content)
+        val extraHeaderHeight = (if (songChords.isNotEmpty()) 48.dp else 0.dp) +
+            (if (details.canChooseShape) 22.dp else 0.dp)
+        ChordDetailsPanel(onDismiss = onDismiss, extraHeaderHeight = extraHeaderHeight, content = content)
         return
     }
 
@@ -132,7 +119,6 @@ internal fun ChordModalBottomSheet(
 @Composable
 private fun ChordDetailsPanel(
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
     extraHeaderHeight: Dp = 0.dp,
     content: @Composable (diagramHeight: Dp, headerEnd: (@Composable () -> Unit)?) -> Unit,
 ) {
@@ -141,7 +127,7 @@ private fun ChordDetailsPanel(
     val width = (currentWindowSize().width * 0.36f).coerceIn(CHORD_PANEL_MIN_WIDTH, CHORD_PANEL_MAX_WIDTH)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.fillMaxHeight(),
+        modifier = Modifier.fillMaxHeight(),
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -183,19 +169,12 @@ private fun ChordDetailsContent(
     onSimplifyClick: () -> Unit,
     diagramHeight: Dp,
     headerEnd: (@Composable () -> Unit)?,
-    manualShapeId: String?,
-    preferredShapeId: String?,
-    onChordShapeSelected: ((String?) -> Unit)?,
-    savedShapeCount: Int,
-    automaticallyOptimizedShapeId: String?,
-    resetShapeId: String?,
-    onResetAllChordShapes: (() -> Unit)?,
     songChords: List<String>,
-    manuallySavedChords: Set<String>,
-    automaticallyOptimizedChords: Set<String>,
     simplifiedChords: Set<String>,
-    onSongChordSelected: ((String) -> Unit)?,
 ) {
+    val onChordShapeSelected = if (details.canChooseShape) actions::onChordShapeSelected else null
+    val manualShapeId = details.manualShapeId
+    val automaticallyOptimizedShapeId = details.automaticallyOptimizedShapeId
     val instrument = chords.instrument
     val notation = chords.chordNotation
     val simplified = details.simplified
@@ -221,20 +200,20 @@ private fun ChordDetailsContent(
             onSimplifyClick = onSimplifyClick,
             notation = notation,
             onNotationChange = actions::onChordNotationChange,
-            savedShapeCount = savedShapeCount,
-            onResetAllChordShapes = onResetAllChordShapes,
+            savedShapeCount = details.savedShapeCount ?: 0,
+            onResetAllChordShapes = if (details.savedShapeCount != null) actions::onResetAllChordShapes else null,
         )
     }
     Column {
-        if (onSongChordSelected != null && songChords.isNotEmpty()) {
+        if (songChords.isNotEmpty()) {
             ChordQuickPicker(
                 chords = songChords,
                 selectedChord = simplified?.simpler ?: details.chord,
                 notation = notation,
-                manuallySavedChords = manuallySavedChords,
-                automaticallyOptimizedChords = automaticallyOptimizedChords,
+                manuallySavedChords = chords.manuallySavedChords,
+                automaticallyOptimizedChords = chords.automaticallyOptimizedChords,
                 simplifiedChords = simplifiedChords,
-                onSelected = onSongChordSelected,
+                onSelected = { actions.onChordClick(it, null) },
             )
         }
         FlowRow(
@@ -298,10 +277,10 @@ private fun ChordDetailsContent(
                 modifier = pagerModifier,
                 diagramHeight = diagramHeight,
                 titleShown = simplified == null && headerEnd == null,
-                preferredShapeId = preferredShapeId,
+                preferredShapeId = details.preferredShapeId,
                 manualShapeId = manualShapeId,
                 automaticallyOptimizedShapeId = automaticallyOptimizedShapeId,
-                resetShapeId = resetShapeId,
+                resetShapeId = details.resetShapeId,
                 onChordShapeSelected = onChordShapeSelected,
             )
         } else if (fretted) {
@@ -309,10 +288,10 @@ private fun ChordDetailsContent(
                 // the chord the diagrams are of; the info icon says which one was tapped
                 title = shownSimplerChord ?: shownTitle,
                 chordVariations = details.variations,
-                preferredShapeId = preferredShapeId,
+                preferredShapeId = details.preferredShapeId,
                 manualShapeId = manualShapeId,
                 automaticallyOptimizedShapeId = automaticallyOptimizedShapeId,
-                resetShapeId = resetShapeId,
+                resetShapeId = details.resetShapeId,
                 onChordShapeSelected = onChordShapeSelected,
                 modifier = pagerModifier,
                 info = missingInfo,

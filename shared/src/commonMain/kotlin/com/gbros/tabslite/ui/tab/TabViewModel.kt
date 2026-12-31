@@ -313,9 +313,6 @@ data class ChordDetailsUiState(
     val simplified: SimplifiedChordUiState? = null,
     val manualShapeId: String? = null,
     val preferredShapeId: String? = null,
-    val optimizeShapes: Boolean = false,
-    val optimizationMode: ChordOptimizationMode = ChordOptimizationMode.Automatic,
-    val preferLowerFrets: Boolean = false,
     val canChooseShape: Boolean = false,
     val savedShapeCount: Int? = null,
     val automaticallyOptimizedShapeId: String? = null,
@@ -1183,7 +1180,6 @@ class TabViewModel(
                     manualShapeId = manual?.takeIf { id -> variations.any { PianoVoicingOptimizer.id(it) == id } },
                     preferredShapeId = selected,
                     resetShapeId = (baseline ?: variations.firstOrNull())?.let(PianoVoicingOptimizer::id),
-                    optimizeShapes = prefs.optimize, optimizationMode = prefs.mode,
                     canChooseShape = pinned.editable && variations.isNotEmpty(),
                     savedShapeCount = prefs.manual.size.takeIf { pinned.editable },
                     automaticallyOptimizedShapeId = selected?.takeIf { detail.chord in pinned.automaticallyOptimizedChords },
@@ -1224,9 +1220,6 @@ class TabViewModel(
                 loadingState = if (hasGenerated) LoadingState.Success else detail.loadingState,
                 manualShapeId = manual?.takeIf { id -> variations.any { it.varId == id } },
                 preferredShapeId = selected?.takeIf { id -> variations.any { it.varId == id } },
-                optimizeShapes = pinned.preferences.optimize,
-                optimizationMode = pinned.preferences.mode,
-                preferLowerFrets = pinned.preferences.preferLowerFrets,
                 canChooseShape = pinned.editable && (detail.simplerChord == null || hasGenerated),
                 savedShapeCount = pinned.preferences.manual.size.takeIf { pinned.editable },
                 automaticallyOptimizedShapeId = selected?.takeIf { id ->
@@ -2078,28 +2071,6 @@ class TabViewModel(
         if (tuning == null && ui.chords.instrument != Instrument.Piano) return
         if ((ui.chordDetails?.savedShapeCount ?: 0) <= 0) return
         viewModelScope.launch { settings.resetAllChordShapes(id, tuning) }
-    }
-
-    override fun onChordOptimizationChanged(enabled: Boolean) {
-        val ui = state.value
-        val id = ui.tab?.tabId ?: return
-        val tuning = ui.chords.tuning ?: return
-        if (ui.chordDetails?.canChooseShape != true || tuning.instrument != Instrument.Guitar) return
-        viewModelScope.launch { settings.setChordOptimization(id, tuning, enabled) }
-    }
-
-    override fun onChordOptimizationModeChanged(mode: ChordOptimizationMode) {
-        val ui = state.value
-        val id = ui.tab?.tabId ?: return
-        if (ui.chordDetails?.canChooseShape != true || ui.chords.tuning?.instrument != Instrument.Guitar) return
-        viewModelScope.launch { settings.setChordOptimizationMode(id, mode) }
-    }
-
-    override fun onPreferLowerFretsChanged(enabled: Boolean) {
-        val ui = state.value
-        val id = ui.tab?.tabId ?: return
-        if (ui.chordDetails?.canChooseShape != true || ui.chords.tuning?.instrument != Instrument.Guitar) return
-        viewModelScope.launch { settings.setPreferLowerFrets(id, enabled) }
     }
 
     /** Shared header / chord-selector control; works even without a chord detail open. */

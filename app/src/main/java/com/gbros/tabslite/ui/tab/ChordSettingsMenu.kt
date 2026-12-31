@@ -45,7 +45,7 @@ fun ChordSettingsButton(
     useFlats: Boolean,
     onUseFlatsToggled: (Boolean) -> Unit,
     simplify: SimplifyChordsUiState,
-    onSimplifyClick: (() -> Unit)?,
+    onSimplifyClick: () -> Unit,
     notation: ChordNotation,
     onNotationChange: (ChordNotation) -> Unit,
     modifier: Modifier = Modifier,
@@ -62,7 +62,7 @@ fun ChordSettingsButton(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             // stays open, so the chords can be seen changing behind it
             UseFlatsMenuItem(useFlats = useFlats, onClick = { onUseFlatsToggled(!useFlats) })
-            if (onSimplifyClick != null) DropdownMenuItem(
+            DropdownMenuItem(
                 text = { Text(stringResource(R.string.simplify_title)) },
                 trailingIcon = {
                     Row {

@@ -74,3 +74,4 @@ The code is `PlaylistBackup`, `PlaylistFileExportType` and `SelfContainedPlaylis
 - Notes on tabs: those written with an account are in it, and those written without one stay on the device until someone signs in. Also whether to stop asking to sign in to sync them.
 - Hints already shown or dismissed: the volume keys tip, the chord following tap tip, Import tab's list of formats, the guide to writing tabs, what saved searches are, and the sponsors shown. Also that Recently played was added to the saved searches, which every install does itself.
 - The account: the account playlists sync with, a sign-in under way, a sponsorship's name and purchase, admin mode, and old tabs to claim.
+- Preview-only local display and pacing settings: adaptive autoscroll, adaptive chords and pinned chord diagram size.
