@@ -118,6 +118,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.time.DurationUnit
 import kotlin.time.TimeSource
 
@@ -135,21 +136,6 @@ private const val SHOWN_TAB_ID_KEY = "shownTabId"
 
 /** The transposition shown: what the user set on this screen ([local]), or else the one saved for the tab */
 private fun shownTranspose(local: Int?, saved: Int?): Int = local ?: saved ?: 0
-
-/** A transposition by the written capo cancels that capo without changing the sounding key.
- * Using the existing stored transpose also restores the no-capo display on reopening a tab.
- */
-internal fun effectiveCapo(writtenCapo: Int, transpose: Int): Int =
-    if (writtenCapo in 1..11 && transpose.mod(12) == writtenCapo) 0 else writtenCapo
-
-/** Toggle between the written arrangement and the same sounding key without capo. */
-internal fun capoToggleTranspose(writtenCapo: Int, transpose: Int): Int? =
-    if (writtenCapo !in 1..11) null else if (effectiveCapo(writtenCapo, transpose) == 0) 0 else writtenCapo
-
-/** Piano starts at the guitar's sounding key, without applying an already removed capo twice. */
-internal fun initialPianoTranspose(writtenCapo: Int, guitarTranspose: Int): Int =
-    (guitarTranspose + effectiveCapo(writtenCapo, guitarTranspose) - writtenCapo) % 12
-
 
 /** Whether the tab is one people rate: not one only its author, or the people it's shared with, can read */
 private val Tab?.isRated: Boolean get() = this?.status !in listOf(Tab.STATUS_PRIVATE, Tab.STATUS_REJECTED, Tab.STATUS_GONE)
@@ -562,11 +548,8 @@ data class TabUiState(
             .toSet()
     }
 
-    /** Original capo metadata is retained; the displayed capo follows the saved transposition. */
-    val displayedCapo: Int get() = if (chords.instrument == Instrument.Piano) 0 else effectiveCapo(tab?.capo ?: 0, transpose)
-    val canToggleCapo: Boolean get() = (tab?.capo ?: 0) in 1..11 && hasChords &&
-        chords.instrument == Instrument.Guitar && chordNames.isNotEmpty() && !isCopyFromPhone && cast.remote == null
-    val capoRemoved: Boolean get() = (tab?.capo ?: 0) > 0 && displayedCapo == 0
+    /** The capo suggested by the upstream key picker, without changing the source metadata. */
+    val displayedCapo: Int get() = if (chords.instrument == Instrument.Piano) 0 else keys?.current?.capo ?: tab?.capo ?: 0
 
     /** Whether the phone's status and navigation bars are hidden now */
     val hidesSystemBars: Boolean get() = immersiveMode.hidesBars(autoscrolling = !autoscroll.paused)
@@ -954,7 +937,7 @@ class TabViewModel(
         val raw = shownTranspose(local.first, source?.savedTranspose)
         val capo = source?.tab?.capo ?: 0
         val delta = if (choice.instrument == Instrument.Piano) {
-            local.second ?: savedPiano ?: initialPianoTranspose(capo, raw)
+            local.second ?: savedPiano ?: 0
         } else raw
         val effective = if (choice.instrument == Instrument.Piano) delta + capo else raw
         ContentPitch(source?.tab?.content.orEmpty(), source?.tab?.tonalityName.orEmpty(), capo, effective, delta, choice.instrument == Instrument.Piano)
@@ -975,9 +958,7 @@ class TabViewModel(
         val keyContent = if (piano) TabContent.transpose(content, capo, useFlats) else content
         val writtenKey = if (piano && key.isNotBlank()) Chord.transposeChord(key, capo, useFlats) else key
         val keyCapo = if (piano) 0 else capo
-        val keys = KeyChoices.of(keyContent, writtenKey, keyCapo, displayTranspose, useFlats, simplify)?.let {
-            if (piano) it else it.copy(current = it.current.copy(capo = effectiveCapo(capo, transpose)))
-        }
+        val keys = KeyChoices.of(keyContent, writtenKey, keyCapo, displayTranspose, useFlats, simplify)
         val calculator = KeyCalculator.of(keyContent, writtenKey, keyCapo, displayTranspose, useFlats)
         TransposedContent(text, TabContent(text, notation, simplified?.originals.orEmpty()), notation, transpose, simplify != null, displayTranspose, keys, calculator)
     }.flowOn(ioDispatcher).stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -1468,7 +1449,7 @@ class TabViewModel(
         showMessage = { message -> screen.update { it.copy(userMessage = message) } },
         chordSequence = chordSequence,
         followedTab = ::followedTab,
-        tabCapo = { if (state.value.chords.instrument == Instrument.Piano) 0 else effectiveCapo(source.value?.tab?.capo ?: 0, currentTranspose()) },
+        tabCapo = { state.value.displayedCapo },
         isFollowing = ::followsChords,
     )
 
@@ -1939,7 +1920,7 @@ class TabViewModel(
         val tab = source.value?.tab
         val songName = tab?.songName.orEmpty()
         val artistName = tab?.artistName.orEmpty()
-        val capo = if (state.value.chords.instrument == Instrument.Piano) 0 else effectiveCapo(tab?.capo ?: 0, currentTranspose())
+        val capo = state.value.displayedCapo
         val content = transposed.value?.text.orEmpty()
         val notation = transposed.value?.notation ?: ChordNotation.English
         val isPdf = format == TabFileFormat.Pdf
@@ -2060,14 +2041,6 @@ class TabViewModel(
     /** Transposes the tab down a half step */
     override fun onTransposeDownClick() {
         if (castRemote.tvShowingThisTab() != null) onCastTranspose(-1) else if (state.value.chords.instrument == Instrument.Piano) transposeTo((screen.value.localPianoTranspose ?: state.value.transpose) - 1) else transpose(-1)
-    }
-
-    /** Cancel the source capo (or restore the written arrangement), without enabling shape optimization. */
-    override fun onToggleCapo() {
-        val tab = source.value?.tab ?: return
-        if (!state.value.canToggleCapo || castRemote.tvShowingThisTab() != null) return
-        val steps = capoToggleTranspose(tab.capo, currentTranspose()) ?: return
-        transposeTo(steps)
     }
 
     /** Downloads the tab again; ignored while a reload shown over its content is running */

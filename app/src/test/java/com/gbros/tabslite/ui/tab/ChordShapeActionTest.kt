@@ -310,7 +310,6 @@ class ChordShapeActionTest {
         modeButton("Original chords").performClick()
         radio("Original chords").assertIsSelected()
         compose.onNodeWithText("Prefer lower frets").assertDoesNotExist()
-        compose.onNodeWithText("No capo (+3)").assertDoesNotExist()
         compose.onNodeWithText("Adaptive chords").assertDoesNotExist()
         compose.onNodeWithText("Choose shapes that fit the song").assertIsDisplayed()
         compose.onNodeWithText("Settings").assertDoesNotExist()
@@ -471,31 +470,24 @@ class ChordShapeActionTest {
     }
 
     @Test
-    fun capoChoiceLivesBehindTransposeAndKeepsOuterButtonsInPlace() {
+    fun transposeResetKeepsOuterButtonsInPlace() {
         val transpose = mutableStateOf(0)
         compose.setContent {
             AppTheme {
                 TabTransposeControls(currentTransposition = transpose.value,
                     onTransposeResetClick = { transpose.value = 0 },
                     onTransposeDownClick = { transpose.value-- },
-                    onTransposeUpClick = { transpose.value++ },
-                    noCapoSteps = 3, noCapoSelected = transpose.value == 3,
-                    onNoCapoClick = { transpose.value = if (transpose.value == 3) 0 else 3 })
+                    onTransposeUpClick = { transpose.value++ })
             }
         }
         val up = compose.onNodeWithContentDescription("Transpose up")
         val before = up.fetchSemanticsNode().boundsInRoot
-        modeButton("Transpose").performClick()
-        val noCapo = compose.onNodeWithText("No capo (+3)")
-        noCapo.assertIsDisplayed()
-        compose.onNode(hasText("No capo (+3)") and SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).assertDoesNotExist()
-        noCapo.performClick()
-        modeButton("+3").assertIsDisplayed()
+        compose.onNodeWithText("Transpose").assertIsDisplayed()
+        up.performClick()
+        modeButton("+1").assertIsDisplayed()
         assertEquals(before, up.fetchSemanticsNode().boundsInRoot)
-        modeButton("+3").performClick()
-        compose.onNodeWithText("No capo (+3)").assertDoesNotExist()
-        compose.onNodeWithText("Restore capo").performClick()
-        modeButton("Transpose").assertIsDisplayed()
+        modeButton("+1").performClick()
+        compose.onNodeWithText("Transpose").assertIsDisplayed()
         assertEquals(before, up.fetchSemanticsNode().boundsInRoot)
     }
 }

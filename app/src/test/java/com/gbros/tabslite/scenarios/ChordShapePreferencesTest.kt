@@ -343,7 +343,7 @@ class ChordShapePreferencesTest {
         screen.viewModel.onChordModeSelected(ChordOptimizationMode.BarreChords, false)
         assertEquals(ChordOptimizationMode.BarreChords, screen.state.shown().chords.shapePreferences.mode)
         // The guitar is already set to no capo: moving to piano must not add another two semitones.
-        screen.viewModel.onToggleCapo()
+        screen.viewModel.onKeyChosen(2)
         assertEquals(2, screen.state.shown().transpose)
         screen.viewModel.onInstrumentSelected(Instrument.Piano)
         val piano = screen.state.shown()
@@ -385,14 +385,17 @@ class ChordShapePreferencesTest {
     }
 
     @Test
-    fun removeCapoDoesNothingForSongWithoutCapoAndDoesNotEnableOptimization() = app.scenario {
+    fun transposingACapoFreeSongUsesUpstreamCapoWithoutEnablingOptimization() = app.scenario {
         backend.addChord("G", listOf(3, 0, 0, 0, 2, 3))
         val screen = newTabScreen(backend.addTab(songName = "No capo exercise", content = "{ch:G}Practice").tabId)
         screen.tapChord("G")
-        assertEquals(false, screen.state.shown().canToggleCapo)
-        screen.viewModel.onToggleCapo()
-        assertEquals(0, screen.state.shown().transpose)
-        assertEquals(false, screen.state.shown().chordDetails!!.optimizeShapes)
+        assertEquals(0, screen.state.shown().displayedCapo)
+        screen.viewModel.onKeyChosen(1)
+        assertEquals(1, screen.state.shown().transpose)
+        assertEquals(11, screen.state.shown().displayedCapo)
+        assertEquals(false, screen.state.shown().chords.shapePreferences.optimize)
+        screen.viewModel.onTransposeResetClick()
+        assertEquals(0, screen.state.shown().displayedCapo)
     }
 
     @Test
@@ -474,14 +477,14 @@ class ChordShapePreferencesTest {
         assertEquals(expected, optimized.preferredShapeId)
         assertEquals(true, "Dm" in screen.state.shown().chords.automaticallyOptimizedChords)
         org.junit.Assert.assertNotEquals(before, expected)
-        screen.viewModel.onToggleCapo()
+        screen.viewModel.onKeyChosen(3)
         assertEquals(3, screen.state.shown().transpose)
         assertEquals(0, screen.state.shown().displayedCapo)
         val noCapo = screen.state.shown().chords
         assertEquals(true, noCapo.shapePreferences.optimize)
         val dSharp = noCapo.pinnedVariations.first { it.chordId == "D#m" || it.chordId == "Ebm" }
         assertEquals(6, dSharp.fretRange().first)
-        screen.viewModel.onToggleCapo()
+        screen.viewModel.onKeyChosen(0)
         assertEquals(3, screen.state.shown().displayedCapo)
         assertEquals(true, screen.state.shown().chords.shapePreferences.optimize)
         screen.tapChord("Dm")
@@ -511,7 +514,7 @@ class ChordShapePreferencesTest {
         assertEquals(listOf("C", "Am"), screen.state.shown().chords.pinnedVariations.map { it.chordId })
         assertEquals(false, screen.state.shown().chords.shapePreferences.optimize)
 
-        screen.viewModel.onToggleCapo()
+        screen.viewModel.onKeyChosen(3)
         assertEquals(0, screen.state.shown().displayedCapo)
         val transposed = names()
         assertEquals(2, transposed.size)
@@ -519,7 +522,7 @@ class ChordShapePreferencesTest {
         assertEquals("Cm", transposed[1])
         assertEquals(transposed, screen.state.shown().chords.pinnedVariations.map { it.chordId })
 
-        screen.viewModel.onToggleCapo()
+        screen.viewModel.onKeyChosen(0)
         assertEquals(3, screen.state.shown().displayedCapo)
         assertEquals(listOf("C", "Am"), names())
         screen.viewModel.onChordModeSelected(ChordOptimizationMode.Automatic, false)

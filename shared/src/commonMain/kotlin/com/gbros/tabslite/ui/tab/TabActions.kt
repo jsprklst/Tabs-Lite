@@ -100,7 +100,6 @@ interface TabChordActions : SimplifyChordsActions {
     /** The user dragged the pinned chords above the tab to this many rows */
     fun onPinnedChordRowsChange(rows: Int) {}
     fun onPinnedChordRowsChange(rows: Int, landscape: Boolean) = onPinnedChordRowsChange(rows)
-    fun onToggleCapo() {}
     fun onAdaptiveChordsChanged(enabled: Boolean) {}
     fun onPinnedChordScaleChanged(scale: Float) {}
     fun onChordShapeSelected(variationId: String?) {}

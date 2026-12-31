@@ -13,18 +13,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -52,83 +45,29 @@ private val RESET_WIDTH = 48.dp
  * steps, which resets it. It's the same size either way, so the buttons stay under the finger.
  */
 @Composable
-fun TabTransposeControls(
-    currentTransposition: Int,
-    onTransposeResetClick: () -> Unit,
-    onTransposeDownClick: () -> Unit,
-    onTransposeUpClick: () -> Unit,
-    noCapoSteps: Int? = null,
-    noCapoSelected: Boolean = false,
-    onNoCapoClick: () -> Unit = {},
-) {
+fun TabTransposeControls(currentTransposition: Int, onTransposeResetClick: () -> Unit, onTransposeDownClick: () -> Unit, onTransposeUpClick: () -> Unit) {
     val transposed = currentTransposition != 0
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(HEIGHT)) {
             StepButton(ImageVector.vectorResource(id = R.drawable.ic_remove), stringResource(R.string.tab_transpose_down), onTransposeDownClick)
-            if (noCapoSteps != null && noCapoSteps > 0) {
-                CapoTransposeMenu(currentTransposition, noCapoSteps, noCapoSelected, onNoCapoClick, onTransposeResetClick)
-            } else {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxHeight()) {
-                    // the label and the widest number are always laid out, so the control is as wide as the wider one in any language and text size
-                    Text(
-                        text = stringResource(R.string.tab_remote_transpose_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        modifier = if (transposed) Modifier.hidden() else Modifier,
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxHeight()) {
+                // the label and the widest number are always laid out, so the control is as wide as the wider one in any language and text size
+                Text(
+                    text = stringResource(R.string.tab_remote_transpose_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    modifier = if (transposed) Modifier.hidden() else Modifier,
+                )
+                TransposedBy(halfSteps = WIDEST_TRANSPOSITION, modifier = Modifier.hidden())
+                if (transposed) {
+                    TransposedBy(
+                        halfSteps = currentTransposition,
+                        modifier = Modifier.matchParentSize()
+                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.tab_transpose_reset), onClick = onTransposeResetClick),
                     )
-                    TransposedBy(halfSteps = WIDEST_TRANSPOSITION, modifier = Modifier.hidden())
-                    if (transposed) {
-                        TransposedBy(
-                            halfSteps = currentTransposition,
-                            modifier = Modifier.matchParentSize()
-                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.tab_transpose_reset), onClick = onTransposeResetClick),
-                        )
-                    }
                 }
             }
             StepButton(Icons.Default.Add, stringResource(R.string.tab_transpose_up), onTransposeUpClick)
-        }
-    }
-}
-
-/** The middle label opens capo choices; the reset remains a separate tap target. */
-@Composable
-private fun CapoTransposeMenu(transpose: Int, capo: Int, noCapo: Boolean, onToggleCapo: () -> Unit, onReset: () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val label = stringResource(R.string.tab_remote_transpose_label)
-    val amount = if (transpose > 0) "+$transpose" else "$transpose"
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxHeight()) {
-        // Lay out both states so neither of the outer transpose buttons moves.
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.hidden()) {
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.hidden()) {
-            Text("$WIDEST_TRANSPOSITION", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))
-            Box(Modifier.width(32.dp).height(1.dp)) {}
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxHeight().clickable(role = Role.Button, onClick = { expanded = true }),
-            ) {
-                Text(if (transpose == 0) label else amount, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))
-            }
-            if (transpose != 0) {
-                Box(contentAlignment = Alignment.Center,
-                    modifier = Modifier.width(32.dp).fillMaxHeight().clickable(role = Role.Button, onClick = onReset)) {
-                    Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.tab_transpose_reset), modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(if (noCapo) stringResource(R.string.restore_capo)
-                    else stringResource(R.string.no_capo_transpose, capo)) },
-                onClick = { expanded = false; onToggleCapo() },
-            )
         }
     }
 }
@@ -174,7 +113,7 @@ private fun TabTransposeControlsPreview() {
     AppTheme {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TabTransposeControls(currentTransposition = 0, {}, {}, {})
-            TabTransposeControls(currentTransposition = 3, {}, {}, {}, noCapoSteps = 3, noCapoSelected = true)
+            TabTransposeControls(currentTransposition = 2, {}, {}, {})
         }
     }
 }

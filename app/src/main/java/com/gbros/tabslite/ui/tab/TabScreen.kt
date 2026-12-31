@@ -1022,6 +1022,7 @@ fun TabScreen(
                 ) {
                     TabChordControls(state, chordActions, sheets)
                     TabInstrumentButton(state, chordActions::onInstrumentSelected)
+                    keyPicker(state, chordActions)?.let { KeyPicker(it) }
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     PinnedChords(

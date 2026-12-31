@@ -47,9 +47,9 @@ jobs:
               # One Gradle invocation preserves task sharing and the existing build/configuration caches.
               ./gradlew :app:assembleFossDebug \
                 :shared:testAndroidHostTest \
-                --tests '*ChordShapeOptimizerTest' --tests '*GuitarTriadsTest' --tests '*CapoToggleTest' --tests '*ChordSectionsTest' \
+                --tests '*ChordShapeOptimizerTest' --tests '*GuitarTriadsTest' --tests '*CapoTranspositionTest' --tests '*KeyChoicesTest' --tests '*KeyCalculatorTest' --tests '*ChordSectionsTest' \
                 :app:testFossDebugUnitTest \
-                --tests '*ChordShapePreferencesTest' --tests '*ChordShapeActionTest' --tests '*AdaptiveChordsTest' --tests '*AdaptiveAutoscrollTest' --tests '*PinnedChordsRowsTest' --tests '*TabScreenLayoutTest.versionStaysAtTop*' --tests '*TabScreenLayoutTest.chordHandle*' --tests '*TabScreenLayoutTest.chordOverview*' --tests '*TabScreenLayoutTest.unpinningTheChordsKeepsTheSameLinesOnScreen' --tests '*TabScreenLayoutTest.aTabStartsAtItsPlaceOnceItHasLoaded' \
+                --tests '*ChordShapePreferencesTest' --tests '*ChordShapeActionTest' --tests '*KeyPickerTest' --tests '*AdaptiveChordsTest' --tests '*AdaptiveAutoscrollTest' --tests '*PinnedChordsRowsTest' --tests '*TabScreenLayoutTest.versionStaysAtTop*' --tests '*TabScreenLayoutTest.chordHandle*' --tests '*TabScreenLayoutTest.chordOverview*' --tests '*TabScreenLayoutTest.unpinningTheChordsKeepsTheSameLinesOnScreen' --tests '*TabScreenLayoutTest.aTabStartsAtItsPlaceOnceItHasLoaded' \
                 --console=plain --build-cache
               ;;
             full)
@@ -66,8 +66,8 @@ jobs:
           import json, os, pathlib, xml.etree.ElementTree as ET
           mode = os.environ["PREVIEW_TEST_MODE"]
           expected = {
-              "app": {"ChordShapePreferencesTest", "ChordShapeActionTest", "AdaptiveChordsTest", "AdaptiveAutoscrollTest", "PinnedChordsRowsTest", "TabScreenLayoutTest"},
-              "shared": {"ChordShapeOptimizerTest", "GuitarTriadsTest", "CapoToggleTest", "ChordSectionsTest"},
+              "app": {"ChordShapePreferencesTest", "ChordShapeActionTest", "KeyPickerTest", "AdaptiveChordsTest", "AdaptiveAutoscrollTest", "PinnedChordsRowsTest", "TabScreenLayoutTest"},
+              "shared": {"ChordShapeOptimizerTest", "GuitarTriadsTest", "CapoTranspositionTest", "KeyChoicesTest", "KeyCalculatorTest", "ChordSectionsTest"},
           }
           summary = {}
           for module in ("app", "shared"):

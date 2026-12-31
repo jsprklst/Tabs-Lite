@@ -172,6 +172,7 @@ private fun KeyOption(state: KeyPickerState, choice: KeyChoice) {
         val chordsNote = if (harder.isEmpty()) stringResource(R.string.tab_key_all_easy)
         else stringResource(R.string.tab_key_harder_chords, harder.take(MOST_CHORDS).joinToString(", ") { state.notation.display(it) } + if (harder.size > MOST_CHORDS) "…" else "")
         val capoNote = when {
+            !state.showCapo -> null
             !written -> state.capoForOriginalKey(choice)
             choice.capo > 0 -> stringResource(R.string.song_version_capo, choice.capo)
             else -> null

@@ -1235,9 +1235,6 @@
     <string name="chord_optimization_triads">Triads (three strings)</string>
     <string name="chord_optimization_power">Power chords</string>
     <string name="chord_optimization_funk">Funk (four strings)</string>
-    <string name="no_capo_transpose">No capo (+%1$d)</string>
-    <string name="remove_capo">Remove capo</string>
-    <string name="restore_capo">Restore capo</string>
     <string name="chord_manually_saved_marker">Manually saved shape</string>
     <string name="chord_automatically_optimized_marker">Automatically optimized shape</string>
     <string name="chord_simplified_marker">Simplified chord</string>

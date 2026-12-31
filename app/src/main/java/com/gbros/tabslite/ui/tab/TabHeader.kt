@@ -241,9 +241,6 @@ internal fun TabChordControls(state: TabUiState, chordActions: TabChordActions, 
         onTransposeResetClick = chordActions::onTransposeResetClick,
         onTransposeUpClick = chordActions::onTransposeUpClick,
         onTransposeDownClick = chordActions::onTransposeDownClick,
-        noCapoSteps = state.tab?.capo?.takeIf { state.canToggleCapo },
-        noCapoSelected = state.capoRemoved,
-        onNoCapoClick = chordActions::onToggleCapo,
     )
     ChordPlayabilityButton(state, chordActions, { sheets.openSimplify(chordActions) })
 }
